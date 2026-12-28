@@ -1067,7 +1067,7 @@ class DramEngine {
           console.warn('[DramEngine] Gateway ready log not found, proceeding with timeout');
           resolve();
         }
-      }, 10000); // 10s wait total
+      }, 45000); // A cold gateway start took 19 to 36 s here (28/12/2026). An early exit still fails at once via exitHandler.
 
       const logHandler = (data) => {
         const line = data.toString();
