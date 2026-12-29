@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import { applyOllamaHost, repairOllamaProvider } from '../resources/main/engine/ollama-config.js';
-import { setupConfigSync } from '../runtime/main/state/config-sync.js';
+import { FakeStateManager, startSync } from './helpers/config-sync.js';
 
 const LOCAL = 'http://localhost:11434';
 const REMOTE = 'http://192.0.2.5:11434';
@@ -64,21 +63,9 @@ test('the default host entry that dev builds wrote is removed too', () => {
     assert.equal(applyOllamaHost(entry, undefined), null);
 });
 
-test('config sync writes no broken Ollama entry for the default host', async () => {
-    const state = new EventEmitter();
-    state.getAll = () => ({ settings: { model: 'anthropic/x', ollamaHost: LOCAL }, plugins: [] });
-    const originalConsoleError = console.error;
-    console.error = () => { };
-    try {
-        const written = await new Promise((resolve) => setupConfigSync(state, {
-            loadConfig: () => ({ models: { providers: { ollama: { baseUrl: `${LOCAL}/v1` } } } }),
-            // The throw stops the sync before it writes auth profiles to the real home folder.
-            writeConfigFile: async (config) => { resolve(config); throw new Error('test-stop-after-capture'); },
-            configPath: null
-        }));
-        assert.deepEqual(written.models.providers, {});
-        await new Promise((resolve) => setImmediate(resolve));
-    } finally {
-        console.error = originalConsoleError;
-    }
+test('config sync writes no broken Ollama entry for the default host', async (t) => {
+    const nextWrite = startSync(t, new FakeStateManager({ ollamaHost: LOCAL }), () => (
+        { models: { providers: { ollama: { baseUrl: `${LOCAL}/v1` } } } }
+    ));
+    assert.deepEqual((await nextWrite()).models.providers, {});
 });

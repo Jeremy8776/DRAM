@@ -5,6 +5,7 @@
 import { state } from '../state.js';
 import { elements } from '../elements.js';
 import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
+import { isWhatsappOutboundEnabled } from '../whatsapp-outbound.js';
 import { addSystemMessage } from '../utils.js';
 import { refreshMainDisplay } from '../rate-limits.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
@@ -392,7 +393,7 @@ export function setupSettingsListeners(on) {
                     updateConnectionsChannelsList(Array.isArray(channels) ? channels : []);
                     updateConnectionsDevicesList(Array.isArray(devices) ? devices : []);
                     await syncInternetAccessModeControl();
-                    const outboundEnabled = (await window.dram.storage.get('settings.whatsappOutboundEnabled')) === true;
+                    const outboundEnabled = isWhatsappOutboundEnabled(await window.dram.storage.getAll());
                     if (outboundEnabled) {
                         showWhatsappOutboundStatus('WhatsApp outbound replies are enabled.', 'success');
                     } else {

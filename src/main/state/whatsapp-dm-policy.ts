@@ -3,7 +3,8 @@
  *
  * Invariants:
  * - Without a policy chosen in DRAM, the WhatsApp config is returned untouched.
- * - The `*` sender is only added when the user chose `open` in DRAM.
+ * - The `*` sender is only added when the user chose `open` in DRAM. Any other choice
+ *   removes it, because OpenClaw lets everyone in on `*` under allowlist and pairing too.
  * - A missing WhatsApp block is never created: that user has not set up WhatsApp.
  */
 const DM_POLICIES = new Set(['pairing', 'allowlist', 'open', 'disabled']);
@@ -18,12 +19,13 @@ export function normalizeDmPolicy(rawValue: any): string {
 
 function withPolicy(entry: any, policy: string) {
     const next = { ...entry, dmPolicy: policy };
-    if (policy === 'open') {
-        const senders = Array.isArray(entry.allowFrom)
-            ? entry.allowFrom.map((sender: any) => String(sender || '').trim()).filter(Boolean)
-            : [];
-        next.allowFrom = senders.includes('*') ? senders : [...senders, '*'];
-    }
+    if (policy !== 'open' && !Array.isArray(entry.allowFrom)) return next;
+    const senders = (Array.isArray(entry.allowFrom) ? entry.allowFrom : [])
+        .map((sender: any) => String(sender || '').trim())
+        .filter((sender: string) => sender && sender !== '*');
+    if (policy === 'open') next.allowFrom = [...senders, '*'];
+    else if (senders.length > 0) next.allowFrom = senders;
+    else delete next.allowFrom; // An account without its own list uses the channel's list.
     return next;
 }
 

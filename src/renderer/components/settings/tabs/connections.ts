@@ -61,7 +61,7 @@ export function renderConnectionsTab(channels, devices) {
                         id: 'setting-whatsapp-outbound-enabled',
                         label: 'Allow WhatsApp Outbound Replies',
                         description: 'Turn off to block OpenClaw from auto-sending replies on WhatsApp.',
-                        checked: false
+                        checked: true
                     })}
                     <div class="setting-status-indicator" id="dm-policy-status"></div>
                     <div class="setting-status-indicator" id="whatsapp-outbound-status"></div>

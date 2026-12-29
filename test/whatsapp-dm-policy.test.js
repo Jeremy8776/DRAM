@@ -3,50 +3,10 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import chokidar from 'chokidar';
-import { setupConfigSync } from '../runtime/main/state/config-sync.js';
 import { applyDmPolicy } from '../runtime/main/state/whatsapp-dm-policy.js';
+import { FakeStateManager, startSync } from './helpers/config-sync.js';
 
 const SENDER = '+440000000000';
-
-class FakeStateManager extends EventEmitter {
-    constructor(settings) {
-        super();
-        this.state = { settings: { model: 'anthropic/x', ...settings }, plugins: [] };
-    }
-
-    getAll() {
-        return this.state;
-    }
-
-    get(key, fallback) {
-        return key.split('.').reduce((value, part) => value?.[part], this.state) ?? fallback;
-    }
-
-    async set(key, value) {
-        if (key.startsWith('settings.')) this.state.settings[key.slice('settings.'.length)] = value;
-        this.emit('change', { key, value });
-        return true;
-    }
-}
-
-/** Starts a sync and returns a function that waits for the next config DRAM would write. */
-function startSync(t, state, loadConfig, configPath = null) {
-    t.mock.method(console, 'error', () => { });
-    t.mock.method(console, 'log', () => { });
-    const written = [];
-    const waiting = [];
-    setupConfigSync(state, {
-        loadConfig: () => structuredClone(loadConfig()),
-        writeConfigFile: async (config) => {
-            if (waiting.length) waiting.shift()(config);
-            else written.push(config);
-            // The throw stops the sync before it writes auth profiles to the real home folder.
-            throw new Error('test-stop-after-capture');
-        },
-        configPath
-    });
-    return () => (written.length ? Promise.resolve(written.shift()) : new Promise((resolve) => waiting.push(resolve)));
-}
 
 for (const dmPolicy of ['allowlist', 'pairing', 'disabled']) {
     test(`first start keeps an existing ${dmPolicy} policy when DRAM has no saved setting`, async (t) => {
@@ -90,6 +50,26 @@ test('the wildcard sender is only added when the user chose open in DRAM', async
         const next = applyDmPolicy(whatsapp, policy);
         assert.deepEqual(next, { dmPolicy: policy, allowFrom: [SENDER], accounts: { work: { dmPolicy: policy } } });
     }
+});
+
+test('leaving open removes the wildcard sender but keeps the named ones', () => {
+    const opened = {
+        dmPolicy: 'open',
+        allowFrom: [SENDER, '*'],
+        accounts: { work: { dmPolicy: 'open', allowFrom: ['*'] }, home: { dmPolicy: 'open', allowFrom: [' * ', SENDER] } }
+    };
+    for (const dmPolicy of ['allowlist', 'pairing', 'disabled']) {
+        assert.deepEqual(applyDmPolicy(opened, dmPolicy), {
+            dmPolicy,
+            allowFrom: [SENDER],
+            accounts: { work: { dmPolicy }, home: { dmPolicy, allowFrom: [SENDER] } }
+        });
+    }
+});
+
+test('a wildcard sender in the config is left alone when DRAM has no saved setting', () => {
+    const whatsapp = { dmPolicy: 'disabled', allowFrom: ['*'] };
+    assert.equal(applyDmPolicy(whatsapp, undefined), whatsapp);
 });
 
 test('a policy edited in the config file is not widened by the next sync', async (t) => {

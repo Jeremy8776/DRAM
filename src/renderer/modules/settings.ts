@@ -5,6 +5,7 @@ import { elements } from './elements.js';
 import { state } from './state.js';
 import { renderModelOptions, renderLocalModelOptions } from '../components/settings/utils.js';
 import { refreshMainDisplay } from './rate-limits.js';
+import { isWhatsappOutboundEnabled } from './whatsapp-outbound.js';
 
 
 // Re-export memory functions for backward compatibility
@@ -100,7 +101,7 @@ export async function loadUserSettings() {
         const settingWebSearchProvider = document.getElementById('setting-web-search-provider') as HTMLSelectElement | null;
         if (settingWebSearchProvider) settingWebSearchProvider.value = getSetting('settings.webSearchProvider') || 'brave';
         const settingWhatsappOutboundEnabled = document.getElementById('setting-whatsapp-outbound-enabled') as HTMLInputElement | null;
-        if (settingWhatsappOutboundEnabled) settingWhatsappOutboundEnabled.checked = getSetting('settings.whatsappOutboundEnabled') === true;
+        if (settingWhatsappOutboundEnabled) settingWhatsappOutboundEnabled.checked = isWhatsappOutboundEnabled(s);
         const settingDeviceAccessPolicy = document.getElementById('setting-device-access-policy') as HTMLSelectElement | null;
         if (settingDeviceAccessPolicy) settingDeviceAccessPolicy.value = getSetting('settings.deviceAccessPolicy') || 'manual';
 
@@ -419,7 +420,7 @@ export async function syncSettingsPageUI() {
         const settingWebSearchProvider = document.getElementById('setting-web-search-provider') as HTMLSelectElement | null;
         if (settingWebSearchProvider) settingWebSearchProvider.value = getSetting('settings.webSearchProvider') || 'brave';
         const settingWhatsappOutboundEnabled = document.getElementById('setting-whatsapp-outbound-enabled') as HTMLInputElement | null;
-        if (settingWhatsappOutboundEnabled) settingWhatsappOutboundEnabled.checked = getSetting('settings.whatsappOutboundEnabled') === true;
+        if (settingWhatsappOutboundEnabled) settingWhatsappOutboundEnabled.checked = isWhatsappOutboundEnabled(s);
         const settingDeviceAccessPolicy = document.getElementById('setting-device-access-policy') as HTMLSelectElement | null;
         if (settingDeviceAccessPolicy) settingDeviceAccessPolicy.value = getSetting('settings.deviceAccessPolicy') || 'manual';
         const internetAccessSelect = document.getElementById('setting-internet-access-mode') as HTMLSelectElement | null;

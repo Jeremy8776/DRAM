@@ -5,6 +5,7 @@
 import chokidar from 'chokidar';
 import { syncAuthProfiles } from './config-sync-auth.js';
 import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
+import { applyOutboundChoice, configOverridesOutboundChoice, isOutboundBlocked } from './whatsapp-outbound.js';
 import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
 export function setupConfigSync(stateManager, engineModules) {
@@ -69,49 +70,9 @@ export function setupConfigSync(stateManager, engineModules) {
         aliases.forEach(({ profileId, provider }) => callback(profileId, provider));
     };
     const WEB_SEARCH_PROVIDERS = new Set(['brave', 'perplexity']);
-    const WHATSAPP_CHAT_TYPES = new Set(['direct', 'group', 'channel', 'dm']);
-    const MANAGED_WHATSAPP_CHAT_TYPES = ['direct', 'group', 'channel'];
     const normalizeWebSearchProvider = (rawValue) => {
         const provider = String(rawValue || '').trim().toLowerCase();
         return WEB_SEARCH_PROVIDERS.has(provider) ? provider : 'brave';
-    };
-    const isManagedWhatsappDenyRule = (rule) => {
-        if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return false;
-        if (String((rule as any).action || '').trim().toLowerCase() !== 'deny') return false;
-        const match = (rule as any).match;
-        if (!match || typeof match !== 'object' || Array.isArray(match)) return false;
-        const matchKeys = Object.keys(match);
-        if (!Object.prototype.hasOwnProperty.call(match, 'channel')) return false;
-        const channel = String((match as any).channel || '').trim().toLowerCase();
-        if (channel !== 'whatsapp') return false;
-        if (!Object.prototype.hasOwnProperty.call(match, 'chatType')) {
-            return matchKeys.length === 1;
-        }
-        const chatType = String((match as any).chatType || '').trim().toLowerCase();
-        return matchKeys.length === 2 && WHATSAPP_CHAT_TYPES.has(chatType);
-    };
-    const isWhatsappOutboundDeniedRule = (rule) => {
-        if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return { deniesAll: false, chatType: '' };
-        if (String((rule as any).action || '').trim().toLowerCase() !== 'deny') return { deniesAll: false, chatType: '' };
-        const match = (rule as any).match;
-        if (!match || typeof match !== 'object' || Array.isArray(match)) return { deniesAll: false, chatType: '' };
-        const channel = String((match as any).channel || '').trim().toLowerCase();
-        if (channel !== 'whatsapp') return { deniesAll: false, chatType: '' };
-        const chatType = String((match as any).chatType || '').trim().toLowerCase();
-        if (!chatType) return { deniesAll: true, chatType: '' };
-        if (WHATSAPP_CHAT_TYPES.has(chatType)) return { deniesAll: false, chatType };
-        return { deniesAll: false, chatType: '' };
-    };
-    const isWhatsappOutboundDisabled = (sendPolicy) => {
-        const rules = Array.isArray(sendPolicy?.rules) ? sendPolicy.rules : [];
-        if (rules.length === 0) return false;
-        const denied = new Set();
-        for (const rule of rules) {
-            const verdict = isWhatsappOutboundDeniedRule(rule);
-            if (verdict.deniesAll) return true;
-            if (verdict.chatType) denied.add(verdict.chatType === 'dm' ? 'direct' : verdict.chatType);
-        }
-        return MANAGED_WHATSAPP_CHAT_TYPES.every((chatType) => denied.has(chatType));
     };
     const resolveSecretValue = (rawValue) => {
         const value = normalizeSecretValue(rawValue);
@@ -254,10 +215,10 @@ export function setupConfigSync(stateManager, engineModules) {
                 updates.push({ key: 'settings.dmPolicy', value: undefined });
             }
             const persistedSendPolicy = get(config, 'session.sendPolicy');
-            const outboundEnabled = persistedSendPolicy && typeof persistedSendPolicy === 'object'
-                ? !isWhatsappOutboundDisabled(persistedSendPolicy)
-                : Boolean(stateManager.get('settings.whatsappOutboundEnabled', false));
-            updates.push({ key: 'settings.whatsappOutboundEnabled', value: outboundEnabled });
+            if (configOverridesOutboundChoice(persistedSendPolicy, stateManager.get('settings.whatsappOutboundEnabled'))) {
+                updates.push({ key: 'settings.whatsappOutboundEnabled', value: undefined });
+            }
+            updates.push({ key: 'whatsappOutboundAllowed', value: !isOutboundBlocked(persistedSendPolicy) });
 
             // 8. Sync Agent Defaults
             const temp = get(config, 'agents.defaults.temperature');
@@ -438,30 +399,12 @@ export function setupConfigSync(stateManager, engineModules) {
                 nextConfig.channels = { ...currentConfig.channels, whatsapp: nextWhatsapp };
             }
 
-            // Sync WhatsApp outbound reply policy via session.sendPolicy deny rules.
-            const whatsappOutboundEnabled = getSettingValue(state, 'whatsappOutboundEnabled') === true;
-            if (!nextConfig.session || typeof nextConfig.session !== 'object' || Array.isArray(nextConfig.session)) {
-                nextConfig.session = {};
-            }
-            const existingSendPolicy = (nextConfig.session.sendPolicy && typeof nextConfig.session.sendPolicy === 'object' && !Array.isArray(nextConfig.session.sendPolicy))
-                ? nextConfig.session.sendPolicy
-                : {};
-            const currentRules = Array.isArray(existingSendPolicy.rules) ? existingSendPolicy.rules : [];
-            let nextRules = currentRules.filter((rule: any) => !isManagedWhatsappDenyRule(rule));
-            if (!whatsappOutboundEnabled) {
-                const managedRules = [{
-                    action: 'deny',
-                    match: {
-                        channel: 'whatsapp'
-                    }
-                }];
-                nextRules = [...nextRules, ...managedRules];
-            }
-            nextConfig.session.sendPolicy = {
-                ...existingSendPolicy,
-                default: String(existingSendPolicy.default || 'allow'),
-                rules: nextRules
-            };
+            // Block or allow WhatsApp replies only when the user chose so in DRAM.
+            const nextSession = applyOutboundChoice(currentConfig.session, getSettingValue(state, 'whatsappOutboundEnabled'));
+            if (nextSession !== currentConfig.session) nextConfig.session = nextSession;
+            // Lets Settings show the real state while the user has made no choice. Kept out of
+            // `settings`, because a value there would look like the user's own choice.
+            await stateManager.set('whatsappOutboundAllowed', !isOutboundBlocked(nextSession?.sendPolicy), false);
             // Safety cleanup: previous DRAM versions wrote this key to an invalid path.
             if (nextConfig.agents?.defaults && Object.prototype.hasOwnProperty.call(nextConfig.agents.defaults, 'sendPolicy')) {
                 delete nextConfig.agents.defaults.sendPolicy;
