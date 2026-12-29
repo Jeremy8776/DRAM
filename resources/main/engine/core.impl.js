@@ -9,8 +9,9 @@ import fs from 'fs';
 import WebSocket from 'ws';
 import os from 'os';
 import { spawn, exec, execFile, execSync, spawnSync } from 'child_process';
-import { promisify } from 'util';
+import { promisify, stripVTControlCharacters } from 'util';
 import { fileURLToPath } from 'url';
+import { repairOllamaProvider } from './ollama-config.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -1070,7 +1071,8 @@ class DramEngine {
       }, 45000); // A cold gateway start took 19 to 36 s here (28/12/2026). An early exit still fails at once via exitHandler.
 
       const logHandler = (data) => {
-        const line = data.toString();
+        // OpenClaw colours its log when TERM or COLORTERM is set, which splits the text we look for.
+        const line = stripVTControlCharacters(data.toString());
         if (line.includes('[gateway] listening on ws://')) {
           if (!resolved) {
             resolved = true;
@@ -1108,42 +1110,10 @@ class DramEngine {
       }
     }
 
-    // Guard against Ollama config states that break or suppress implicit discovery.
-    const ollamaProvider = config?.models?.providers?.ollama;
-    const ollamaApiKeyRef = typeof ollamaProvider?.apiKey === 'string' ? ollamaProvider.apiKey.trim() : '';
-    const hasRuntimeOllamaKey = typeof process.env.OLLAMA_API_KEY === 'string' && process.env.OLLAMA_API_KEY.trim().length > 0;
-    if (ollamaApiKeyRef === '${OLLAMA_API_KEY}' && !hasRuntimeOllamaKey) {
-      delete ollamaProvider.apiKey;
-      console.warn('[DramEngine] Removed unresolved OLLAMA_API_KEY placeholder from config to prevent startup failure');
-    }
-    if (ollamaProvider && typeof ollamaProvider === 'object' && !Array.isArray(ollamaProvider)) {
-      const normalizeBaseUrl = (raw) => String(raw || '').trim().toLowerCase().replace(/\/+$/, '');
-      const baseUrl = normalizeBaseUrl(ollamaProvider.baseUrl || '');
-      const defaultBases = new Set([
-        'http://localhost:11434/v1',
-        'http://127.0.0.1:11434/v1'
-      ]);
-      const models = Array.isArray(ollamaProvider.models) ? ollamaProvider.models : [];
-      const api = String(ollamaProvider.api || '').trim().toLowerCase();
-      const apiKey = String(ollamaProvider.apiKey || '').trim();
-      const hasOnlyManagedKeys = Object.keys(ollamaProvider).every((key) => ['baseUrl', 'models', 'api', 'apiKey'].includes(key));
-      const isDefaultDiscoveryStub = hasOnlyManagedKeys
-        && models.length === 0
-        && (!api || api === 'openai-completions')
-        && (!apiKey || apiKey === '${OLLAMA_API_KEY}')
-        && (!baseUrl || defaultBases.has(baseUrl));
-      if (isDefaultDiscoveryStub) {
-        delete config.models.providers.ollama;
-        if (config.models.providers && Object.keys(config.models.providers).length === 0) delete config.models.providers;
-        if (config.models && Object.keys(config.models).length === 0) delete config.models;
-        console.warn('[DramEngine] Removed default explicit Ollama provider entry to restore implicit discovery');
-      }
-    }
-
     const existingToken = typeof config?.gateway?.auth?.token === 'string'
       ? config.gateway.auth.token.trim()
       : '';
-    config = this._ensureGatewayDefaults(config);
+    config = repairOllamaProvider(this._ensureGatewayDefaults(config));
     if (existingToken) {
       console.log(`[DramEngine] Adopted existing gateway token from config (masked): ${existingToken.substring(0, 4)}****`);
     } else {

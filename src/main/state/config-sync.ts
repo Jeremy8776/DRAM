@@ -5,6 +5,7 @@
 import chokidar from 'chokidar';
 import { syncAuthProfiles } from './config-sync-auth.js';
 import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
+import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
 export function setupConfigSync(stateManager, engineModules) {
     const { loadConfig, writeConfigFile, configPath } = engineModules;
@@ -353,18 +354,6 @@ export function setupConfigSync(stateManager, engineModules) {
                 if (normalized.includes('ollama') || normalized.includes(':')) return 'ollama';
                 return 'unknown';
             };
-            const normalizeOllamaBaseUrl = (rawUrl) => {
-                const trimmed = String(rawUrl || '').trim();
-                if (!trimmed) return '';
-                const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
-                try {
-                    const parsed = new URL(withProtocol);
-                    const base = `${parsed.protocol}//${parsed.host}`;
-                    return base.endsWith('/v1') ? base : `${base}/v1`;
-                } catch {
-                    return '';
-                }
-            };
 
             const isLocalPrimary = getSettingValue(state, 'primaryModeLocal') || false;
             const cloudModelId = state.settings?.model || 'claude-3-7-sonnet-latest';
@@ -388,38 +377,11 @@ export function setupConfigSync(stateManager, engineModules) {
             // Sync Ollama Host
             const ollamaHost = getSettingValue(state, 'ollamaHost');
             const providers = { ...currentConfig.models?.providers };
-            const existingOllama = (providers.ollama && typeof providers.ollama === 'object' && !Array.isArray(providers.ollama))
-                ? providers.ollama
-                : {};
-            const normalizeForCompare = (rawUrl) => String(rawUrl || '').trim().toLowerCase().replace(/\/+$/, '');
-            const configuredBase = normalizeOllamaBaseUrl(ollamaHost);
-            const existingBase = normalizeForCompare(existingOllama.baseUrl);
-            const defaultBases = new Set(['http://localhost:11434/v1', 'http://127.0.0.1:11434/v1']);
-            const existingModels = Array.isArray(existingOllama.models) ? existingOllama.models : [];
-            const existingApi = String(existingOllama.api || '').trim().toLowerCase();
-            const existingApiKey = String(existingOllama.apiKey || '').trim();
-            const hasOnlyManagedKeys = Object.keys(existingOllama).every((key) => ['baseUrl', 'models', 'api', 'apiKey'].includes(key));
-            const isDefaultDiscoveryStub = hasOnlyManagedKeys
-                && existingModels.length === 0
-                && (!existingApi || existingApi === 'openai-completions')
-                && (!existingApiKey || existingApiKey === '${OLLAMA_API_KEY}')
-                && (!existingBase || defaultBases.has(existingBase));
-
-            if (isDefaultDiscoveryStub) {
-                // Keep implicit Ollama discovery enabled by removing default explicit provider stubs.
-                delete providers.ollama;
-            } else if (providers.ollama && typeof providers.ollama === 'object' && !Array.isArray(providers.ollama)) {
-                const nextOllama = {
-                    ...providers.ollama,
-                    models: existingModels
-                };
-                if (configuredBase) nextOllama.baseUrl = configuredBase;
-                // Never persist unresolved env placeholders in config.
-                if (String(nextOllama.apiKey || '').trim() === '${OLLAMA_API_KEY}') {
-                    delete nextOllama.apiKey;
-                }
-                providers.ollama = nextOllama;
-            }
+            const nextOllama = applyOllamaHost(providers.ollama, ollamaHost, {
+                hasApiKey: Boolean(resolveRuntimeSecret(getSettingValue(state, 'apiKeyOllama')))
+            });
+            if (nextOllama) providers.ollama = nextOllama;
+            else delete providers.ollama;
 
             const mappedFallbacks = (state.settings?.fallbackChain || []).map(fb => {
                 const fbModel = typeof fb === 'string' ? fb : fb.model;
