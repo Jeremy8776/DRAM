@@ -5,12 +5,11 @@
 export {
     isLikelyGenericInstallerToken,
     getPlatformDisplayName,
-    installHomebrewInWsl,
-    tryInstallViaWslBrew,
     expandIdentifierVariants,
     buildSkillInstallCandidates,
     classifyInstallFailureMessage
 } from './skills-installers.js';
+export { installHomebrewInWsl, tryInstallViaWslBrew } from './wsl-homebrew.js';
 
 const TRUST_STATUSES = new Set(['trusted', 'untrusted', 'blocked']);
 const SKILL_VETTING_KEY = 'security.vetting.skills';
@@ -433,5 +432,3 @@ export function resolveSkillEntry(skills, skillId) {
  * @param {import('electron').IpcMain} ipcMain
  * @param {Function} internalRequest - Helper to make internal requests to DramEngine
  */
-
-

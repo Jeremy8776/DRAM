@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -533,8 +534,12 @@ test('util:installWslHomebrew is exposed and guarded outside desktop runtime', a
     assert.equal(result.reason, 'unsupported_platform');
 });
 
-test('bundled skills directories contain SKILL.md and fallback IDs are backed', async () => {
-    const skillsRoot = path.join(process.cwd(), 'resources', 'engine', 'skills');
+// The bundled engine is not in the repo. It exists only after `npm run bundle-engine`.
+const skillsRoot = path.join(process.cwd(), 'resources', 'engine', 'skills');
+
+test('bundled skills directories contain SKILL.md and fallback IDs are backed', {
+    skip: !existsSync(skillsRoot) && 'needs the bundled engine'
+}, async () => {
     const skillEntries = await fs.readdir(skillsRoot, { withFileTypes: true });
     const skillDirs = skillEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 

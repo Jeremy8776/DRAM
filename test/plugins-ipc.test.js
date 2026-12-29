@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -312,7 +313,12 @@ test('util:getPlugins auto-remediates known diagnostics-otel dependency failure'
     assert.equal(calls.some((call) => call.method === 'config.patch'), true);
 });
 
-test('plugin metadata IDs remain backed by bundled extension manifests', async () => {
+// The bundled engine is not in the repo. It exists only after `npm run bundle-engine`.
+const extensionsDir = path.join(process.cwd(), 'resources', 'engine', 'extensions');
+
+test('plugin metadata IDs remain backed by bundled extension manifests', {
+    skip: !existsSync(extensionsDir) && 'needs the bundled engine'
+}, async () => {
     const harness = createIpcHarness();
     registerPluginHandlers(harness.ipc, async (method) => {
         if (method === 'config.get') return { ok: true, data: { raw: '{}', hash: 'h1' } };
@@ -323,7 +329,6 @@ test('plugin metadata IDs remain backed by bundled extension manifests', async (
     const plugins = await harness.invoke('util:getPlugins');
     const metadataIds = new Set(plugins.map((plugin) => plugin.id));
 
-    const extensionsDir = path.join(process.cwd(), 'resources', 'engine', 'extensions');
     const extensionEntries = await fs.readdir(extensionsDir, { withFileTypes: true });
     const manifestIds = new Set();
 
