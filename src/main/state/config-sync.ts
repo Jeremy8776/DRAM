@@ -4,6 +4,7 @@
  */
 import chokidar from 'chokidar';
 import { syncAuthProfiles } from './config-sync-auth.js';
+import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
 
 export function setupConfigSync(stateManager, engineModules) {
     const { loadConfig, writeConfigFile, configPath } = engineModules;
@@ -66,24 +67,12 @@ export function setupConfigSync(stateManager, engineModules) {
         const aliases = authProfileAliases[baseProvider] || [];
         aliases.forEach(({ profileId, provider }) => callback(profileId, provider));
     };
-    const DM_POLICIES = new Set(['pairing', 'allowlist', 'open', 'disabled']);
     const WEB_SEARCH_PROVIDERS = new Set(['brave', 'perplexity']);
     const WHATSAPP_CHAT_TYPES = new Set(['direct', 'group', 'channel', 'dm']);
     const MANAGED_WHATSAPP_CHAT_TYPES = ['direct', 'group', 'channel'];
-    const normalizeDmPolicy = (rawValue) => {
-        const policy = String(rawValue || '').trim().toLowerCase();
-        return DM_POLICIES.has(policy) ? policy : 'open';
-    };
     const normalizeWebSearchProvider = (rawValue) => {
         const provider = String(rawValue || '').trim().toLowerCase();
         return WEB_SEARCH_PROVIDERS.has(provider) ? provider : 'brave';
-    };
-    const ensureWildcardAllowFrom = (rawAllowFrom) => {
-        const values = Array.isArray(rawAllowFrom)
-            ? rawAllowFrom.map((entry) => String(entry || '').trim()).filter(Boolean)
-            : [];
-        if (!values.includes('*')) values.push('*');
-        return values;
     };
     const isManagedWhatsappDenyRule = (rule) => {
         if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return false;
@@ -258,14 +247,11 @@ export function setupConfigSync(stateManager, engineModules) {
             const webSearchProvider = normalizeWebSearchProvider(get(config, 'tools.web.search.provider') || 'brave');
             updates.push({ key: 'settings.webSearchProvider', value: webSearchProvider });
 
-            // 7. Sync WhatsApp DM policy
-            const whatsappRootPolicy = get(config, 'channels.whatsapp.dmPolicy');
-            const whatsappAccounts = get(config, 'channels.whatsapp.accounts');
-            const accountPolicy = (whatsappAccounts && typeof whatsappAccounts === 'object')
-                ? (Object.values(whatsappAccounts as Record<string, any>).find((entry: any) => entry && typeof entry.dmPolicy === 'string') as any)?.dmPolicy
-                : '';
-            const resolvedDmPolicy = normalizeDmPolicy(whatsappRootPolicy || accountPolicy || 'open');
-            updates.push({ key: 'settings.dmPolicy', value: resolvedDmPolicy });
+            // 7. A policy edited in the file wins over DRAM's saved choice, so drop that choice instead
+            // of copying the file's value. A copy would look like the user's own choice at the next sync.
+            if (configOverridesDmPolicy(get(config, 'channels.whatsapp'), stateManager.get('settings.dmPolicy'))) {
+                updates.push({ key: 'settings.dmPolicy', value: undefined });
+            }
             const persistedSendPolicy = get(config, 'session.sendPolicy');
             const outboundEnabled = persistedSendPolicy && typeof persistedSendPolicy === 'object'
                 ? !isWhatsappOutboundDisabled(persistedSendPolicy)
@@ -483,35 +469,12 @@ export function setupConfigSync(stateManager, engineModules) {
                 nextConfig.agents.defaults.workspace = state.settings.workspacePath;
             }
 
-            // Sync WhatsApp DM policy to avoid forced pairing prompts on inbound DMs.
-            const desiredDmPolicy = normalizeDmPolicy(getSettingValue(state, 'dmPolicy') || 'open');
-            if (!nextConfig.channels) nextConfig.channels = {};
-            const existingWhatsapp = (nextConfig.channels.whatsapp && typeof nextConfig.channels.whatsapp === 'object' && !Array.isArray(nextConfig.channels.whatsapp))
-                ? nextConfig.channels.whatsapp
-                : {};
-            const nextWhatsapp = {
-                ...existingWhatsapp,
-                dmPolicy: desiredDmPolicy
-            };
-            if (desiredDmPolicy === 'open') {
-                nextWhatsapp.allowFrom = ensureWildcardAllowFrom(existingWhatsapp.allowFrom);
+            // Apply the WhatsApp DM policy only when the user chose one in DRAM and has set up WhatsApp.
+            const existingWhatsapp = currentConfig.channels?.whatsapp;
+            const nextWhatsapp = applyDmPolicy(existingWhatsapp, getSettingValue(state, 'dmPolicy'));
+            if (nextWhatsapp !== existingWhatsapp) {
+                nextConfig.channels = { ...currentConfig.channels, whatsapp: nextWhatsapp };
             }
-            if (existingWhatsapp.accounts && typeof existingWhatsapp.accounts === 'object' && !Array.isArray(existingWhatsapp.accounts)) {
-                const nextAccounts = {};
-                for (const [accountId, accountConfig] of Object.entries(existingWhatsapp.accounts)) {
-                    if (!accountConfig || typeof accountConfig !== 'object' || Array.isArray(accountConfig)) continue;
-                    const accountNext = {
-                        ...(accountConfig as any),
-                        dmPolicy: desiredDmPolicy
-                    };
-                    if (desiredDmPolicy === 'open') {
-                        accountNext.allowFrom = ensureWildcardAllowFrom((accountConfig as any).allowFrom);
-                    }
-                    nextAccounts[accountId] = accountNext;
-                }
-                nextWhatsapp.accounts = nextAccounts;
-            }
-            nextConfig.channels.whatsapp = nextWhatsapp;
 
             // Sync WhatsApp outbound reply policy via session.sendPolicy deny rules.
             const whatsappOutboundEnabled = getSettingValue(state, 'whatsappOutboundEnabled') === true;

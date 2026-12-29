@@ -548,9 +548,11 @@ export function setupSettingsListeners(on) {
     document.addEventListener('change', async (e) => {
         if (e.target.id === 'setting-dm-policy') {
             try {
-                const policy = String(e.target.value || '').trim().toLowerCase() || 'open';
+                const policy = String(e.target.value || '').trim().toLowerCase();
                 await window.dram.storage.set('settings.dmPolicy', policy);
-                if (policy === 'open') {
+                if (!policy) {
+                    showDmPolicyStatus('DM policy not set in DRAM. The OpenClaw config keeps its current policy.', 'info');
+                } else if (policy === 'open') {
                     showDmPolicyStatus('DM policy set to Open. Pairing prompts are disabled.', 'success');
                 } else if (policy === 'pairing') {
                     showDmPolicyStatus('DM policy set to Pairing. Unknown senders will receive approval codes.', 'warning');
@@ -559,7 +561,7 @@ export function setupSettingsListeners(on) {
                 } else {
                     showDmPolicyStatus('DM policy set to Disabled. Inbound WhatsApp DMs are blocked.', 'warning');
                 }
-                showToast({ message: `WhatsApp DM policy updated: ${policy}`, type: 'info' });
+                showToast({ message: `WhatsApp DM policy updated: ${policy || 'not set'}`, type: 'info' });
             } catch (err) {
                 console.error('Failed to update DM policy:', err);
                 showDmPolicyStatus(`Failed to update DM policy: ${err?.message || err}`, 'error');

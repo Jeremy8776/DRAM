@@ -96,7 +96,7 @@ export async function loadUserSettings() {
         if (elements.settingTray) elements.settingTray.checked = getSetting('settings.minimizeToTray') || false;
         if (elements.settingAdvancedMode) elements.settingAdvancedMode.checked = getSetting('settings.advancedMode') || false;
         if (elements.settingHaptics) elements.settingHaptics.checked = getSetting('settings.haptics') || false;
-        if (elements.settingDmPolicy) elements.settingDmPolicy.value = getSetting('settings.dmPolicy') || 'open';
+        if (elements.settingDmPolicy) elements.settingDmPolicy.value = getSetting('settings.dmPolicy') || '';
         const settingWebSearchProvider = document.getElementById('setting-web-search-provider') as HTMLSelectElement | null;
         if (settingWebSearchProvider) settingWebSearchProvider.value = getSetting('settings.webSearchProvider') || 'brave';
         const settingWhatsappOutboundEnabled = document.getElementById('setting-whatsapp-outbound-enabled') as HTMLInputElement | null;
@@ -415,7 +415,7 @@ export async function syncSettingsPageUI() {
         const settingOllamaHost = document.getElementById('setting-ollama-host');
         if (settingOllamaHost) settingOllamaHost.value = getSetting('settings.ollamaHost') || 'http://localhost:11434';
         const settingDmPolicy = document.getElementById('setting-dm-policy') as HTMLSelectElement | null;
-        if (settingDmPolicy) settingDmPolicy.value = getSetting('settings.dmPolicy') || 'open';
+        if (settingDmPolicy) settingDmPolicy.value = getSetting('settings.dmPolicy') || '';
         const settingWebSearchProvider = document.getElementById('setting-web-search-provider') as HTMLSelectElement | null;
         if (settingWebSearchProvider) settingWebSearchProvider.value = getSetting('settings.webSearchProvider') || 'brave';
         const settingWhatsappOutboundEnabled = document.getElementById('setting-whatsapp-outbound-enabled') as HTMLInputElement | null;

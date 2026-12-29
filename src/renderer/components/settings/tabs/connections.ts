@@ -49,12 +49,13 @@ export function renderConnectionsTab(channels, devices) {
                         label: 'Direct Message Policy',
                         description: 'Set to Open to stop pairing-code prompts for inbound WhatsApp messages.',
                         options: [
+                            { value: '', text: 'Not set (Keep the policy in the OpenClaw config)' },
                             { value: 'open', text: 'Open (Allow all inbound DMs)' },
                             { value: 'allowlist', text: 'Allowlist (Only allowed senders)' },
                             { value: 'pairing', text: 'Pairing (Require approval code)' },
                             { value: 'disabled', text: 'Disabled (Block all inbound DMs)' }
                         ],
-                        value: 'open'
+                        value: ''
                     })}
                     ${renderSwitch({
                         id: 'setting-whatsapp-outbound-enabled',
