@@ -1,6 +1,6 @@
 {
   "name": "dram-desktop",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Secure local-first desktop layer for OpenClaw featuring voice, canvas, and hardened security guardrails.",
   "type": "module",
   "main": "runtime/main/index-wrapper.cjs",
@@ -58,7 +58,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:strict": "tsc -p tsconfig.strict.json --noEmit",
     "check:pretag": "node scripts/pretag-check.cjs",
-    "test:desktop": "node test/desktop-security.test.js && node test/path-guards.test.js",
+    "test:desktop": "node test/desktop-security.test.js && node test/ollama-config.test.js && node test/path-guards.test.js",
     "test:ipc": "npm run check:ipc && node test/system-ipc.test.js && node test/skills-ipc.test.js && node test/plugins-ipc.test.js",
     "test": "npm run build:runtime && npm run test:desktop && npm run test:ipc",
     "setup": "python -m pip install openai-whisper",
@@ -87,7 +87,8 @@
       "runtime/**/*",
       "resources/**/*",
       "!resources/engine/**",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "asar": true,
     "publish": [
