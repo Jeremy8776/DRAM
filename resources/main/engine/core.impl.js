@@ -9,8 +9,9 @@ import fs from 'fs';
 import WebSocket from 'ws';
 import os from 'os';
 import { spawn, exec, execFile, execSync, spawnSync } from 'child_process';
-import { promisify } from 'util';
+import { promisify, stripVTControlCharacters } from 'util';
 import { fileURLToPath } from 'url';
+import { repairOllamaProvider } from './ollama-config.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -882,7 +883,8 @@ class DramEngine {
       }, 45000); // A cold gateway start took 19 to 36 s here (28/12/2026). An early exit still fails at once via exitHandler.
 
       const logHandler = (data) => {
-        const line = data.toString();
+        // OpenClaw colours its log when TERM or COLORTERM is set, which splits the text we look for.
+        const line = stripVTControlCharacters(data.toString());
         if (line.includes('[gateway] listening on ws://')) {
           if (!resolved) {
             resolved = true;
@@ -923,7 +925,7 @@ class DramEngine {
     const existingToken = typeof config?.gateway?.auth?.token === 'string'
       ? config.gateway.auth.token.trim()
       : '';
-    config = this._ensureGatewayDefaults(config);
+    config = repairOllamaProvider(this._ensureGatewayDefaults(config));
     if (existingToken) {
       console.log(`[DramEngine] Adopted existing gateway token from config (masked): ${existingToken.substring(0, 4)}****`);
     } else {

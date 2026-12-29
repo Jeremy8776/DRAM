@@ -4,6 +4,7 @@
  */
 import chokidar from 'chokidar';
 import { syncAuthProfiles } from './config-sync-auth.js';
+import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
 export function setupConfigSync(stateManager, engineModules) {
     const { loadConfig, writeConfigFile, configPath } = engineModules;
@@ -277,14 +278,9 @@ export function setupConfigSync(stateManager, engineModules) {
             // Sync Ollama Host
             const ollamaHost = getSettingValue(state, 'ollamaHost');
             const providers = { ...currentConfig.models?.providers };
-            if (ollamaHost) {
-                providers.ollama = {
-                    ...providers.ollama,
-                    baseUrl: ollamaHost.includes('/v1') ? ollamaHost : `${ollamaHost.replace(/\/$/, '')}/v1`
-                };
-            } else if (providers.ollama) {
-                delete providers.ollama;
-            }
+            const nextOllama = applyOllamaHost(providers.ollama, ollamaHost);
+            if (nextOllama) providers.ollama = nextOllama;
+            else delete providers.ollama;
 
             // Map StateManager state to DramConfig structure
             const nextConfig = {
