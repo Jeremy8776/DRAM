@@ -19,15 +19,23 @@ const opened = [];
 const given = new Map();
 /** What a real agent offers: changing the model also changes the thinking levels. */
 const levels = { small: ['off'], large: ['off', 'deep'] };
-const config = { model: 'small', level: 'off', ask: true };
+const config = { model: 'small', level: 'off', ask: true, mode: 'careful' };
+/** From `initialize`. An agent may send on/off options only to a client that can show them. */
+let hasSwitches = false;
+const modes = [
+    { value: 'careful', name: 'Careful', description: 'Asks before every change.' },
+    { value: 'free', name: 'Free', description: 'Changes files and runs commands without asking.' }
+];
+const commands = [{ name: 'plan', description: 'Make a plan' }, { name: 'web', description: 'Search the web', input: { hint: 'what to search for' } }];
 const pick = (id, category, values) => ({ id, name: id, category, type: 'select', currentValue: config[id], options: values.map((value) => ({ value, name: value.toUpperCase() })) });
 const configOptions = () => [
     pick('model', 'model', ['small', 'large']), pick('level', 'thought_level', levels[config.model]),
-    { id: 'ask', name: 'Ask first', type: 'boolean', currentValue: config.ask }
+    ...(hasSwitches ? [{ id: 'ask', name: 'Ask first', type: 'boolean', currentValue: config.ask }] : []),
+    ...(options.modes ? [{ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: config.mode, options: modes }] : [])
 ];
 const setup = (sessionId) => {
     // Right after the answer, in the same piece of output.
-    if (options.info) queueMicrotask(() => process.nextTick(() => update(sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'plan', description: 'Make a plan' }] })));
+    if (options.info) queueMicrotask(() => process.nextTick(() => update(sessionId, { sessionUpdate: 'available_commands_update', availableCommands: commands })));
     return options.info ? { configOptions: configOptions() } : options.setup ?? {};
 };
 const ask = (method, params) => new Promise((resolve) => {
@@ -99,6 +107,24 @@ const behaviours = {
         prompts++;
         return { stopReason: 'end_turn', usage: { inputTokens: 10 * prompts, outputTokens: 2 * prompts, totalTokens: 102 * prompts } };
     },
+    // Changes its mode by itself, as an agent does when it leaves a planning mode.
+    async switch(sessionId, [{ text }]) {
+        config.mode = text.split(' ')[1];
+        update(sessionId, { sessionUpdate: 'config_option_update', configOptions: configOptions() });
+        return { stopReason: 'end_turn' };
+    },
+    // Takes its first command back.
+    async forget(sessionId) {
+        update(sessionId, { sessionUpdate: 'available_commands_update', availableCommands: commands.slice(1) });
+        return { stopReason: 'end_turn' };
+    },
+    // Says how full its context is.
+    async fill(sessionId, [{ text }]) {
+        update(sessionId, { sessionUpdate: 'usage_update', used: Number(text.split(' ')[1]), size: 200_000 });
+        return { stopReason: 'end_turn' };
+    },
+    '/plan': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
+    '/web': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
     async echo(sessionId, prompt) {
         say(sessionId, JSON.stringify(prompt));
         return { stopReason: 'end_turn' };
@@ -177,11 +203,14 @@ const behaviours = {
 };
 
 const methods = {
-    initialize: () => ({
-        protocolVersion: options.protocolVersion ?? 1,
-        agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
-        authMethods: []
-    }),
+    initialize: ({ clientCapabilities }) => {
+        hasSwitches = Boolean(clientCapabilities.session?.configOptions?.boolean);
+        return {
+            protocolVersion: options.protocolVersion ?? 1,
+            agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
+            authMethods: []
+        };
+    },
     'session/new': ({ cwd, mcpServers }) => {
         opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
@@ -212,6 +241,7 @@ const methods = {
         return setup(sessionId);
     },
     'session/set_config_option': ({ configId, value }) => {
+        if (options.refuses === value) throw new Error(`"${value}" is not in your plan`);
         config[configId] = value;
         if (configId === 'model') config.level = levels[value].at(-1);
         return { configOptions: configOptions() };

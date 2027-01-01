@@ -10,8 +10,10 @@ import { engineOf } from './chat-engines.js';
 import { state } from './state.js';
 
 const known = new Map<string, SessionInfoMessage>();
+/** The option changes that an agent has not answered yet. */
+const changes = new Map<string, { resolve(): void; reject(error: Error): void }>();
 
-export const isInfoResponse = (id: unknown) => typeof id === 'string' && id.startsWith('chat-info-');
+export const isInfoResponse = (id: unknown) => typeof id === 'string' && /^chat-(info|option)-/.test(id);
 
 /** A `session` event, or the answer to `chat.info`. */
 export function receiveInfo(message: SessionInfoMessage | undefined): void {
@@ -19,6 +21,24 @@ export function receiveInfo(message: SessionInfoMessage | undefined): void {
     if (message.info) known.set(message.sessionKey, message);
     else known.delete(message.sessionKey);
     window.dispatchEvent(new CustomEvent('dram:chat:info'));
+}
+
+/** The answer to `chat.info` or `chat.setOption`. */
+export function receiveInfoResponse({ id, ok, payload, error }: { id: string; ok: boolean; payload?: SessionInfoMessage; error?: { message?: string } }): void {
+    if (ok) receiveInfo(payload);
+    const change = changes.get(id);
+    changes.delete(id);
+    if (ok) change?.resolve();
+    else change?.reject(new Error(error?.message || 'The agent gave no reason.'));
+}
+
+/** Asks the agent to change one of its options. Fails with the agent's reason when it refuses. */
+export function setOption(chatId: string, optionId: string, value: string | boolean): Promise<void> {
+    const id = `chat-option-${crypto.randomUUID()}`;
+    return new Promise((resolve, reject) => {
+        changes.set(id, { resolve, reject });
+        window.dram.socket.send({ type: 'req', id, method: 'chat.setOption', params: { sessionKey: chatId, optionId, value } });
+    });
 }
 
 export function infoOf(chatId: string): SessionInfo | null {
@@ -39,19 +59,22 @@ export function usesDramModel(chatId: string): boolean {
     return !engine || Boolean(engine.usesDramModel);
 }
 
+export function contextText({ used, size }: NonNullable<SessionInfo['context']>): string {
+    const count = (tokens: number) => tokens.toLocaleString('en-GB');
+    return `Context: ${count(used)} of ${count(size)} tokens (${Math.round((used / size) * 100)}%)`;
+}
+
 /** What to show in place of DRAM's own model, or null when that one is right. */
 export function agentLabel(chatId: string): { name: string; details: string } | null {
     if (usesDramModel(chatId)) return null;
     const { name } = engineOf(chatId)!;
     const info = infoOf(chatId);
-    const count = (tokens: number) => tokens.toLocaleString('en-GB');
-    const { context } = info || {};
     return {
         name: info?.model?.name || name,
         details: [
             info?.model ? `Model: ${info.model.name} (${name})` : `${name} has not said which model it uses.`,
             info?.mode && `Mode: ${info.mode}`,
-            context && `Context: ${count(context.used)} of ${count(context.size)} tokens (${Math.round((context.used / context.size) * 100)}%)`
+            info?.context && contextText(info.context)
         ].filter(Boolean).join('\n')
     };
 }

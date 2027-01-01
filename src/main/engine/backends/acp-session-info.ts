@@ -8,11 +8,17 @@
  * - An update that is unknown or broken returns the same object, so a newer agent cannot break the chat.
  * - `configOptions` win over the older `modes`, as ACP asks. An agent that sends both keeps them equal.
  */
+import { actsUnasked, kindOf } from '../../../shared/session-options.js';
 import type { SessionChoice, SessionCommand, SessionInfo, SessionOption } from '../../../shared/types/session-info.js';
 
 const MAX_TEXT = 200;
 const MAX_DESCRIPTION = 1000;
 const MODE_OPTION_ID = 'mode';
+
+export interface AskedOption {
+  optionId: string;
+  value: string | boolean;
+}
 
 export interface AgentInfo {
   title: string | null;
@@ -147,4 +153,20 @@ export function optionWasSet(info: AgentInfo, optionId: string, value: string | 
   // `session/set_mode` answers with nothing, and so do some agents here although ACP asks for the list.
   const set = (option: SessionOption) => (option.id === optionId ? { ...option, value } : option);
   return info.options.length > 0 || !info.modes ? { ...info, options: info.options.map(set) } : { ...info, modes: set(info.modes) };
+}
+
+/**
+ * Words for the chat when the agent changed its mode, or stopped asking, without the user. Empty when it did not.
+ * `asked` is what the user is changing at the moment.
+ */
+export function changeRemark(agentName: string, before: AgentInfo, after: AgentInfo, asked: AskedOption | null): string {
+  const old = shownOptions(before);
+  const nameOf = (option: SessionOption) => (typeof option.value === 'boolean' ? (option.value ? 'on' : 'off') : valueOf(option)?.name ?? '');
+  return shownOptions(after).flatMap((option) => {
+    const was = old.find(({ id }) => id === option.id);
+    const isOwn = asked?.optionId === option.id && asked.value === option.value;
+    const isUnasked = actsUnasked(option);
+    if (!was || was.value === option.value || isOwn || (kindOf(option) !== 'mode' && !isUnasked)) return [];
+    return [`${agentName} changed "${option.name}" by itself, from "${nameOf(was)}" to "${nameOf(option)}".${isUnasked ? ' It may now act without asking you.' : ''}`];
+  }).join(' ');
 }

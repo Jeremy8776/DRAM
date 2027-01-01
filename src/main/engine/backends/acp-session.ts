@@ -1,7 +1,7 @@
 /** What DRAM keeps about one open ACP session, and what it sends in one. Only `acp-backend.ts` uses it. */
 import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
-import type { AgentInfo } from './acp-session-info.js';
+import type { AgentInfo, AskedOption } from './acp-session-info.js';
 import { Replay, toMessage } from './acp-replay.js';
 import type { ToolCall, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
 import { readImages } from './chat-images.js';
@@ -31,6 +31,8 @@ export interface Session {
   isMuted: boolean;
   lastTools: Record<string, ToolCall>;
   info: AgentInfo;
+  /** The option that the user is changing now, so that the agent's own changes can be told apart. */
+  asked: AskedOption | null;
   /** Running totals. Null until known, so that old usage is never counted as new. */
   usage: TurnUsage | null;
   cost: number | null;
@@ -39,7 +41,7 @@ export interface Session {
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
     id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, replay: null,
-    late: null, isMuted: true, lastTools: {}, info: NO_INFO, usage: null, cost: null, ...known
+    late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: null, cost: null, ...known
   };
 }
 

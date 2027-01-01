@@ -323,6 +323,36 @@ test('setting an option brings back every option, and a value that is not offere
     assert.equal(infos().at(-1).model.name, 'LARGE');
 });
 
+test('an agent can refuse a change, and the old value stays', async (t) => {
+    const { chat, request, infos } = setup(t, { options: { info: true, refuses: 'large' } });
+    await chat('hello');
+    const before = infos().length;
+    await assert.rejects(request('chat.setOption', { sessionKey: 'main', optionId: 'model', value: 'large' }), /"large" is not in your plan/);
+    assert.equal(infos().length, before);
+    assert.equal((await request('chat.info', { sessionKey: 'main' })).data.info.model.id, 'small');
+});
+
+test('commands that the agent takes back are gone', async (t) => {
+    const { chat, infos, until } = setup(t, { options: { info: true } });
+    await chat('hello');
+    await until(() => infos().some((info) => info.commands.length === 2));
+    await chat('forget');
+    assert.deepEqual(infos().at(-1).commands, [{ name: 'web', description: 'Search the web', hint: 'what to search for' }]);
+});
+
+test('the chat says so when the agent changes its mode by itself, and not when the user does', async (t) => {
+    const { chat, request, sent } = setup(t, { options: { info: true, modes: true } });
+    const notes = () => sent.map(([, data]) => data).filter(({ payload }) => payload?.stream === 'note').map(({ payload }) => payload.data.text);
+    await chat('hello');
+    await request('chat.setOption', { sessionKey: 'main', optionId: 'mode', value: 'free' });
+    await request('chat.setOption', { sessionKey: 'main', optionId: 'mode', value: 'careful' });
+    assert.deepEqual(notes(), []);
+    await chat('switch free');
+    assert.deepEqual(notes(), ['Fake changed "Mode" by itself, from "Careful" to "Free". It may now act without asking you.']);
+    await chat('switch free', 'again');
+    assert.equal(notes().length, 1);
+});
+
 test('an agent that has modes alone can change them', async (t) => {
     const modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
     const { chat, request, infos } = setup(t, { options: { setup: { modes } } });

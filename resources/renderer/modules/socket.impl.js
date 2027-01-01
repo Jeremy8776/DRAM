@@ -16,7 +16,7 @@ import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from
 import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
 import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
 import { forgetMessages } from '../../../modules/chats.js';
-import { isInfoResponse, receiveInfo, usesDramModel } from '../../../modules/session-info.js';
+import { isInfoResponse, receiveInfo, receiveInfoResponse, usesDramModel } from '../../../modules/session-info.js';
 import { logger } from '../../../modules/logger.js';
 
 const log = logger('Socket');
@@ -597,7 +597,7 @@ function handleResponse(msg) {
     }
 
     if (isInfoResponse(msg.id)) {
-        receiveInfo(msg.payload);
+        receiveInfoResponse(msg);
         return;
     }
 

@@ -16,7 +16,7 @@ Object.assign(globalThis.window, {
 
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { setEngines } = await import('../runtime/renderer/modules/chat-engines.js');
-const { agentLabel, infoOf, initSessionInfo, usesDramModel } = await import('../runtime/renderer/modules/session-info.js');
+const { agentLabel, infoOf, initSessionInfo, setOption, usesDramModel } = await import('../runtime/renderer/modules/session-info.js');
 const { getActiveModelUploadPolicy } = await import('../runtime/renderer/modules/model-capabilities.js');
 const { handleMessage } = await import('../runtime/renderer/modules/socket.js');
 
@@ -64,4 +64,21 @@ test('images follow the agent, not the model in Settings', async () => {
     assert.deepEqual([(await policy(true)).supportsImages, (await policy(false)).supportsImages], [true, false]);
     const unknown = await policy(null);
     assert.deepEqual([unknown.supportsImages, unknown.source, unknown.modelName], [true, 'unknown', 'Agent A']);
+});
+
+test('a change of an option ends when the agent answers, and a refusal brings its reason', async () => {
+    const option = (value) => ({ id: 'mode', name: 'Mode', description: '', category: 'mode', value, choices: [] });
+    tell('with-a', 'a', info({ options: [option('ask')] }));
+    const ask = (value) => { frames.length = 0; const answer = setOption('with-a', 'mode', value); return { answer, id: frames[0].id }; };
+
+    const taken = ask('code');
+    assert.deepEqual([frames[0].method, frames[0].params], ['chat.setOption', { sessionKey: 'with-a', optionId: 'mode', value: 'code' }]);
+    handleMessage({ type: 'res', id: taken.id, ok: true, payload: { sessionKey: 'with-a', engineId: 'a', info: info({ options: [option('code')] }) } });
+    await taken.answer;
+    assert.equal(infoOf('with-a').options[0].value, 'code');
+
+    const refused = ask('free');
+    handleMessage({ type: 'res', id: refused.id, ok: false, error: { message: 'Not in your plan' } });
+    await assert.rejects(refused.answer, /^Error: Not in your plan$/);
+    assert.equal(infoOf('with-a').options[0].value, 'code');
 });

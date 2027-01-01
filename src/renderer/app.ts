@@ -18,6 +18,9 @@ import { setupStateBridge } from './modules/state-bridge.js';
 import { initTabs } from './modules/tabs.js';
 import { loadChats } from './modules/chats.js';
 import { initChatBar } from './components/chat-bar.js';
+import { renderAgentOptions } from './components/agent-options.js';
+import { refreshCommandMenu } from './components/command-menu.js';
+import { renderContextMeter } from './components/context-meter.js';
 import { followChatOnScreen } from './modules/listeners/gateway-listeners.js';
 import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
@@ -250,7 +253,12 @@ async function init() {
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
     initChatBar();
-    initSessionInfo(refreshMainDisplay);
+    initSessionInfo(() => {
+      refreshMainDisplay();
+      renderAgentOptions();
+      renderContextMeter();
+      refreshCommandMenu();
+    });
     followChatOnScreen();
     initInfoTooltips();
 

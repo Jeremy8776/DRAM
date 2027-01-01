@@ -139,8 +139,13 @@
                                                 <option value="high">High</option>
                                             </select>
                                         </div>
+                                        <div id="agent-options" class="agent-options" role="group" aria-label="Agent options"></div>
                                     </div>
                                     <div class="footer-right">
+                                        <div id="context-meter" class="context-meter hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100">
+                                            <span class="context-meter-ring" aria-hidden="true"></span>
+                                            <span class="context-meter-value"></span>
+                                        </div>
                                         <button id="btn-voice-continuous" class="icon-btn" title="Continuous Mode"
                                             style="color: var(--text-dim);">
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"

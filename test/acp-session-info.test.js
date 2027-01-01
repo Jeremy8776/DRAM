@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { describeInfo, NO_INFO, optionRequest, optionWasSet, readSetup, reduceInfo } from '../runtime/main/engine/backends/acp-session-info.js';
+import { changeRemark, describeInfo, NO_INFO, optionRequest, optionWasSet, readSetup, reduceInfo } from '../runtime/main/engine/backends/acp-session-info.js';
 
 const select = (id, currentValue, values, extra = {}) => ({ id, name: id, type: 'select', currentValue, options: values.map((value) => ({ value, name: value.toUpperCase() })), ...extra });
 const modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
@@ -66,4 +66,18 @@ test('an on/off option is sent as one, and the answer replaces every option', ()
     assert.throws(() => optionRequest(info, 's', 'missing', 'b'), /no longer offers/);
     assert.deepEqual(optionWasSet(info, 'model', 'b', { configOptions: [select('model', 'b', ['b'])] }).options.length, 1);
     assert.deepEqual(optionWasSet(info, 'model', 'b', { configOptions: [] }).options.map(({ value }) => value), ['b', true], 'an agent that answers with nothing');
+});
+
+test('a remark is made only for a change that the user did not ask for', () => {
+    const option = (id, currentValue, extra) => ({ id, name: id, type: 'boolean', currentValue, ...extra });
+    const info = (mode, brave, model = 'a') => readSetup(NO_INFO, { configOptions: [
+        select('mode', mode, ['ask', 'code']), option('brave', brave, { description: 'Skip confirmation prompts.' }), select('model', model, ['a', 'b'])
+    ] });
+    const before = info('ask', false);
+    assert.equal(changeRemark('A', NO_INFO, before, null), '', 'the first time is no change');
+    assert.equal(changeRemark('A', before, info('ask', false, 'b'), null), '', 'another model does not change what it may do');
+    assert.equal(changeRemark('A', before, info('code', false), null), 'A changed "mode" by itself, from "ASK" to "CODE".');
+    assert.equal(changeRemark('A', before, info('code', false), { optionId: 'mode', value: 'code' }), '');
+    assert.equal(changeRemark('A', before, info('ask', true), { optionId: 'model', value: 'b' }), 'A changed "brave" by itself, from "off" to "on". It may now act without asking you.');
+    assert.equal(changeRemark('A', info('ask', true), before, null), '', 'asking again needs no warning');
 });

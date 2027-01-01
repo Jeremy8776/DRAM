@@ -26,7 +26,7 @@ import { findProgram, killTree, startProgram, stopProgram } from './acp-process.
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
 import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
-import { describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
+import { changeRemark, describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
 import { failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
 import type { ChatFrame } from './acp-translate.js';
@@ -190,7 +190,7 @@ export class AcpBackend implements GatewayEngine {
     try {
       const hello = await rpc.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { configOptions: { boolean: {} } } },
         clientInfo: { name: 'dram-desktop', title: 'DRAM', version: this.deps.version }
       }, START_TIMEOUT_MS);
       if (hello?.protocolVersion !== PROTOCOL_VERSION) {
@@ -329,17 +329,25 @@ export class AcpBackend implements GatewayEngine {
   private setInfo(session: Session, info: AgentInfo): void {
     if (info === session.info) return;
     const isNewTitle = info.title !== null && info.title !== session.info.title;
+    const remark = session.replay ? '' : changeRemark(this.name, session.info, info, session.asked);
     session.info = info;
     this.sendInfo(session.key, this.describe(session));
     if (isNewTitle) this.deps.nameChat(session.key, info.title!);
+    if (remark) this.emit([noteFrame(session.key, remark)]);
   }
 
   private async setOption(sessionKey: string, optionId: string, value: string | boolean) {
     const session = this.findSession(sessionKey);
     if (!session) throw new Error(`${this.name} has not opened this chat yet. Send a message first.`);
     const { method, params } = optionRequest(session.info, session.id, optionId, value);
-    const result = await this.connection().rpc.request(method, params, SESSION_TIMEOUT_MS);
-    this.setInfo(session, optionWasSet(session.info, optionId, value, result));
+    const asked = { optionId, value };
+    session.asked = asked;
+    try {
+      const result = await this.connection().rpc.request(method, params, SESSION_TIMEOUT_MS);
+      this.setInfo(session, optionWasSet(session.info, optionId, value, result));
+    } finally {
+      if (session.asked === asked) session.asked = null;
+    }
     return { sessionKey, engineId: this.id, info: this.describe(session) };
   }
 
