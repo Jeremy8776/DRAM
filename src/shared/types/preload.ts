@@ -165,6 +165,7 @@ export interface DramBridgeApi {
   fs: BridgeNamespace;
   canvas: CanvasApi;
   util: BridgeNamespace;
+  localVoice: BridgeNamespace;
   updater: BridgeNamespace;
   socket: SocketApi;
   on(channel: string, callback: (...args: any[]) => void): Unsubscribe;

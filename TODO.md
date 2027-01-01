@@ -60,6 +60,10 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Voice works with any agent, because DRAM turns speech into words itself (`speech.ts`). When no words come out, it says why. Tried in the real window with a spoken file on Windows.
    - [x] Voice is fast: one local speech model stays loaded (`speech-worker.ts`, `.py`), and `voice-listener.ts` starts on the words at 0.3 s of quiet and sends them at 0.6 s. Words show while the user speaks. In the real window with a spoken file: 0.4 to 0.6 s from the last sound to the message, and 5.3 to 5.6 s before.
    - [x] Replies are read aloud with any agent. DRAM asks OpenAI or ElevenLabs itself, or uses the voice of this computer, and says why when the chosen voice cannot speak. Not tried with a real service key.
+   - [x] Voice was tried with a real microphone on 01/01/2027. The speed and the 0.6 s pause stay as they are.
+   - [x] Ten natural voices of DRAM's own, with any agent and without a key (`src/main/local-voice/`). Settings gets them on request: 145 MB, each file checked. They run in a process of their own. The next sentence is made while one plays, so there is no gap between them. Tried on Windows in the real window and in a packaged DRAM, where the local speech model works too. The files came from this computer and not from the internet.
+   - [ ] Microsoft Edge voices: Microsoft refused a request from this computer on 01/01/2027. They still go through the engine, and they are the default. Make DRAM's own voices the default once they have been used for a while.
+   - [ ] Try DRAM's own voices on macOS and Linux. They read a text in Latin letters in the user's own language, and cannot read Chinese.
    - [ ] The user cannot talk over a spoken reply: DRAM does not listen while it speaks.
    - [ ] "Finished and not seen" is forgotten when DRAM quits.
    - [ ] A second chat that needs the same folder check or the same tool server waits for the first answer, and shows as working until then.

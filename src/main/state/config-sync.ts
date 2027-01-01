@@ -3,6 +3,7 @@
  * Maps StateManager state to the DRAM Engine's dram.json config.
  */
 import chokidar from 'chokidar';
+import { OWN_PROVIDERS } from '../../shared/local-voices.js';
 import { syncAuthProfiles } from './config-sync-auth.js';
 import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
 import { applyOutboundChoice, configOverridesOutboundChoice, isOutboundBlocked } from './whatsapp-outbound.js';
@@ -567,8 +568,8 @@ export function setupConfigSync(stateManager, engineModules) {
             }
 
             const nextTts = { ...currentTts };
-            // DRAM speaks with the voice of this computer itself, and the engine refuses a provider it does not know.
-            if (ttsProvider && ttsProvider !== 'computer') nextTts.provider = ttsProvider;
+            // The engine refuses a provider it does not know.
+            if (ttsProvider && !OWN_PROVIDERS.includes(ttsProvider)) nextTts.provider = ttsProvider;
             if (edgeVoice) nextTts.edge = { ...currentTts.edge, voice: edgeVoice };
             if (openaiVoice) nextTts.openai = { ...currentTts.openai, voice: openaiVoice };
             if (elevenlabsVoice) nextTts.elevenlabs = { ...currentTts.elevenlabs, voiceId: elevenlabsVoice };

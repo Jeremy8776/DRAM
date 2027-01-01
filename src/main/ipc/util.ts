@@ -16,6 +16,7 @@ import { registerModelHandlers } from './models.js';
 import { registerConfigHandlers } from './config-handler.js';
 import { registerTtsHandlers } from './tts.js';
 import { registerVoiceHandlers } from './voice.js';
+import { registerLocalVoiceHandlers } from './local-voice.js';
 
 // Request deduplication cache
 const pendingRequests = new Map();
@@ -81,7 +82,7 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
     registerDeviceHandlers(ipc, internalRequest);
     registerScheduleHandlers(ipc, internalRequest, () => backendRegistry.getCurrentEngine()?.name ?? null);
     registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog);
-    registerTtsHandlers(ipc, internalRequest, secureStorage);
+    registerTtsHandlers(ipc, internalRequest, secureStorage, registerLocalVoiceHandlers(ipc, windowManager, debugLog));
     registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog, dramEngine);
 }
 

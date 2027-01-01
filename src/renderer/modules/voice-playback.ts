@@ -3,7 +3,9 @@
  *
  * Invariant: a reply is never silent without a reason on screen. The voice that the user chose comes first. When it
  * cannot speak, the voice of this computer reads the reply, and the user is told why, once for each reason.
+ * The sound of the next sentence is made while one plays, so that there is no gap between them.
  */
+import { DEFAULT_LOCAL_VOICE, LOCAL_VOICES } from '../../shared/local-voices.js';
 import { sayWithComputer, stopComputerVoice } from './computer-voice.js';
 import { stripMarkdownForTTS } from './voice-utils.js';
 import { showToast } from '../components/dialog.js';
@@ -19,7 +21,10 @@ type VoicePlaybackParams = {
 
 const DEFAULT_ELEVENLABS_VOICE = '21m00Tcm4TlvDq8ikWAM';
 
-let queue: string[] = [];
+/** The sound of a sentence, or else why the chosen voice did not make it. Never rejects. */
+type Made = Promise<{ dataUri?: string; why: string }>;
+
+let queue: { text: string; made?: Made }[] = [];
 let isPlayingAudio = false;
 let isReading = false;
 let currentAudioSource = null;
@@ -31,7 +36,10 @@ const stored = async (key: string, other: string) => await window.dram.storage.g
 /** Adds a sentence to what is read aloud. */
 export async function queueVoiceResponse(text: string, params: VoicePlaybackParams = {}) {
     if (!text || !params.isVoiceActive || await window.dram.storage.get('settings.ttsEnabled') === false) return;
-    queue.push(text);
+    const plain = stripMarkdownForTTS(text);
+    if (!/[\p{L}\p{N}]/u.test(plain)) return;
+    queue.push({ text: plain });
+    if (isPlayingAudio) makeNext();
     if (!isReading) await readQueue(params);
 }
 
@@ -40,11 +48,11 @@ async function readQueue({ updateStatus = () => { }, isUserSpeaking = () => fals
     try {
         while (queue.length) {
             while (isUserSpeaking()) await new Promise((resolve) => setTimeout(resolve, 100));
-            const text = stripMarkdownForTTS(queue.shift() || '');
-            if (!/[\p{L}\p{N}]/u.test(text)) continue;
+            const next = queue.shift();
+            if (!next) break; // Voice mode was closed in the meantime.
             isPlayingAudio = true;
             updateStatus('Speaking...');
-            await read(text, audioContext, analyser);
+            await read(next.text, next.made ?? make(next.text), audioContext, analyser);
         }
     } finally {
         isReading = isPlayingAudio = false;
@@ -52,15 +60,30 @@ async function readQueue({ updateStatus = () => { }, isUserSpeaking = () => fals
     }
 }
 
-async function read(text: string, audioContext?: AudioContext, analyser?: AnalyserNode | null) {
-    const provider = await stored('ttsProvider', 'edge');
-    let why = '';
-    if (provider !== 'computer') {
+/** Starts on the sentence after the one that plays. Only that one: the user may stop the reply, and a service costs money. */
+function makeNext() {
+    const next = queue[0];
+    if (next) next.made ??= make(next.text);
+}
+
+async function make(text: string): Made {
+    try {
+        const provider = await stored('ttsProvider', 'edge');
+        if (provider === 'computer') return { why: '' };
+        const { success, dataUri, error } = await window.dram.util.generateTTS(text, { provider, voice: await voiceOf(provider) });
+        return success && dataUri ? { dataUri, why: '' } : { why: error || 'The chosen voice could not speak.' };
+    } catch (error) {
+        return { why: error.message };
+    }
+}
+
+async function read(text: string, made: Made, audioContext?: AudioContext, analyser?: AnalyserNode | null) {
+    let { dataUri, why } = await made;
+    if (!isPlayingAudio) return; // Voice mode was closed in the meantime.
+    makeNext();
+    if (dataUri) {
         try {
-            const result = await window.dram.util.generateTTS(text, { provider, voice: await voiceOf(provider) });
-            if (!isPlayingAudio) return; // Voice mode was closed in the meantime.
-            if (result.success && result.dataUri) return await playSound(result.dataUri, audioContext, analyser);
-            why = result.error || 'The chosen voice could not speak.';
+            return await playSound(dataUri, audioContext, analyser);
         } catch (error) {
             why = error.message;
         }
@@ -82,10 +105,16 @@ function tell(message: string, type: string) {
 }
 
 async function voiceOf(provider: string) {
+    if (provider === LOCAL_VOICES) return stored('ttsVoiceLocal', DEFAULT_LOCAL_VOICE);
     if (provider === 'openai') return stored('ttsVoiceOpenAI', 'nova');
     if (provider !== 'elevenlabs') return stored('ttsVoiceEdge', 'en-US-AriaNeural');
     const voice = await stored('ttsVoiceElevenlabs', DEFAULT_ELEVENLABS_VOICE);
     return voice === 'custom' ? stored('ttsVoiceElevenlabsCustom', DEFAULT_ELEVENLABS_VOICE) : voice;
+}
+
+/** Loads the chosen voice before the first reply, where that takes time. */
+export async function warmVoice() {
+    if (await stored('ttsProvider', 'edge') === LOCAL_VOICES && await window.dram.storage.get('settings.ttsEnabled') !== false) await window.dram.localVoice.warm();
 }
 
 /** Plays the sound through the waveform and settles at its end. */

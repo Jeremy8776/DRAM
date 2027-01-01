@@ -296,6 +296,18 @@ const dramApi = {
         // Test Ollama Connection
         testOllamaConnection: (url) => safeInvoke('util:testOllamaConnection', url)
     },
+    localVoice: {
+        state: () => safeInvoke('localVoice:state'),
+        get: () => safeInvoke('localVoice:get'),
+        stop: () => safeInvoke('localVoice:stop'),
+        remove: () => safeInvoke('localVoice:remove'),
+        warm: () => safeInvoke('localVoice:warm'),
+        onState: (callback) => {
+            const handler = (event, state) => callback(state);
+            ipcRenderer.on('localVoice:state', handler);
+            return () => ipcRenderer.removeListener('localVoice:state', handler);
+        }
+    },
     updater: {
         getStatus: () => safeInvoke('updater:getStatus'),
         checkNow: () => safeInvoke('updater:checkNow'),

@@ -10,31 +10,23 @@
  * shortcut: no `uvx` agents (2 of 46 on 01/01/2027), because uv may build a package with its own scripts.
  * Add them when a user needs one.
  */
-import { createHash } from 'crypto';
 import { once } from 'events';
-import { createWriteStream } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
-import { finished } from 'stream/promises';
-import { setTimeout as sleep } from 'timers/promises';
 import type { AgentLaunch, AgentSourceInfo } from '../../../shared/types/agents.js';
+import { downloadChecked, moveIntoPlace, type DownloadDeps } from '../../checked-download.js';
 import { findPackageProgram } from './acp-installed.js';
 import { findProgram, killTree, startProgram } from './acp-process.js';
 import type { AgentSource, RegistryAgent } from './acp-registry-format.js';
 
 type Download = Extract<AgentSource, { kind: 'binary' }>;
 
-const MAX_BYTES = 1024 ** 3;
-const PROGRESS_MS = 250;
 const IS_WINDOWS = process.platform === 'win32';
 
-export interface InstallDeps {
+export interface InstallDeps extends DownloadDeps {
   /** Where DRAM keeps the agents that it got. */
   programsFolder: string;
   env: NodeJS.ProcessEnv;
-  signal: AbortSignal;
-  onProgress(received: number, total: number | null): void;
-  fetch?: typeof fetch;
 }
 
 const folderOf = (programsFolder: string, { id, version }: RegistryAgent) => path.join(programsFolder, id, version);
@@ -85,36 +77,6 @@ export async function downloadSize(agent: RegistryAgent, fetchFile: typeof fetch
 
 // ---- Downloads -------------------------------------------------------------
 
-async function download(source: Download, file: string, { signal, onProgress, fetch: fetchFile = fetch }: InstallDeps): Promise<void> {
-  const response = await fetchFile(source.archive, { signal });
-  if (!response.ok || !response.body) throw new Error(`The download was refused (${response.status}).`);
-  const total = Number(response.headers.get('content-length')) || null;
-  const hash = createHash('sha256');
-  const output = createWriteStream(file);
-  // `finished` below reports it. Without a listener, a full disk would end DRAM.
-  output.on('error', () => undefined);
-  let received = 0;
-  let shownAt = 0;
-  try {
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      received += chunk.byteLength;
-      if (received > MAX_BYTES) throw new Error('The download is too large to be right.');
-      hash.update(chunk);
-      if (!output.write(chunk)) await once(output, 'drain');
-      if (Date.now() - shownAt < PROGRESS_MS) continue;
-      shownAt = Date.now();
-      onProgress(received, total);
-    }
-  } finally {
-    output.end();
-    await finished(output);
-  }
-  onProgress(received, total);
-  if (hash.digest('hex') !== source.sha256) {
-    throw new Error('The download does not match its published checksum, so DRAM deleted it. Nothing was installed.');
-  }
-}
-
 const systemTool = (name: string) => (IS_WINDOWS ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', `${name}.exe`) : `/usr/bin/${name}`);
 
 /** Windows and macOS have a `tar` that also reads zip files. Linux needs `unzip` for those. */
@@ -131,11 +93,11 @@ async function getDownload(source: Download, folder: string, deps: InstallDeps):
   if (!ending) {
     // The download is the program itself.
     await fs.mkdir(path.dirname(program), { recursive: true });
-    await download(source, program, deps);
+    await downloadChecked(source.archive, source.sha256, program, deps);
   } else {
     const archive = `${folder}${ending}`;
     try {
-      await download(source, archive, deps);
+      await downloadChecked(source.archive, source.sha256, archive, deps);
       await run('The download could not be unpacked', ...unpackCommand(archive, folder), folder, deps);
     } finally {
       await fs.rm(archive, { force: true, maxRetries: 5 });
@@ -175,18 +137,6 @@ async function run(failure: string, file: string, args: string[], folder: string
 
 // ---- Both ------------------------------------------------------------------
 
-/** Windows refuses to rename a folder while a virus scanner still reads the new files in it. */
-async function rename(from: string, to: string): Promise<void> {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await fs.rename(from, to);
-    } catch (err) {
-      if (!IS_WINDOWS || tries === 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
-      await sleep(250);
-    }
-  }
-}
-
 export async function installAgent(agent: RegistryAgent, deps: InstallDeps): Promise<AgentLaunch> {
   const source = pickSource(agent);
   if (!source) throw new Error(`DRAM cannot install ${agent.name} by itself.`);
@@ -201,7 +151,7 @@ export async function installAgent(agent: RegistryAgent, deps: InstallDeps): Pro
     if (!await findInFolder(source, draft)) throw new Error(`The program was not in what DRAM got for ${agent.name}.`);
     deps.signal.throwIfAborted();
     await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    await rename(draft, folder);
+    await moveIntoPlace(draft, folder);
   } catch (err) {
     await clean();
     throw deps.signal.aborted ? new Error('The download was stopped. Nothing was installed.') : err;

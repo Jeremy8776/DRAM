@@ -2,7 +2,7 @@
 import { elements } from './elements.js';
 import { createWaveform } from './voice-waveform.js';
 import { resetToastState } from './voice-toast.js';
-import { queueVoiceResponse as queueVoiceResponseImported, resetPlayback, getPlaybackState } from './voice-playback.js';
+import { queueVoiceResponse as queueVoiceResponseImported, resetPlayback, getPlaybackState, warmVoice } from './voice-playback.js';
 import { captureVoice } from './voice-capture.js';
 import { VoiceListener } from './voice-listener.js';
 import { sendSpoken, speechChoice, wordsIn } from './voice-send.js';
@@ -140,6 +140,7 @@ async function activateVoiceMode() {
         if (elements.btnVoiceCancel) elements.btnVoiceCancel.classList.remove('hidden');
 
         void warm();
+        warmVoice().catch((error) => console.warn('Voice Mode: the voice is not loaded yet:', error.message));
         const heard = listener = makeListener();
         const stop = await captureVoice(activeStream, (samples) => {
             // DRAM must not answer its own voice.

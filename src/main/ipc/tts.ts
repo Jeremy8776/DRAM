@@ -3,9 +3,10 @@
  */
 import fsPromises from 'fs/promises';
 import { validateString } from '../ipc-validation.js';
+import { LOCAL_VOICES } from '../../shared/local-voices.js';
 import { isSpeechService, speakWithService } from '../spoken.js';
 
-export function registerTtsHandlers(ipc, internalRequest, secureStorage) {
+export function registerTtsHandlers(ipc, internalRequest, secureStorage, speakLocally: (text: string, voice: string) => Promise<Buffer>) {
     /**
      * Generate TTS for text
      * Returns audio as data URI for security and simplicity.
@@ -14,6 +15,10 @@ export function registerTtsHandlers(ipc, internalRequest, secureStorage) {
     ipc.handle('util:generateTTS', async (_event, text, options) => {
         try {
             validateString(text, 100000);
+            if (options?.provider === LOCAL_VOICES) {
+                const sound = await speakLocally(text, String(options.voice || ''));
+                return { success: true, dataUri: `data:audio/wav;base64,${sound.toString('base64')}`, provider: LOCAL_VOICES };
+            }
             if (isSpeechService(options?.provider)) {
                 const sound = await speakWithService(options.provider, text, String(options.voice || ''), (key) => secureStorage.get(key));
                 return { success: true, dataUri: `data:audio/mpeg;base64,${sound.toString('base64')}`, provider: options.provider };

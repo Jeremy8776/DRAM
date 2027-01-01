@@ -1,6 +1,7 @@
 /**
  * DRAM Settings & Memory Management
  */
+import { DEFAULT_LOCAL_VOICE } from '../../shared/local-voices.js';
 import { elements } from './elements.js';
 import { state } from './state.js';
 import { showCopies } from '../components/settings/copies.js';
@@ -450,6 +451,8 @@ export async function syncSettingsPageUI() {
         if (sttModel) sttModel.value = getSetting('settings.sttModel') || 'whisper-large-v3';
         if (sttLocalModel) sttLocalModel.value = getSetting('settings.sttLocalModel') || 'base';
         if (ttsProvider) ttsProvider.value = savedTtsProvider;
+        const ttsVoiceLocal = document.getElementById('setting-tts-voice-local');
+        if (ttsVoiceLocal) ttsVoiceLocal.value = getSetting('settings.ttsVoiceLocal') || DEFAULT_LOCAL_VOICE;
         if (ttsVoiceEdge) ttsVoiceEdge.value = getSetting('settings.ttsVoiceEdge') || 'en-US-AriaNeural';
         if (ttsVoiceElevenlabs) ttsVoiceElevenlabs.value = getSetting('settings.ttsVoiceElevenlabs') || '21m00Tcm4TlvDq8ikWAM';
         if (ttsVoiceOpenAI) ttsVoiceOpenAI.value = getSetting('settings.ttsVoiceOpenAI') || 'nova';
