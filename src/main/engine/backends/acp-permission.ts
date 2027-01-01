@@ -80,14 +80,18 @@ function effectOf({ kind, content }: ToolCall): PermissionQuestion['effect'] {
   return READS.includes(kind || '') ? 'reads' : 'unsure';
 }
 
-/** Returns null when the agent gave no way to say yes, so there is nothing to ask. */
-export function permissionQuestion(agentName: string, call: ToolCall, options: PermissionOption[]): PermissionQuestion | null {
+/**
+ * Returns null when the agent gave no way to say yes, so there is nothing to ask. `folder` is where the action happens,
+ * when that is not the folder of the chat.
+ */
+export function permissionQuestion(agentName: string, call: ToolCall, options: PermissionOption[], folder = ''): PermissionQuestion | null {
   const choices = readChoices(options);
   if (!choices.some(({ tone }) => tone === 'yes')) return null;
 
   const command = toolCommand(call);
   const content = (call.content || []).map(describeContent).filter(Boolean);
   const parts = [
+    folder ? `In the folder ${folder}` : '',
     command ? `$ ${command}` : '',
     ...(call.locations || []).map((location) => location.path),
     // Agents often repeat the command in the content.

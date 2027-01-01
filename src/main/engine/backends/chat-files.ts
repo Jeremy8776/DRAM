@@ -10,7 +10,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { hasWork, readParts } from '../../../shared/message-parts.js';
+import { hasWork, readParts, restParts } from '../../../shared/message-parts.js';
 import type { ReplyChanges } from '../../../shared/types/changes.js';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
@@ -38,6 +38,8 @@ function keep({ role, content, failed, parts, changes, byDram, images }: ChatMes
   };
 }
 
+const atRest = (message: ChatMessage): ChatMessage => (message.parts ? { ...message, parts: restParts(message.parts) } : message);
+
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */
 export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folder: string): ChatStore<M> {
   const writing = new Map<string, Promise<void>>();
@@ -56,7 +58,7 @@ export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folde
       }
       try {
         const { messages } = JSON.parse(text);
-        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(keep) as M[];
+        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(keep).map(atRest) as M[];
       } catch { /* reported below */ }
       throw new Error('DRAM could not read the saved chat. Clear the chat to start again.');
     },

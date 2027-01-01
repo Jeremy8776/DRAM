@@ -155,6 +155,8 @@ export function handleAgentEvent(payload) {
         addNotice(sessionId, payload.data);
         return;
     }
+    // The chat works for as long as one of its subagents does.
+    if (stream === 'record' && payload.data?.put?.type === 'agent') announceActivity();
     if (stream === 'record' && payload.isOver) {
         changeOldReply(runId, sessionId, payload.data);
         return;

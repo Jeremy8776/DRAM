@@ -6,6 +6,9 @@
  * - A chat that failed stays so until something else is said in it. Looking at it does not mend it.
  * - Chats with the same state keep the order of the tabs, so that the list does not jump about.
  */
+import { isAtWork } from '../../shared/message-parts.js';
+import type { MessagePart } from '../../shared/types/message-parts.js';
+
 export type ChatStatus = 'blocked' | 'failed' | 'finished' | 'working' | 'idle';
 
 export interface ChatFacts {
@@ -39,6 +42,9 @@ export function hasFailed(messages: { role: string; meta?: { failed?: boolean } 
     const last = messages.filter(({ role }) => role === 'user' || role === 'assistant').at(-1);
     return last?.role === 'assistant' && Boolean(last.meta?.failed);
 }
+
+/** A subagent can work on after the turn of its chat. */
+export const hasWorkingAgent = (messages: { parts?: MessagePart[] }[]): boolean => messages.some(({ parts }) => parts?.some((part) => part.type === 'agent' && isAtWork(part)));
 
 /** The chat can go on only when the user does something. */
 export const needsUser = (status: ChatStatus) => status === 'blocked' || status === 'failed';

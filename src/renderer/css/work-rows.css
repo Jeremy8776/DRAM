@@ -108,6 +108,58 @@ button.work-row-head:hover {
     white-space: pre-wrap;
 }
 
+.work-row.agent {
+    display: grid;
+    grid-template-columns: 1fr auto;
+}
+
+.work-row.agent .work-row-body {
+    grid-column: 1 / -1;
+}
+
+.work-row .agent-stop {
+    align-self: center;
+    padding: 2px 10px;
+}
+
+.agent-stop:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.agent-hint {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.agent-pieces {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.agent-piece {
+    min-width: 0;
+}
+
+.agent-piece.mail {
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
+}
+
+.agent-piece-label {
+    color: var(--text-secondary);
+}
+
+.agent-piece-work {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .message-rows:empty {
     display: none;
 }

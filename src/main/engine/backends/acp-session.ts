@@ -15,7 +15,10 @@ export interface Session {
   id: string;
   /** DRAM's name for the chat. */
   key: string;
+  folder: string;
   turn: TurnState | null;
+  /** True from the moment that the user's message is handled until its turn ends. */
+  isPreparing: boolean;
   /** Set by a cancel. Stops waiting for the agent if it does not stop by itself. */
   cancelTurn: (() => void) | null;
   /** True from a cancel until the turn ends. Nothing may be approved in between. */
@@ -42,7 +45,7 @@ export interface Session {
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
-    id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: [], isWhole: false, replay: null,
+    id, key, folder: '', turn: null, isPreparing: false, cancelTurn: null, cancelling: false, questions: new Set(), transcript: [], isWhole: false, replay: null,
     late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false), ...known
   };
 }
@@ -59,6 +62,11 @@ export function endReplay(session: Session, isWhole: boolean): void {
 /** Every reply that news can still be about, the oldest first. */
 export const repliesOf = ({ replay, transcript, late, turn }: Session): Reply[] =>
   (replay ? replay.replies : [...transcript, ...(late ? [late.turn] : []), ...(turn ? [turn] : [])]);
+
+/** The reply that grows now. Work that goes on after a stop can keep one open, but what the agent says is not for it. */
+export const liveReply = ({ replay, turn, late, isMuted }: Session): Reply | null => replay?.reply ?? turn ?? (isMuted ? null : late?.turn ?? null);
+
+export const isOver = ({ turn, late }: Session, reply: Reply): boolean => reply !== turn && reply !== late?.turn;
 
 export function remember(session: Session, role: 'user' | 'assistant', content: string, { parts, runId }: Reply = {}): void {
   const message = toMessage(role, content, parts, runId);

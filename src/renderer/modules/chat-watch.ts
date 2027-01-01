@@ -10,7 +10,7 @@
  */
 import { onActivity } from './chat-activity.js';
 import { hasFailedCheck, isChecking } from './checks.js';
-import { hasFailed, isNews, statusOf } from './chat-status.js';
+import { hasFailed, hasWorkingAgent, isNews, statusOf } from './chat-status.js';
 import type { ChatStatus } from './chat-status.js';
 import { elements } from './elements.js';
 import { isShown } from './panes.js';
@@ -40,7 +40,7 @@ function look(session: any): boolean {
     if (isSeen) session.isUnseen = false;
     const status = statusOf({
         isAsked: Boolean(questionOf(id)),
-        isWorking: isWaiting(id) || isChecking(id) || messages.some(({ streaming }) => streaming),
+        isWorking: isWaiting(id) || isChecking(id) || messages.some(({ streaming }) => streaming) || hasWorkingAgent(messages),
         hasFailed: hasFailed(messages) || hasFailedCheck(id),
         isUnseen: Boolean(session.isUnseen)
     });

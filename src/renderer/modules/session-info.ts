@@ -10,10 +10,10 @@ import { engineOf } from './chat-engines.js';
 import { state } from './state.js';
 
 const known = new Map<string, SessionInfoMessage>();
-/** The option changes that an agent has not answered yet. */
+/** What DRAM asked of an agent, and has no answer to yet. */
 const changes = new Map<string, { resolve(): void; reject(error: Error): void }>();
 
-export const isInfoResponse = (id: unknown) => typeof id === 'string' && /^chat-(info|option)-/.test(id);
+export const isInfoResponse = (id: unknown) => typeof id === 'string' && /^chat-(info|option|stop)-/.test(id);
 
 /** A `session` event, or the answer to `chat.info`. */
 export function receiveInfo(message: SessionInfoMessage | undefined): void {
@@ -23,7 +23,7 @@ export function receiveInfo(message: SessionInfoMessage | undefined): void {
     window.dispatchEvent(new CustomEvent('dram:chat:info'));
 }
 
-/** The answer to `chat.info` or `chat.setOption`. */
+/** The answer to `chat.info`, `chat.setOption` or `chat.stopChild`. */
 export function receiveInfoResponse({ id, ok, payload, error }: { id: string; ok: boolean; payload?: SessionInfoMessage; error?: { message?: string } }): void {
     if (ok) receiveInfo(payload);
     const change = changes.get(id);
@@ -32,14 +32,20 @@ export function receiveInfoResponse({ id, ok, payload, error }: { id: string; ok
     else change?.reject(new Error(error?.message || 'The agent gave no reason.'));
 }
 
-/** Asks the agent to change one of its options. Fails with the agent's reason when it refuses. */
-export function setOption(chatId: string, optionId: string, value: string | boolean): Promise<void> {
-    const id = `chat-option-${crypto.randomUUID()}`;
+/** Fails with the agent's reason when it refuses. */
+function ask(kind: 'option' | 'stop', method: string, params: Record<string, unknown>): Promise<void> {
+    const id = `chat-${kind}-${crypto.randomUUID()}`;
     return new Promise((resolve, reject) => {
         changes.set(id, { resolve, reject });
-        window.dram.socket.send({ type: 'req', id, method: 'chat.setOption', params: { sessionKey: chatId, optionId, value } });
+        window.dram.socket.send({ type: 'req', id, method, params });
     });
 }
+
+/** Asks the agent to change one of its options. */
+export const setOption = (chatId: string, optionId: string, value: string | boolean) => ask('option', 'chat.setOption', { sessionKey: chatId, optionId, value });
+
+/** Asks for one subagent to stop. The others go on, and so does the agent of the chat. */
+export const stopSubagent = (chatId: string, childId: string) => ask('stop', 'chat.stopChild', { sessionKey: chatId, childId });
 
 export function infoOf(chatId: string): SessionInfo | null {
     const message = known.get(chatId);

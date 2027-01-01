@@ -7,7 +7,7 @@
  * - A part that did not change stays the same object, so that its drawing can be kept.
  * - Everything except the reply's own text has a size limit, and what was cut says so.
  */
-import type { DiffPart, FileLocation, LastingPart, MessagePart, PartChange, PlanEntry, SummaryPart, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
+import type { AgentPart, DiffPart, FileLocation, LastingPart, MailPart, MessagePart, PartChange, PartNews, PlanEntry, RowPart, SummaryPart, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
 
 const MAX_LABEL = 500;
 const MAX_OUTPUT = 10_000;
@@ -17,6 +17,8 @@ const MAX_DOCUMENT = 50_000;
 const MAX_ENTRIES = 200;
 /** All thoughts, output and changes of one reply together. The oldest go first. */
 const MAX_WORK = 300_000;
+/** What one subagent said and did. The oldest goes first, and its words count too. */
+const MAX_SUBAGENT = 100_000;
 const MADE_ID = 'no-id-';
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
@@ -79,14 +81,22 @@ export function cutReport(report: ToolReport): ToolReport {
 }
 
 function sizeOf(part: MessagePart): number {
-  if (part.type === 'thought' || part.type === 'summary' || part.type === 'plan') return part.text?.length ?? 0;
-  if (part.type === 'tool') return part.output?.length ?? 0;
-  return part.type === 'diff' ? (part.oldText?.length ?? 0) + part.newText.length : 0;
+  switch (part.type) {
+    case 'text': return 0;
+    case 'tool': return part.output?.length ?? 0;
+    case 'diff': return (part.oldText?.length ?? 0) + part.newText.length;
+    case 'agent': return part.parts.reduce((sum, each) => sum + fullSizeOf(each), 0);
+    default: return part.text?.length ?? 0;
+  }
 }
+
+/** Counts the words of a reply too. */
+const fullSizeOf = (part: MessagePart): number => (part.type === 'text' ? part.text.length : sizeOf(part));
 
 function emptied(part: MessagePart): MessagePart {
   if (part.type === 'tool') return { ...part, output: undefined, shortened: true };
   if (part.type === 'diff') return { ...part, oldText: part.oldText === null ? null : '', newText: '', shortened: true };
+  if (part.type === 'agent') return { ...part, parts: [], shortened: true };
   return part.type === 'text' ? part : { ...part, text: '', shortened: true };
 }
 
@@ -164,13 +174,15 @@ export function addTool(parts: MessagePart[], report: ToolReport): MessagePart[]
 }
 
 /** The start stays, because a document says there what it is about. */
-function cutDocument<Part extends LastingPart>(part: Part): Part {
+function cutDocument<Part extends Exclude<LastingPart, AgentPart>>(part: Part): Part {
   return part.text && part.text.length > MAX_DOCUMENT ? { ...part, text: part.text.slice(0, MAX_DOCUMENT), shortened: true } : part;
 }
 
 function cutLasting(part: LastingPart): LastingPart {
-  return part.type === 'plan' ? cutDocument({ ...part, entries: cutEntries(part.entries) })
-    : cutDocument({ ...part, ...(part.error ? { error: cutMiddle(part.error, MAX_LABEL) } : {}) });
+  if (part.type === 'plan') return cutDocument({ ...part, entries: cutEntries(part.entries) });
+  if (part.type === 'mail') return cutDocument(part);
+  const short = { ...part, ...(part.error ? { error: cutMiddle(part.error, MAX_LABEL) } : {}) };
+  return short.type === 'agent' ? short : cutDocument(short);
 }
 
 /** The newest part with this type and id. */
@@ -178,20 +190,65 @@ export const findPart = (parts: MessagePart[], type: LastingPart['type'], id: st
   parts.filter((part): part is LastingPart => part.type === type && 'id' in part && part.id === id).at(-1);
 
 /** Parts that can still change when their reply is over. */
-export const hasLasting = (parts: MessagePart[] | undefined): boolean => Boolean(parts?.some((part) => part.type === 'summary' || (part.type === 'plan' && part.id !== undefined)));
+export const hasLasting = (parts: MessagePart[] | undefined): boolean => Boolean(parts?.some((part) => part.type === 'mail' || isRow(part) || (part.type === 'plan' && part.id !== undefined)));
 
 /** Parts that have a row of their own in the chat, so a reply with one is never empty. */
-export const isRow = (part: MessagePart): part is LastingPart => part.type === 'summary' || (part.type === 'plan' && part.id !== undefined && part.text !== undefined);
+export const isRow = (part: MessagePart): part is RowPart => part.type === 'summary' || part.type === 'agent' || (part.type === 'plan' && part.id !== undefined && part.text !== undefined);
+
+/** Keeps the newest work of a subagent. */
+function newestWork(parts: MessagePart[]): MessagePart[] {
+  let over = parts.reduce((sum, part) => sum + fullSizeOf(part), 0) - MAX_SUBAGENT;
+  if (over <= 0) return parts;
+  let from = 0;
+  for (; over > 0 && from < parts.length - 1; from++) over -= fullSizeOf(parts[from]);
+  const [first, ...rest] = parts.slice(from);
+  return [over > 0 && first.type === 'text' ? { ...first, text: first.text.slice(-MAX_SUBAGENT) } : first, ...rest];
+}
+
+/** Adds one piece of work, whoever did it. */
+export function addNews(parts: MessagePart[], news: PartNews): MessagePart[] {
+  if ('text' in news) return addText(parts, news.text, news.messageId);
+  if ('thought' in news) return addThought(parts, news.thought);
+  if ('tool' in news) return addTool(parts, news.tool);
+  return 'entries' in news ? setPlan(parts, news.entries) : changePart(parts, news.change);
+}
+
+function changed(known: LastingPart | undefined, change: PartChange): LastingPart | undefined {
+  if ('put' in change) {
+    const { put } = change;
+    if (put.type !== 'agent') return cutLasting(put);
+    const { parts = [], shortened } = (known ?? {}) as Partial<AgentPart>;
+    return cutLasting({ ...put, parts, ...(shortened ? { shortened } : {}) });
+  }
+  if (!known) return undefined;
+  if (change.type !== 'agent') return cutLasting({ ...(known as SummaryPart | MailPart), text: (known as SummaryPart).text + change.add });
+  const { parts } = known as AgentPart;
+  const all = addNews(parts, change.news);
+  const kept = all === parts ? all : newestWork(all);
+  return all === parts ? known : { ...(known as AgentPart), parts: kept, ...(kept === all ? {} : { shortened: true as const }) };
+}
 
 export function changePart(parts: MessagePart[], change: PartChange): MessagePart[] {
   const { type, id } = 'put' in change ? change.put : change;
   const known = findPart(parts, type, id);
-  if (!known && !('put' in change)) return parts;
-  const next = cutLasting('put' in change ? change.put : { ...(known as SummaryPart), text: known!.text + change.add });
+  const next = changed(known, change);
+  if (!next || next === known) return parts;
   if (next.type === 'plan' && next.text === undefined && next.entries.length === 0) return known ? parts.filter((part) => part !== known) : parts;
   if (!known) return withinBudget([...parts, next]);
-  return JSON.stringify(known) === JSON.stringify(next) ? parts : withinBudget(parts.map((part) => (part === known ? next : part)));
+  // Work that was added is always new, and comparing all of it for each word would take long.
+  const isSame = 'put' in change && JSON.stringify(known) === JSON.stringify(next);
+  return isSame ? parts : withinBudget(parts.map((part) => (part === known ? next : part)));
 }
+
+/** DRAM closed in the meantime, so nobody knows what these subagents do now, and nothing can be sent to them. */
+export const restParts = (parts: MessagePart[]): MessagePart[] => parts.map((part) => {
+  if (part.type !== 'agent') return part;
+  const { canStop: _gone, ...rest } = part;
+  return isAtWork(part) ? { ...rest, state: 'unknown' } : rest;
+});
+
+/** As far as its agent says. */
+export const isAtWork = ({ state }: Pick<AgentPart, 'state'>): boolean => state === 'running' || state === 'requires_action';
 
 /** False for a reply that is only text, which needs no record beside its content. */
 export const hasWork = (parts: MessagePart[] | undefined): parts is MessagePart[] => Boolean(parts?.some(({ type }) => type !== 'text'));
@@ -273,10 +330,26 @@ function readPart(value: any): MessagePart | null {
       if (!isText(id) || !isText(status) || typeof text !== 'string') return null;
       return { type: 'summary', id, status, text, ...(isText(error) ? { error } : {}), ...shortened(value) };
     }
+    case 'mail': {
+      const { id, way, who, text } = value;
+      if (!isText(id) || (way !== 'to' && way !== 'from') || typeof who !== 'string' || typeof text !== 'string') return null;
+      return { type: 'mail', id, way, who, text, ...shortened(value) };
+    }
     default:
       return null;
   }
 }
 
+/** The work of a subagent never holds another one, so a file cannot make this go deep. */
+function readAgent(value: any): AgentPart | null {
+  const { id, title, state, canStop, parts } = value;
+  if (!isText(id) || typeof title !== 'string' || typeof state !== 'string') return null;
+  const texts = ['parent', 'description', 'stopReason', 'error', 'folder'].filter((key) => isText(value[key])).map((key) => [key, value[key]]);
+  return { type: 'agent', id, title, state, ...Object.fromEntries(texts), ...(canStop === true ? { canStop } : {}), parts: readList(parts, readPart), ...shortened(value) };
+}
+
+const readList = (value: unknown, read: (part: any) => MessagePart | null): MessagePart[] =>
+  (Array.isArray(value) ? value : []).map(read).filter((part) => part !== null);
+
 /** Parts from a file or another process. One that DRAM does not know is left out, and the others stay. */
-export const readParts = (value: unknown): MessagePart[] => (Array.isArray(value) ? value : []).map(readPart).filter((part) => part !== null);
+export const readParts = (value: unknown): MessagePart[] => readList(value, (part) => (part?.type === 'agent' ? readAgent(part) : readPart(part)));

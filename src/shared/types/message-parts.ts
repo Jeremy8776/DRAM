@@ -88,16 +88,70 @@ export interface SummaryPart {
   shortened?: true;
 }
 
-export type MessagePart = TextPart | ThoughtPart | ToolPart | DiffPart | PlanPart | SummaryPart;
+/** What one agent said to another. Nobody said it to the user, and the user did not say it. */
+export interface MailPart {
+  type: 'mail';
+  id: string;
+  /** Seen from the agent whose record this is in. */
+  way: 'to' | 'from';
+  /** The other agent, as it was called then. Empty when that is not known. */
+  who: string;
+  text: string;
+  shortened?: true;
+}
+
+/** An agent that the chat's agent, or another subagent, gave work to. */
+export interface AgentPart {
+  type: 'agent';
+  id: string;
+  /** The subagent that started it. Left out when the chat's own agent did. */
+  parent?: string;
+  /** Empty when nobody named it. */
+  title: string;
+  description?: string;
+  /**
+   * `running`, `requires_action`, `idle` or `unknown`. Another word comes from a newer agent, and an empty one means
+   * that the agent said nothing that still counts.
+   */
+  state: string;
+  /** Why it is idle, as the protocol calls it. */
+  stopReason?: string;
+  error?: string;
+  /** DRAM may ask for its work to be stopped. */
+  canStop?: true;
+  /** Where it works, when that is not the folder of the chat. */
+  folder?: string;
+  /** What it said and did. It has no `agent` in it: a subagent of a subagent is beside it, with `parent`. */
+  parts: MessagePart[];
+  /** The start of its work was left out. */
+  shortened?: true;
+}
+
+export type MessagePart = TextPart | ThoughtPart | ToolPart | DiffPart | PlanPart | SummaryPart | MailPart | AgentPart;
 
 /** A part with an id, which can still change after its reply has ended. */
-export type LastingPart = SummaryPart | (PlanPart & { id: string });
+export type LastingPart = SummaryPart | (PlanPart & { id: string }) | MailPart | AgentPart;
+/** A lasting part that has a row of its own in the chat. */
+export type RowPart = Exclude<LastingPart, MailPart>;
+
+/** One more piece of what an agent says or does. */
+export type PartNews =
+  | { text: string; messageId?: string | null }
+  | { thought: string }
+  | { tool: ToolReport }
+  | { entries: PlanEntry[] }
+  | { change: PartChange };
 
 export type PartChange =
-  /** Takes the place of the part with the same type and id, or is added. A plan with nothing in it goes away. */
+  /**
+   * Takes the place of the part with the same type and id, or is added. A plan with nothing in it goes away, and a
+   * subagent keeps what it said and did.
+   */
   | { put: LastingPart }
   /** More text for a part that is there. */
-  | { type: 'summary'; id: string; add: string };
+  | { type: 'summary' | 'mail'; id: string; add: string }
+  /** A subagent that is there said or did something. */
+  | { type: 'agent'; id: string; news: PartNews };
 
 /** What an agent's program tells the user beside the conversation. It is news of the moment, and no part of a reply. */
 export interface Notice {

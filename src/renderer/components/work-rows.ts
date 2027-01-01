@@ -1,6 +1,6 @@
 /**
- * Rows in a reply for what the agent did beside its words, and that the user can open: a summary of older messages, and
- * a written plan.
+ * Rows in a reply for what the agent did beside its words, and that the user can open: a summary of older messages, a
+ * written plan, and the work of each subagent (agent-row.ts).
  * Everything else that it did is in the activity drawer (modules/work-drawer.ts).
  *
  * Invariants:
@@ -9,27 +9,29 @@
  * - A row is a button only when there is something to open.
  */
 import { isRow } from '../../shared/message-parts.js';
-import type { LastingPart, MessagePart, PlanPart } from '../../shared/types/message-parts.js';
+import type { MessagePart, PlanPart, RowPart } from '../../shared/types/message-parts.js';
 import { renderMarkdown } from '../modules/markdown.js';
 import { planLines, planNote } from '../modules/plan-text.js';
-import { rowBody, rowHint, rowLabel } from '../modules/row-text.js';
-import { escapeHtml } from '../modules/utils.js';
+import { hasBody, inTree, rowBody, rowHint, rowLabel } from '../modules/row-text.js';
+import { codeBlock, drawAgent, drawStop } from './agent-row.js';
 import { add } from './dialog-utils.js';
 import { addNumber, hasOpenNote, moveAlong, openNote } from './note-form.js';
 
 interface Row {
     element: HTMLElement;
-    part: LastingPart | null;
+    part: RowPart | null;
     isOpen: boolean;
 }
 
 /** By the element of the message, and then by the part. */
 const drawn = new WeakMap<HTMLElement, Map<string, Row>>();
 
-const codeBlock = (_language: string, code: string) => `<pre class="row-code"><code>${escapeHtml(code)}</code></pre>`;
+/** A deeper subagent stays readable in a narrow window. */
+const MAX_DEPTH = 4;
+const INDENT = 16;
 
 /** What came before the first word is shown above the words, once there are any. */
-function placeFor(message: HTMLElement, parts: MessagePart[], part: LastingPart): HTMLElement {
+function placeFor(message: HTMLElement, parts: MessagePart[], part: RowPart): HTMLElement {
     const isFirst = parts.findIndex(({ type }) => type === 'text') > parts.indexOf(part);
     const name = isFirst ? 'rows-above' : 'rows-below';
     const found = message.querySelector<HTMLElement>(`.${name}`);
@@ -41,9 +43,9 @@ function placeFor(message: HTMLElement, parts: MessagePart[], part: LastingPart)
     return place;
 }
 
-function drawHead(row: Row, part: LastingPart, isLive: boolean): void {
+function drawHead(row: Row, part: RowPart, isLive: boolean): void {
     const { element } = row;
-    const canOpen = rowBody(part) !== '';
+    const canOpen = hasBody(part);
     let head = element.querySelector<HTMLElement>('.work-row-head');
     if (!head || (head.tagName === 'BUTTON') !== canOpen) {
         element.replaceChildren();
@@ -83,6 +85,7 @@ function drawBody(row: Row): void {
     element.querySelector('.work-row-head')!.setAttribute('aria-expanded', String(isOpen));
     content.hidden = !isOpen;
     if (!isOpen || hasOpenNote(content)) return;
+    if (part.type === 'agent') return drawAgent(content, part);
     content.replaceChildren();
     const hint = rowHint(part);
     if (hint) add(content, 'p', 'work-row-hint', hint);
@@ -104,19 +107,26 @@ export function drawRows(message: HTMLElement, { parts, streaming }: { parts: Me
         element.remove();
         rows.delete(key);
     }
-    for (const part of shown) {
+    let last: HTMLElement | null = null;
+    for (const { part, depth, top } of inTree(shown)) {
         const key = `${part.type}:${part.id}`;
+        const place = placeFor(message, parts, top);
         let row = rows.get(key);
-        const place = placeFor(message, parts, part);
+        const isPlaced = row?.element.parentElement === place;
         if (!row) {
-            row = { element: add(place, 'div', `work-row ${part.type}`), part: null, isOpen: false };
+            row = { element: document.createElement('div'), part: null, isOpen: false };
+            row.element.className = `work-row ${part.type}`;
+            if (depth > 0) row.element.style.marginLeft = `${Math.min(depth, MAX_DEPTH) * INDENT}px`;
             rows.set(key, row);
-        } else if (row.element.parentElement !== place) {
-            place.append(row.element);
         }
+        // A row that is in its place is never moved, because it would lose the focus.
+        if (!isPlaced && last?.parentElement === place) last.after(row.element);
+        else if (!isPlaced) place.prepend(row.element);
+        last = row.element;
         const isNew = row.part !== part;
         row.part = part;
         drawHead(row, part, streaming);
+        if (part.type === 'agent') drawStop(row.element, part);
         if (isNew) drawBody(row);
     }
     return rows.size > before;

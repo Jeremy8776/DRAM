@@ -7,6 +7,7 @@ import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { planBehaviours } from './fake-acp-plans.mjs';
+import { replaySubagent, subagentBehaviours } from './fake-acp-subagents.mjs';
 
 const options = JSON.parse(process.env.FAKE_ACP || '{}');
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -128,6 +129,7 @@ const nextSteps = new Map();
 
 const behaviours = {
     ...planBehaviours({ update, say, rest, getClient: () => client }),
+    ...subagentBehaviours({ update, say, rest, askPermission, cancels, getClient: () => client }),
     // Does the first of a JSON list of prompts now, and each next one when a check of DRAM fails.
     script(sessionId, prompt) {
         nextSteps.set(sessionId, JSON.parse(rest(prompt)));
@@ -366,6 +368,11 @@ const methods = {
             say(sessionId, 'Before.');
             compact(sessionId, 'c1')();
             say(sessionId, 'After.');
+        }
+        if (options.subagents) {
+            const tellNow = replaySubagent({ update, say, getClient: () => client }, sessionId);
+            // Right after the answer, in the same piece of output.
+            if (options.subagents === 'alive') queueMicrotask(() => process.nextTick(tellNow));
         }
         if (options.info) update(sessionId, { sessionUpdate: 'session_info_update', title: 'Earlier title' });
         if (options.notice) notice(sessionId, options.notice);

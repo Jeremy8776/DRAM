@@ -15,10 +15,10 @@ export interface ReportedFile {
   isCut: boolean;
 }
 
-/** What the agent itself said that it changed. Used when DRAM has no copies. */
+/** What the agent itself said that it or its subagents changed. Used when DRAM has no copies. */
 export function reportedFiles(parts: MessagePart[] = []): ReportedFile[] {
   const files = new Map<string, ReportedFile>();
-  for (const part of parts) {
+  for (const part of parts.flatMap((each) => (each.type === 'agent' ? each.parts : [each]))) {
     if (part.type !== 'diff') continue;
     const { before, after } = changedLines(part.oldText ?? '', part.newText);
     const file = files.get(part.path) ?? { path: part.path, lines: [], isCut: false };

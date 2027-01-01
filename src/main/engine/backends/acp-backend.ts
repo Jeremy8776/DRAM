@@ -8,7 +8,8 @@
  * - The program starts in an empty folder of DRAM's own. The user's folder goes along with each session,
  *   which ACP says an agent must use, and only after the folder was checked.
  * - DRAM offers the agent no file or terminal access of its own. Every such request is refused.
- * - What an agent says after its turn is shown, but it gets no permission outside a turn.
+ * - What an agent says after its turn is shown, but it gets no permission outside a turn. One that shows its subagents
+ *   may ask, because those work on after the turn and report back.
  */
 import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
@@ -23,18 +24,20 @@ import { isLateWork, LateTurn } from './acp-late-turn.js';
 import { noticeFrames } from './acp-notice.js';
 import { Openings } from './acp-opening.js';
 import type { OpeningDeps } from './acp-opening.js';
-import { permissionOutcome, permissionQuestion } from './acp-permission.js';
 import { applyRecord, isRecordUpdate, recordFrame } from './acp-record.js';
 import { readSignInWays, signInText } from './acp-report.js';
+import { askPermission, dropQuestions } from './acp-requests.js';
+import type { Asker } from './acp-requests.js';
 import { findProgram, killTree, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcError } from './acp-rpc.js';
 import type { RpcConnection } from './acp-rpc.js';
-import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, repliesOf, startReplay } from './acp-session.js';
+import { buildPrompt, endReplay, isOver, liveReply, MAX_TRANSCRIPT, newSession, remember, repliesOf, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
 import { canListSessions, listSessions } from './acp-session-list.js';
 import { changeRemark, describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
-import { failTurn, finishTurn, mergeToolCall, noteFrame, startTurn, translateUpdate } from './acp-translate.js';
+import { busySubagents, Subagents } from './acp-subagents.js';
+import { failTurn, finishTurn, noteFrame, startTurn, translateUpdate } from './acp-translate.js';
 import type { ChatFrame } from './acp-translate.js';
 import { endUsage, newUsage, reduceUsage, startUsage } from './acp-usage.js';
 import { TurnQueue } from './turn-queue.js';
@@ -86,6 +89,7 @@ export class AcpBackend implements GatewayEngine {
   private sessions = new Map<string, Promise<Session>>();
   private sessionsById = new Map<string, Session>();
   private openings: Openings;
+  private subagents: Subagents;
   private turns = new TurnQueue();
 
   constructor(agent: AcpAgent, deps: AcpDeps) {
@@ -94,6 +98,12 @@ export class AcpBackend implements GatewayEngine {
     this.name = agent.name;
     this.deps = deps;
     this.openings = new Openings(agent.name, deps);
+    this.subagents = new Subagents({
+      agentName: agent.name,
+      emit: (frames) => this.emit(frames),
+      begin: (root) => (root.late ??= this.startLateTurn(root)).turn,
+      onNews: (root) => this.watchSubagents(root)
+    });
   }
 
   async isAvailable(): Promise<boolean> {
@@ -167,6 +177,12 @@ export class AcpBackend implements GatewayEngine {
         respond(true, { sessionKey, engineId: this.id, info: session && this.describe(session) });
         return;
       }
+      case 'chat.stopChild': {
+        this.subagents.stop(this.findSession(String(params.sessionKey)), params.childId);
+        this.connection().rpc.notify('session/cancel', { sessionId: params.childId });
+        respond(true, { ok: true });
+        return;
+      }
       case 'chat.setOption':
         respond(true, await this.setOption(String(params.sessionKey), params.optionId, params.value));
         return;
@@ -215,8 +231,9 @@ export class AcpBackend implements GatewayEngine {
     this.child = null;
     const running = this.running;
     this.running = null;
+    this.subagents.lose();
     for (const session of this.sessionsById.values()) {
-      this.dropQuestions(session);
+      dropQuestions(session.questions);
       session.late?.end();
     }
     this.openings.cancelAll();
@@ -255,7 +272,7 @@ export class AcpBackend implements GatewayEngine {
     const reopen = canLoad ? 'session/load' : capabilities.sessionCapabilities?.resume ? 'session/resume' : null;
 
     if (savedId && reopen) {
-      const session = this.trackSession(savedId, sessionKey, startReplay());
+      const session = this.trackSession(savedId, sessionKey, { ...startReplay(), folder: where.cwd });
       try {
         const result = await rpc.request(reopen, { sessionId: savedId, ...where }, SESSION_TIMEOUT_MS);
         if (result) {
@@ -264,20 +281,20 @@ export class AcpBackend implements GatewayEngine {
         }
       } catch (err) {
         if (err.code !== NOT_FOUND) {
-          this.sessionsById.delete(savedId);
+          this.forgetSession(session);
           if (err.code === AUTH_REQUIRED) throw err;
           throw new Error(`${this.name} could not reopen this chat: ${err.message}. Clear the chat to start again.`);
         }
       } finally {
         endReplay(session, canLoad);
       }
-      this.sessionsById.delete(savedId);
+      this.forgetSession(session);
       this.deps.debugLog(`[ACP] ${this.id} no longer has the saved session, starting a new one`);
     }
 
     const result = await rpc.request('session/new', where, SESSION_TIMEOUT_MS);
     if (!result?.sessionId) throw new Error(`${this.name} did not start a session.`);
-    const session = this.trackSession(result.sessionId, sessionKey, { isWhole: true, usage: newUsage(true) });
+    const session = this.trackSession(result.sessionId, sessionKey, { isWhole: true, usage: newUsage(true), folder: where.cwd });
     this.setInfo(session, readSetup(session.info, result));
     await this.deps.savedSessions.set(sessionKey, session.id);
     if (savedId) tell(`${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`);
@@ -290,13 +307,18 @@ export class AcpBackend implements GatewayEngine {
     return session;
   }
 
+  private forgetSession(session: Session): void {
+    this.subagents.forget(session);
+    this.sessionsById.delete(session.id);
+  }
+
   private async resetSession(sessionKey: string): Promise<void> {
     await this.cancel(sessionKey);
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     this.sessions.delete(sessionKey);
     if (session) {
       session.late?.end();
-      this.sessionsById.delete(session.id);
+      this.forgetSession(session);
       this.sendInfo(sessionKey, null);
     }
     await this.deps.savedSessions.set(sessionKey, null);
@@ -373,6 +395,7 @@ export class AcpBackend implements GatewayEngine {
       const { rpc, capabilities } = this.connection();
       const prompt = buildPrompt(params, capabilities.promptCapabilities || {}, this.name);
       const active = session;
+      active.isPreparing = true;
       active.late?.end();
       await this.deps.turnRecorder?.before(sessionKey, runId, isCancelled);
       if (isCancelled()) return this.emit(finishTurn(started.turn, 'cancelled'));
@@ -392,15 +415,18 @@ export class AcpBackend implements GatewayEngine {
       this.emit(isCancelled() ? finishTurn(turn, 'cancelled') : failTurn(turn, this.explain(err)));
       if (session && hasLasting(turn.parts)) remember(session, 'assistant', turn.text, turn);
     } finally {
+      const helpers = busySubagents(session?.turn ?? {});
       if (session) {
         session.lastTools = session.turn?.tools ?? {};
         session.isMuted = session.isMuted || session.cancelling;
         session.turn = null;
         session.cancelTurn = null;
         session.cancelling = false;
-        this.dropQuestions(session);
+        session.isPreparing = false;
+        dropQuestions(session.questions);
       }
-      await this.deps.turnRecorder?.after(runId, turnEnd(isCancelled() ? 'cancelled' : stopReason, session?.lastTools));
+      await this.deps.turnRecorder?.after(runId, turnEnd(isCancelled() ? 'cancelled' : stopReason, [...Object.keys(session?.lastTools ?? {}), ...helpers]));
+      if (session) this.watchSubagents(session);
     }
   }
 
@@ -409,9 +435,17 @@ export class AcpBackend implements GatewayEngine {
     this.openings.cancel(sessionKey);
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     const stopWaiting = session?.cancelTurn;
-    if (!session?.turn || !stopWaiting) return;
+    if (!session) return;
+    if (!session.turn || !stopWaiting) {
+      // Only an agent that shows its subagents says that it can be stopped outside a turn.
+      if (!this.subagents.has(session)) return;
+      session.isMuted = true;
+      dropQuestions(session.questions);
+      this.running?.rpc.notify('session/cancel', { sessionId: session.id });
+      return;
+    }
     session.cancelling = true;
-    this.dropQuestions(session);
+    dropQuestions(session.questions);
     this.running?.rpc.notify('session/cancel', { sessionId: session.id });
     setTimeout(stopWaiting, this.deps.cancelTimeoutMs ?? CANCEL_TIMEOUT_MS).unref();
   }
@@ -437,8 +471,14 @@ export class AcpBackend implements GatewayEngine {
 
   private onUpdate(params: any): void {
     const session = this.sessionsById.get(params?.sessionId);
-    const update = params?.update;
-    if (!session || !update) return;
+    if (!params?.update) return;
+    if (!session) return void this.subagents.onUpdate(params.sessionId, params.update);
+    const update = this.subagents.named(session, params.update);
+    if (update.sessionUpdate === 'subagent_update') {
+      // One session cannot be a chat and a subagent at once.
+      if (!this.sessionsById.has(update.sessionId)) this.subagents.announce(session, session.id, update);
+      return;
+    }
     // It is no part of the conversation, so it counts at any time, also while a chat is opened again.
     if (update.sessionUpdate === 'notice') return this.emit(noticeFrames(session.key, this.name, update));
     session.usage = reduceUsage(session.usage, update, session.turn !== null);
@@ -460,13 +500,17 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private onRecord(session: Session, update: any): void {
-    const live = session.replay?.reply ?? session.turn ?? session.late?.turn ?? null;
-    const begin = () => (session.isMuted ? null : (session.late = this.startLateTurn(session)).turn);
-    const news = applyRecord(update, { replies: repliesOf(session), live, begin });
+    const begin = () => (session.isMuted ? null : (session.late ??= this.startLateTurn(session)).turn);
+    const news = applyRecord(update, { replies: repliesOf(session), live: liveReply(session), begin, self: session.id, nameOf: (id) => this.subagents.nameOf(session, id) });
     session.late?.goOn();
-    if (!news || session.replay) return;
-    const isOver = news.reply !== session.turn && news.reply !== session.late?.turn;
-    this.emit([recordFrame(session.key, news.reply, news.change, isOver)]);
+    if (news && !session.replay) this.emit([recordFrame(session.key, news.reply, news.change, isOver(session, news.reply))]);
+  }
+
+  /** A subagent that works on after the turn can still change files, so that counts as work after the turn. */
+  private watchSubagents(session: Session): void {
+    if (session.isPreparing || session.turn || session.replay || this.findSession(session.key) !== session) return;
+    if (this.subagents.isWorking(session)) session.late ??= this.startLateTurn(session);
+    session.late?.goOn();
   }
 
   private startLateTurn(session: Session): LateTurn {
@@ -475,6 +519,7 @@ export class AcpBackend implements GatewayEngine {
     return new LateTurn(runId, session.key, session.lastTools, {
       emit: (frames) => this.emit(frames),
       quietMs: this.deps.lateQuietMs ?? LATE_QUIET_MS,
+      isBusy: () => this.subagents.isWorking(session),
       onEnd: (turn) => {
         session.late = null;
         remember(session, 'assistant', turn.text, turn);
@@ -487,29 +532,14 @@ export class AcpBackend implements GatewayEngine {
     if (method !== 'session/request_permission') throw new RpcError(METHOD_NOT_FOUND, `DRAM does not support ${method}`);
 
     const session = this.sessionsById.get(params?.sessionId);
-    const options = Array.isArray(params?.options) ? params.options : [];
-    const call = mergeToolCall(session?.turn?.tools[params?.toolCall?.toolCallId], params?.toolCall);
-    const question = permissionQuestion(this.name, call, options);
-    const cancelled = { outcome: { outcome: 'cancelled' } };
-    if (!session?.turn || session.cancelling) return cancelled;
-    if (!question) return permissionOutcome(null, options);
-
-    const controller = new AbortController();
-    const stop = () => controller.abort();
-    signal.addEventListener('abort', stop, { once: true });
-    session.questions.add(controller);
-    try {
-      const choice = await this.deps.askUser({ ...question, sessionKey: session.turn.sessionKey }, controller.signal).catch((err) => {
-        this.deps.debugLog(`[ACP] No answer to a permission request, so it was refused:`, err.message);
-        return null;
-      });
-      return controller.signal.aborted ? cancelled : permissionOutcome(choice, options);
-    } finally {
-      session.questions.delete(controller);
-    }
+    const asker = session ? this.askerOf(session) : this.subagents.asker(params?.sessionId);
+    return askPermission(asker, params, signal, this.deps);
   }
 
-  private dropQuestions(session: Session): void {
-    for (const controller of session.questions) controller.abort();
+  /** Null when the chat's own agent may not ask now. */
+  private askerOf(session: Session): Asker | null {
+    const { key, turn, late, questions, cancelling, isMuted, lastTools } = session;
+    const mayAsk = turn ? !cancelling : !isMuted && this.subagents.has(session);
+    return mayAsk ? { sessionKey: key, name: this.name, tools: (turn ?? late?.turn)?.tools ?? lastTools, questions } : null;
   }
 }

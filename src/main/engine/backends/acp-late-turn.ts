@@ -1,7 +1,7 @@
 /**
  * Shows what an ACP agent says or does after its turn ended, such as the result of work it left running.
  *
- * ACP v1 does not say when such work is over, so a short silence ends it.
+ * ACP v1 does not say when such work is over, so a short silence ends it, unless a subagent still works.
  * shortcut: a longer pause splits one answer into two messages. Upgrade to ACP v2, which sends a state for it.
  */
 import { blockText, endLateTurn, startTurn, translateUpdate } from './acp-translate.js';
@@ -10,6 +10,8 @@ import type { ChatFrame, ToolCall, TurnState } from './acp-translate.js';
 export interface LateTurnDeps {
   emit(frames: ChatFrame[]): void;
   quietMs: number;
+  /** True while something is known to go on, so that a silence does not end it. */
+  isBusy(): boolean;
   /** Called once, with everything that was said and done. */
   onEnd(turn: TurnState): void;
 }
@@ -44,7 +46,7 @@ export class LateTurn {
   goOn(): void {
     if (this.isOver) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.end(), this.deps.quietMs);
+    this.timer = setTimeout(() => (this.deps.isBusy() ? this.goOn() : this.end()), this.deps.quietMs);
     this.timer.unref();
   }
 
@@ -52,7 +54,8 @@ export class LateTurn {
     if (this.isOver) return;
     this.isOver = true;
     clearTimeout(this.timer);
-    this.deps.emit(endLateTurn(this.turn));
+    // A subagent can work on without a word here.
+    if (this.turn.text || this.turn.parts.length > 0) this.deps.emit(endLateTurn(this.turn));
     this.deps.onEnd(this.turn);
   }
 }

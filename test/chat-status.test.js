@@ -25,7 +25,7 @@ Object.assign(globalThis.window, {
 globalThis.document.hasFocus = () => hasFocus;
 globalThis.CustomEvent ??= class { constructor(type, options) { Object.assign(this, { type }, options); } };
 
-const { hasFailed, sortByNeed, statusOf } = await import('../runtime/renderer/modules/chat-status.js');
+const { hasFailed, hasWorkingAgent, sortByNeed, statusOf } = await import('../runtime/renderer/modules/chat-status.js');
 const { elements } = await import('../runtime/renderer/modules/elements.js');
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { addMessageTo } = await import('../runtime/renderer/modules/renderer.js');
@@ -160,4 +160,9 @@ test('closing a chat answers its question with no, and so does asking in a close
     assert.equal(questionOf('b'), undefined);
     assert.deepEqual(answers, [['q-b', null, true], ['late', null, true]]);
     assert.deepEqual(notices, [['b', 'blocked'], ['b', 'clear']]);
+});
+
+test('a chat works for as long as one of its subagents does', () => {
+    const chat = (state) => [{ role: 'user' }, { role: 'assistant', parts: [{ type: 'text', text: 'x' }, { type: 'agent', id: 'a', title: '', state, parts: [] }] }, { role: 'assistant', parts: undefined }];
+    assert.deepEqual(['running', 'requires_action', 'idle', 'unknown', ''].map((state) => hasWorkingAgent(chat(state))), [true, true, false, false, false]);
 });
