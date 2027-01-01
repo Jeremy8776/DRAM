@@ -5,6 +5,7 @@ import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { renderMarkdown } from './markdown.js';
+import { rememberChat } from './chats.js';
 let codeBlockCounter = 0;
 const MAX_CODE_BLOCK_REGISTRY = 600;
 const codeBlockRegistry = new Map();
@@ -122,7 +123,7 @@ export function renderMessage(msg) {
     const images = (msg.meta?.images || []).map(src => `<img class="message-image" src="${escapeHtml(src)}">`).join('');
     const roleLabel = msg.role === 'user'
         ? '<span class="system-label">USER // </span>'
-        : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
+        : msg.role === 'note' ? '' : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
 
     // Use displayedContent if available (for TTS sync), otherwise full content
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
@@ -173,6 +174,7 @@ export function addMessage(role, content, streaming = false, scroll = true, meta
 export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {} } = {}) {
     const msg = { id: crypto.randomUUID(), role, content, streaming, meta };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
+    rememberChat(sessionId);
     if (sessionId === state.currentSessionId) {
         renderMessage(msg);
         if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;

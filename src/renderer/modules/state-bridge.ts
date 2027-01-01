@@ -4,6 +4,7 @@
  */
 import { state } from './state.js';
 import { redactObject } from './logger.js';
+import { isOnScreen } from './chat-engines.js';
 
 export function setupStateBridge() {
     // 1. Listen for changes from main
@@ -34,7 +35,7 @@ export function setupStateBridge() {
             }
 
             // Side-effect: Handle engine status changes
-            if (key === 'engine.status') {
+            if (key === 'engine.status' && isOnScreen(state.engine?.id)) {
                 import('./connection-ui.js').then(m => {
                     const error = state.engine?.lastError;
                     import('./errors.js').then(errMod => {

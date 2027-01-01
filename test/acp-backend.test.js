@@ -82,9 +82,25 @@ test('a saved chat is reopened with its history, which is not streamed as a new 
 });
 
 test('a saved chat the agent has forgotten is replaced by a new one', async (t) => {
-    const { saved, chat } = setup(t, { saved: { main: 'old' }, options: { forgetful: true } });
+    const { saved, sent, chat } = setup(t, { saved: { main: 'old' }, options: { forgetful: true } });
     assert.equal(textOf(await chat('hello')), 'Hi there');
     assert.match(saved.main, /^s/);
+    const [note, ...others] = sent.map(([, data]) => data).filter((data) => data.payload?.stream === 'note');
+    assert.match(note.payload.data.text, /no longer remembers this chat/);
+    assert.equal(note.payload.sessionKey, 'main');
+    assert.deepEqual(others, []);
+});
+
+test('two agents run side by side, each chat in its own folder, and a crash stays with its own', async (t) => {
+    const folders = { one: path.dirname(AGENT), two: tmpdir() };
+    const [a, b] = [0, 1].map(() => setup(t, { getWorkingFolder: async (sessionKey) => folders[sessionKey] }));
+    const where = async (agent, key) => JSON.parse(textOf(await agent.chat('where', `where-${key}`, key))).opened;
+    assert.deepEqual(await where(a, 'one'), [folders.one]);
+    assert.deepEqual(await where(a, 'two'), [folders.one, folders.two]);
+    assert.deepEqual(await where(b, 'two'), [folders.two]);
+    assert.equal((await a.chat('crash', 'r1', 'one')).state, 'error');
+    assert.equal(b.backend.isConnected(), true);
+    assert.equal(textOf(await b.chat('hello', 'r2', 'two')), 'Hi there');
 });
 
 test('reset forgets the session', async (t) => {

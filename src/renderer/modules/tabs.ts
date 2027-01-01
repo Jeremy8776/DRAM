@@ -1,6 +1,7 @@
 /**
  * DRAM - Tab System Module
  */
+import { addSession, closeChat, deleteChat, newId, saveTabs } from './chats.js';
 import { state } from './state.js';
 import { clearMessageView, renderMessage } from './renderer.js';
 import { showRunActivity } from './chat-handler.js';
@@ -44,33 +45,20 @@ export function initTabs() {
         elements.tabsList.addEventListener('drop', handleDrop);
     }
 
-    renderTabs();
+    window.addEventListener('dram:chat:changed', renderTabs);
+    switchTab(state.currentSessionId);
 }
 
-export function createNewTab(id = null, name = null) {
-    const newId = id || `session-${Date.now()}`;
-    const newName = name || `New Chat ${state.sessions.length + 1}`;
-
-    state.sessions.push({
-        id: newId,
-        name: newName,
-        messages: [],
-        sessionCost: 0,
-        sessionInputTokens: 0,
-        sessionOutputTokens: 0,
-        localRequestCount: 0,
-        localProviderRequests: {},
-        localModelUsage: {},
-        sessionStartedAt: Date.now()
-    });
-
-    switchTab(newId);
+export function createNewTab() {
+    const { id } = addSession(newId());
+    switchTab(id);
     if (elements.tabsList) elements.tabsList.scrollLeft = elements.tabsList.scrollWidth;
 }
 
 export function switchTab(sessionId) {
     state.currentSessionId = sessionId;
     state.sessionKey = sessionId;
+    saveTabs();
     window.dispatchEvent(new CustomEvent('dram:session:changed', { detail: { sessionId } }));
 
     // Update active model/state if needed
@@ -94,7 +82,8 @@ export function switchTab(sessionId) {
     }
 }
 
-export function removeTab(sessionId, event) {
+/** Closes the tab. The chat stays in the list of saved chats. */
+export function removeTab(sessionId, event = null) {
     if (event) event.stopPropagation();
 
     if (state.sessions.length <= 1) return; // Keep at least one
@@ -105,14 +94,25 @@ export function removeTab(sessionId, event) {
     // Nobody could see or stop an agent that goes on in a closed chat.
     stopChat(sessionId);
     const wasActive = state.currentSessionId === sessionId;
-    state.sessions.splice(index, 1);
+    const [closed] = state.sessions.splice(index, 1);
 
     if (wasActive) {
         const nextTarget = state.sessions[Math.max(0, index - 1)];
         switchTab(nextTarget.id);
     } else {
+        saveTabs();
         renderTabs();
     }
+    closeChat(closed);
+}
+
+/** Closes the chat's tab, if it has one, and deletes what was said. */
+export async function deleteTab(sessionId) {
+    if (state.sessions.some(({ id }) => id === sessionId)) {
+        if (state.sessions.length === 1) createNewTab();
+        removeTab(sessionId);
+    }
+    await deleteChat(sessionId);
 }
 
 export function renderTabs() {
@@ -161,6 +161,7 @@ export function handleDrop(e) {
     if (draggedTabIndex !== null && draggedTabIndex !== targetIndex) {
         const [draggedSession] = state.sessions.splice(draggedTabIndex, 1);
         state.sessions.splice(targetIndex, 0, draggedSession);
+        saveTabs();
         renderTabs();
     }
 

@@ -20,6 +20,7 @@ import { registerUtilHandlers } from './ipc/util.js';
 import { registerFsHandlers } from './ipc/fs.js';
 import { registerWindowHandlers } from './ipc/window.js';
 import { registerMigrationHandlers } from './ipc/migration.js';
+import { registerChatHandlers } from './ipc/chats.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
@@ -60,8 +61,8 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerOpenClawHandlers(ipc, stateManager, windowManager, debugLog);
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
-  // Gateway engines. The bridge and the switcher both use the active one.
-  registerBackends(stateManager, windowManager, debugLog);
+  // Gateway engines, and the chats that each belong to one.
+  registerChatHandlers(ipc, windowManager, debugLog, registerBackends(stateManager, windowManager, debugLog));
 
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);

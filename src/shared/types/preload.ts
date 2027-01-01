@@ -1,3 +1,4 @@
+import type { ChatEngine, ChatMessage, ChatRecord } from './chat.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
 
@@ -13,10 +14,30 @@ export interface PathApi {
 }
 
 export interface SocketApi {
-  connect(url?: string, token?: string): void;
+  connect(url?: string, token?: string, sessionKey?: string): void;
   send(payload: Dict): void;
-  onStatus(callback: (status: SocketStatus) => void): Unsubscribe;
+  onStatus(callback: (status: SocketStatus, engineId?: string) => void): Unsubscribe;
   onData(callback: (data: string) => void): Unsubscribe;
+}
+
+export interface ChatsApi {
+  list(): Promise<{
+    chats: ChatRecord[];
+    open: string[];
+    active: string | null;
+    engines: ChatEngine[];
+    defaultEngineId: string | null;
+    defaultFolder: string;
+    problem: string | null;
+  }>;
+  create(id: string, title: string): Promise<ChatRecord>;
+  rename(id: string, title: string): Promise<ChatRecord>;
+  place(id: string, place: { engineId?: string; folder?: string }): Promise<ChatRecord>;
+  setTabs(open: string[], active: string): Promise<void>;
+  remove(id: string): Promise<void>;
+  getMessages(id: string): Promise<ChatMessage[]>;
+  saveMessages(id: string, messages: ChatMessage[]): Promise<void>;
+  onChanged(callback: (chat: ChatRecord) => void): Unsubscribe;
 }
 
 export interface CanvasApi {
@@ -43,6 +64,7 @@ export interface BridgeNamespace {
 export interface DramBridgeApi {
   storage: StorageApi;
   gateway: BridgeNamespace;
+  chats: ChatsApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

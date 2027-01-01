@@ -74,9 +74,14 @@ export function endTurn(id: string): Turn | undefined {
     return ended;
 }
 
-/** Ends every turn of one chat, or of all chats. Returns the chats that were waiting. */
-export function endTurns(sessionId?: string): string[] {
-    const ended = endWhere((turn) => sessionId === undefined || turn.sessionId === sessionId);
+export const isWaiting = (sessionId: string) => turns.some((turn) => turn.sessionId === sessionId);
+
+/** The chat that waits for this request or run. */
+export const chatOfTurn = (id: string) => find(id)?.sessionId;
+
+/** Ends every turn of the chats that match, or of all chats. Returns the chats that were waiting. */
+export function endTurns(matches: (sessionId: string) => boolean = () => true): string[] {
+    const ended = endWhere((turn) => matches(turn.sessionId));
     return [...new Set(ended.map((turn) => turn.sessionId))];
 }
 

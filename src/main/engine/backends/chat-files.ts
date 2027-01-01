@@ -1,26 +1,32 @@
 /**
- * Keeps conversations on disk for engines that do not remember them: one plain JSON file per chat.
+ * Keeps conversations on disk: one plain JSON file per chat. DRAM keeps what it showed in one folder, and
+ * an engine that forgets every request keeps what it has to send again in another.
  *
  * Invariants:
+ * - Writes to one chat happen in the order they were asked for.
  * - A file is replaced as a whole, so a crash while saving leaves the last good version.
  * - A file that cannot be read is reported and left alone, never treated as an empty chat.
  */
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import type { ChatMessage } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
 
-export interface ChatStore {
-  load(sessionKey: string): Promise<TranscriptMessage[]>;
+export interface ChatStore<M extends ChatMessage = TranscriptMessage> {
+  load(sessionKey: string): Promise<M[]>;
   /** An empty list forgets the chat. */
-  save(sessionKey: string, messages: TranscriptMessage[]): Promise<void>;
+  save(sessionKey: string, messages: M[]): Promise<void>;
 }
 
-function isMessage(value: any): value is TranscriptMessage {
-  return (value?.role === 'user' || value?.role === 'assistant') && typeof value.content === 'string';
-}
+const ROLES = ['user', 'assistant', 'note'];
+const isMessage = (value: any) => ROLES.includes(value?.role) && typeof value.content === 'string';
+/** Only what belongs in the file. */
+const keep = ({ role, content, failed }: ChatMessage) => ({ role, content, ...(failed ? { failed: true } : {}) });
 
-export function createChatFiles(folder: string): ChatStore {
+/** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */
+export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folder: string): ChatStore<M> {
+  const writing = new Map<string, Promise<void>>();
   // The key is text from the interface, so it never becomes part of a path.
   const fileOf = (sessionKey: string) => path.join(folder, `${createHash('sha256').update(sessionKey).digest('hex').slice(0, 32)}.json`);
 
@@ -36,22 +42,29 @@ export function createChatFiles(folder: string): ChatStore {
       }
       try {
         const { messages } = JSON.parse(text);
-        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(({ role, content }) => ({ role, content }));
+        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(keep) as M[];
       } catch { /* reported below */ }
       throw new Error('DRAM could not read the saved chat. Clear the chat to start again.');
     },
 
-    async save(sessionKey, messages) {
+    save(sessionKey, messages) {
+      if (!messages.every(isMessage)) return Promise.reject(new Error('These are not chat messages.'));
       const file = fileOf(sessionKey);
-      if (messages.length === 0) {
-        await fs.rm(file, { force: true });
-        return;
-      }
-      await fs.mkdir(folder, { recursive: true });
-      const draft = `${file}.tmp`;
-      const saved = messages.map(({ role, content }) => ({ role, content }));
-      await fs.writeFile(draft, JSON.stringify({ sessionKey, messages: saved }, null, 2), 'utf8');
-      await fs.rename(draft, file);
+      const text = JSON.stringify({ sessionKey, messages: messages.map(keep) }, null, 2);
+      const write = (writing.get(file) ?? Promise.resolve()).catch(() => undefined).then(() => replace(file, messages.length === 0 ? null : text));
+      writing.set(file, write);
+      return write.finally(() => { if (writing.get(file) === write) writing.delete(file); });
     }
   };
+
+  async function replace(file: string, text: string | null): Promise<void> {
+    if (text === null) {
+      await fs.rm(file, { force: true });
+      return;
+    }
+    await fs.mkdir(folder, { recursive: true });
+    const draft = `${file}.tmp`;
+    await fs.writeFile(draft, text, 'utf8');
+    await fs.rename(draft, file);
+  }
 }

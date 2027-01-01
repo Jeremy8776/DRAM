@@ -1,10 +1,13 @@
 /**
- * Registers the engines DRAM offers and selects the one the user last chose.
+ * Registers the engines DRAM offers, selects the one the user last chose, and opens the saved chats.
  * Only add an engine here once its adapter works with DRAM's chat protocol.
  */
 import { app } from 'electron';
 import fs from 'fs/promises';
 import path from 'path';
+import type { ChatMessage } from '../../../shared/types/chat.js';
+import { ChatIndex, importChats } from '../../chats/chat-index.js';
+import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
 import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
@@ -32,6 +35,19 @@ async function getWorkingFolder(stateManager): Promise<string> {
   return fallback;
 }
 
+/** The chat's own folder. A chat without one gets the workspace, and keeps it from then on. */
+async function getChatFolder(index: ChatIndex, chatId: string, stateManager): Promise<string> {
+  const chat = index.get(chatId);
+  if (chat?.folder) {
+    const stat = await fs.stat(chat.folder).catch(() => null);
+    if (!stat?.isDirectory()) throw new Error("This chat's folder is gone. Put it back, or clear the chat and choose another folder.");
+    return chat.folder;
+  }
+  const folder = await getWorkingFolder(stateManager);
+  index.change(chatId, { folder });
+  return folder;
+}
+
 /** Where an agent's program starts. Nothing but DRAM writes here, so it holds no files to run. */
 async function getStartFolder(agentId: string): Promise<string> {
   const folder = path.join(app.getPath('userData'), 'agents', agentId);
@@ -39,7 +55,9 @@ async function getStartFolder(agentId: string): Promise<string> {
   return folder;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog) {
+export function registerBackends(stateManager, windowManager, debugLog): ChatDeps {
+  const chatFolder = path.join(app.getPath('userData'), 'chats');
+  const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
     getDramEngine(windowManager, debugLog),
     debugLog,
@@ -52,14 +70,14 @@ export function registerBackends(stateManager, windowManager, debugLog) {
   const folderGuard = createFolderGuard(createFolderApprovals(stateManager));
   for (const agent of ACP_AGENTS) {
     backendRegistry.registerEngine(new AcpBackend(agent, {
-      send: (channel, data) => windowManager.sendToRenderer(channel, data),
+      send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
       askUser: async (question, signal) => {
         const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
         return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
       },
       getStartFolder: () => getStartFolder(agent.id),
       folderGuard,
-      getWorkingFolder: () => getWorkingFolder(stateManager),
+      getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
       savedSessions: createSavedSessions(stateManager, agent.id),
       env,
       version: app.getVersion(),
@@ -69,8 +87,8 @@ export function registerBackends(stateManager, windowManager, debugLog) {
 
   for (const server of readModelServers(stateManager.get('modelServers'))) {
     backendRegistry.registerEngine(new HttpRestBackend(server, {
-      send: (channel, data) => windowManager.sendToRenderer(channel, data),
-      chats: createChatFiles(path.join(app.getPath('userData'), 'chats', server.id)),
+      send: (channel, data) => windowManager.sendToRenderer(channel, data, server.id),
+      chats: createChatFiles(path.join(chatFolder, server.id)),
       debugLog
     }));
   }
@@ -79,4 +97,18 @@ export function registerBackends(stateManager, windowManager, debugLog) {
   const engineId = typeof saved === 'string' && backendRegistry.hasEngine(saved) ? saved : DEFAULT_ENGINE_ID;
   backendRegistry.selectEngine(engineId);
   debugLog(`[Backends] Active engine: ${engineId}`);
+
+  if (index.isNew) importChats(index, stateManager.get('agentSessions') || {}, engineId);
+  if (index.problem) debugLog(`[Backends] ${index.problem}`);
+  backendRegistry.useChats({
+    engineOf: (chatId) => index.get(chatId)?.engineId ?? null,
+    enginesInUse: () => index.tabs.open.flatMap((id) => index.get(id)?.engineId ?? []),
+    settle: (chatId, id) => { if (index.get(chatId)?.engineId === null) index.change(chatId, { engineId: id }); }
+  });
+  return {
+    index,
+    messages: createChatFiles<ChatMessage>(path.join(chatFolder, 'messages')),
+    registry: backendRegistry,
+    getDefaultFolder: () => getWorkingFolder(stateManager)
+  };
 }

@@ -52,11 +52,13 @@ if (!gotTheLock) {
   let quitCleanupStarted = false;
   let processCleanupBound = false;
 
-  const forceStopEngine = () => {
-    try {
-      backendRegistry.getCurrentEngine()?.forceStop?.();
-    } catch (err) {
-      console.warn('[Main] Forced engine cleanup failed:', err.message);
+  const forceStopEngines = () => {
+    for (const engine of backendRegistry.getUsedEngines()) {
+      try {
+        engine.forceStop?.();
+      } catch (err) {
+        console.warn('[Main] Forced engine cleanup failed:', err.message);
+      }
     }
   };
 
@@ -294,7 +296,7 @@ if (!gotTheLock) {
           if (!engine) return;
           perfMonitor.startTimer('engine:initialize');
 
-          engine.initialize().then(async () => {
+          backendRegistry.startEngine(engine).then(async () => {
             const initTime = perfMonitor.endTimer('engine:initialize');
             const startupTime = perfMonitor.endTimer('app:startup');
             console.log(`[Main] Engine initialized in ${Math.round(initTime)}ms`);
@@ -321,9 +323,9 @@ if (!gotTheLock) {
 
       if (!processCleanupBound) {
         processCleanupBound = true;
-        process.once('SIGINT', forceStopEngine);
-        process.once('SIGTERM', forceStopEngine);
-        process.once('exit', forceStopEngine);
+        process.once('SIGINT', forceStopEngines);
+        process.once('SIGTERM', forceStopEngines);
+        process.once('exit', forceStopEngines);
       }
     } catch (err) {
       console.error('Boot Error:', err);
@@ -359,15 +361,12 @@ if (!gotTheLock) {
           autoUpdater.dispose();
         }
 
-        const engine = backendRegistry.getCurrentEngine();
-        if (engine) {
-          await Promise.race([
-            engine.shutdown(),
-            new Promise((resolve) => setTimeout(resolve, 2000))
-          ]);
-        }
+        await Promise.race([
+          Promise.allSettled(backendRegistry.getUsedEngines().map((engine) => engine.shutdown())),
+          new Promise((resolve) => setTimeout(resolve, 2000))
+        ]);
 
-        forceStopEngine();
+        forceStopEngines();
       } catch (err) {
         console.warn('[Main] Quit cleanup failed:', err.message);
       } finally {
@@ -377,11 +376,11 @@ if (!gotTheLock) {
   });
 
   app.on('will-quit', () => {
-    forceStopEngine();
+    forceStopEngines();
   });
 
   app.on('quit', () => {
-    forceStopEngine();
+    forceStopEngines();
   });
 
   app.on('activate', () => {

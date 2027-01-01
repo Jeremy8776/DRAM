@@ -98,13 +98,16 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
   }
 
   ipcMain.removeAllListeners('socket:connect');
-  ipcMain.on('socket:connect', async (_event, _data) => {
+  ipcMain.on('socket:connect', async (_event, request) => {
     console.log('[IPC Bridge] socket:connect received');
     debugLog('Bridge: Handshake initiated.');
 
+    let engineId: string | undefined;
     try {
-      const activeEngine = backendRegistry.getCurrentEngine();
-      if (!activeEngine) throw new Error('No active gateway engine selected');
+      // The engine of the chat on screen. Every answer names it, because the user may open another chat.
+      const activeEngine = backendRegistry.engineFor(request?.sessionKey);
+      engineId = activeEngine.id;
+      await stateManager.setTransient('engine.id', engineId);
 
       const isInstalled = await activeEngine.isAvailable();
       console.log(`[IPC Bridge] Engine ${activeEngine.id} installed:`, isInstalled);
@@ -112,7 +115,7 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
         throw new Error('Engine not installed');
       }
 
-      await activeEngine.initialize();
+      await backendRegistry.startEngine(activeEngine);
       const bridgeReady = activeEngine.isConnected();
 
       if (!bridgeReady) {
@@ -124,11 +127,12 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
         await stateManager.setTransient('engine.status', 'error');
         await stateManager.setTransient('engine.lastError', reason);
 
-        safeSendToRenderer('socket:status', 'error');
+        safeSendToRenderer('socket:status', 'error', engineId);
         safeSendToRenderer('socket:data', JSON.stringify({
           type: 'res',
           id: 'handshake',
           ok: false,
+          engineId,
           error: {
             code: 'GATEWAY_NOT_READY',
             message: reason
@@ -148,11 +152,12 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
 
       await stateManager.setTransient('engine.connected', true);
       await stateManager.setTransient('engine.status', 'connected');
-      safeSendToRenderer('socket:status', 'connected');
+      safeSendToRenderer('socket:status', 'connected', engineId);
       safeSendToRenderer('socket:data', JSON.stringify({
         type: 'res',
         id: 'handshake',
         ok: true,
+        engineId,
         payload: {
           type: 'hello-ok',
           version: '0.1.5-dram',
@@ -167,7 +172,7 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
       await stateManager.setTransient('engine.connected', false);
       await stateManager.setTransient('engine.status', 'error');
       await stateManager.setTransient('engine.lastError', err.message);
-      safeSendToRenderer('socket:status', 'error');
+      safeSendToRenderer('socket:status', 'error', engineId);
     }
   });
 

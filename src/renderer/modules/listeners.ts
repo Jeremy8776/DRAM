@@ -50,8 +50,8 @@ export function setupIpcListeners() {
         import('./socket.js').then(m => m.handleMessage(data));
     });
 
-    window.dram.socket.onStatus((status) => {
-        handleConnectionStatus(status);
+    window.dram.socket.onStatus((status, engineId) => {
+        handleConnectionStatus(status, engineId);
     });
 
     if (typeof window.dram.on === 'function') {

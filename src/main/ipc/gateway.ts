@@ -121,7 +121,7 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
             // "Launching" means ensuring initialize() is called, so no external terminal is needed.
             const engine = backendRegistry.getCurrentEngine();
             if (!engine) throw new Error('No active gateway engine selected');
-            await engine.initialize();
+            await backendRegistry.startEngine(engine);
 
             // Sync gateway token to secure storage for renderer access
             const gatewayToken = engine.getEmbeddedToken?.();

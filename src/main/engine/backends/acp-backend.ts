@@ -21,7 +21,7 @@ import type { PermissionQuestion } from './acp-permission.js';
 import type { FolderGuard } from './folder-check.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
-import { addToTranscript, failTurn, finishTurn, mergeToolCall, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
+import { addToTranscript, failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
 import type { ChatFrame, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
 import { readImages } from './chat-images.js';
 import { TurnQueue } from './turn-queue.js';
@@ -41,7 +41,7 @@ export interface AcpDeps {
   askUser(question: PermissionQuestion & { sessionKey: string }, signal: AbortSignal): Promise<string | null>;
   /** An empty folder to start the program in. */
   getStartFolder(): Promise<string>;
-  getWorkingFolder(): Promise<string>;
+  getWorkingFolder(sessionKey: string): Promise<string>;
   folderGuard: FolderGuard;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
   savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
@@ -78,6 +78,7 @@ export class AcpBackend implements GatewayEngine {
   id: string;
   name: string;
   tier: BackendTier = 'universal-runner';
+  readonly usesFolder = true;
 
   private agent: AcpAgent;
   private deps: AcpDeps;
@@ -272,12 +273,13 @@ export class AcpBackend implements GatewayEngine {
       transcript: [], usage: { inputTokens: 0, outputTokens: 0, cost: null }, model: currentModel(result)
     });
     await this.deps.savedSessions.set(sessionKey, session.id);
+    if (savedId) this.emit([noteFrame(sessionKey, `${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`)]);
     return session;
   }
 
   /** The chat's folder. Throws when the user does not want an agent in it. */
   private async openFolder(sessionKey: string): Promise<string> {
-    const folder = await this.deps.getWorkingFolder();
+    const folder = await this.deps.getWorkingFolder(sessionKey);
     const opening = new AbortController();
     this.openings.set(sessionKey, opening);
     try {

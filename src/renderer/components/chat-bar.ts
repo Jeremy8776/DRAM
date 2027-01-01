@@ -1,0 +1,82 @@
+/**
+ * The row above a chat: which agent it talks to, and in which folder that agent works.
+ *
+ * Invariant: both can change only until the agent has answered. Another agent, or the same one in another
+ * folder, would know nothing of what was said.
+ */
+import type { ChatRecord } from '../../shared/types/chat.js';
+import { engineIdOf, engineOf } from '../modules/chat-engines.js';
+import { getDefaultFolder, getProblem, placeChat } from '../modules/chats.js';
+import { elements } from '../modules/elements.js';
+import { humanizeError } from '../modules/errors.js';
+import { state } from '../modules/state.js';
+import { isWaiting } from '../modules/turns.js';
+import { addSystemMessage } from '../modules/utils.js';
+import { showChoiceDialog } from './dialog-choice.js';
+import { showToast } from './dialog-toast.js';
+import { showSavedChats } from './saved-chats.js';
+
+const STARTED = 'This chat has started. Open a new chat to use another agent or folder.';
+
+const current = () => state.sessions.find(({ id }) => id === state.currentSessionId);
+const lastPart = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+
+function makeButton(label: string, value: string, title: string, isLocked: boolean, onPress: () => Promise<void>) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chat-bar-button';
+    button.title = isLocked ? `${title}\n${STARTED}` : title;
+    button.disabled = isLocked;
+    const name = document.createElement('span');
+    name.className = 'chat-bar-label';
+    name.textContent = label;
+    button.append(name, value);
+    button.addEventListener('click', () => {
+        if (isWaiting(state.currentSessionId)) {
+            showToast({ message: 'Wait for the answer, or stop it first.', type: 'info' });
+            return;
+        }
+        onPress().catch((err) => showToast({ message: humanizeError(err), type: 'error' }));
+    });
+    return button;
+}
+
+async function chooseAgent(chatId: string) {
+    const { engines } = await window.dram.gateway.getEngines();
+    const usable = engines.filter(({ id, isAvailable }) => isAvailable || id === engineIdOf(chatId));
+    const engineId = await showChoiceDialog({
+        title: 'Which agent is this chat with?',
+        message: 'Only this chat changes. The agent for new chats is in Settings.',
+        choices: usable.map(({ id, name }) => ({ id, label: name, tone: id === engineIdOf(chatId) ? 'yes' : 'no', lasting: false }))
+    });
+    if (engineId && engineId !== engineIdOf(chatId)) await placeChat(chatId, { engineId });
+}
+
+async function chooseFolder(chatId: string, folder: string) {
+    const { canceled, filePaths } = await window.dram.dialog.showOpenDialog({
+        title: 'Folder for this chat', defaultPath: folder || undefined, properties: ['openDirectory']
+    });
+    if (!canceled && filePaths?.[0]) await placeChat(chatId, { folder: filePaths[0] });
+}
+
+function render() {
+    const bar = document.getElementById('chat-bar');
+    const chat: (ChatRecord & { id: string }) | undefined = current();
+    if (!bar || !chat) return;
+    const engine = engineOf(chat.id);
+    const folder = chat.folder || getDefaultFolder();
+    const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
+    bar.replaceChildren(makeButton('Agent', agentName, 'The agent of this chat', chat.started, () => chooseAgent(chat.id)));
+    if (engine?.usesFolder) {
+        bar.append(makeButton('Folder', lastPart(folder), folder, chat.started, () => chooseFolder(chat.id, folder)));
+    }
+}
+
+export function initChatBar() {
+    document.getElementById('btn-saved-chats')?.addEventListener('click', () => { void showSavedChats(); });
+    window.addEventListener('dram:session:changed', render);
+    window.addEventListener('dram:chat:changed', render);
+    render();
+    const problem = getProblem();
+    if (problem) addSystemMessage(elements, problem);
+}

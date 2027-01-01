@@ -163,6 +163,11 @@ function translateText(turn: TurnState, update: any): Translation {
   };
 }
 
+/** Something that DRAM itself has to say in a chat. */
+export function noteFrame(sessionKey: string, text: string): ChatFrame {
+  return { type: 'event', event: 'agent', payload: { sessionKey, stream: 'note', data: { text } } };
+}
+
 export function startTurn(runId: string, sessionKey: string): Translation {
   const turn: TurnState = { runId, sessionKey, text: '', messageId: null, messageStart: 0, messageChunks: 0, needsBreak: false, tools: {} };
   return { turn, frames: [frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'start' } })] };

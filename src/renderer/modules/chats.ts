@@ -1,0 +1,179 @@
+/**
+ * Keeps DRAM's own copy of the chats: opens them at launch, and saves what is said and which tabs are open.
+ *
+ * Invariants:
+ * - Nothing here waits for an engine. A chat can be read while its agent is gone.
+ * - A chat whose messages could not be read is never saved over, until the user clears it.
+ */
+import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
+import { setDefaultEngine, setEngines } from './chat-engines.js';
+import { state } from './state.js';
+
+const NEW_TITLE = 'New chat';
+const MAX_TITLE = 48;
+/** How much of a growing reply can be lost when DRAM is killed. */
+const SAVE_WHILE_GROWING_MS = 2000;
+
+const api = () => window.dram?.chats;
+const report = (what: string) => (err: any) => console.error(`[Chats] Could not ${what}:`, err?.message || err);
+const find = (id: string) => state.sessions.find((session) => session.id === id);
+
+let problem: string | null = null;
+/** Something about the saved chats that the user should be told. */
+export const getProblem = () => problem;
+
+let defaultFolder = '';
+/** Where a chat without a folder of its own works. */
+export const getDefaultFolder = () => defaultFolder;
+
+// ---- Opening ---------------------------------------------------------------
+
+function toSession({ id, title, engineId, folder, started }: ChatRecord) {
+    return {
+        id, name: title, engineId, folder, started, messages: [] as any[], isUnreadable: false,
+        sessionCost: 0, sessionInputTokens: 0, sessionOutputTokens: 0, localRequestCount: 0,
+        localProviderRequests: {}, localModelUsage: {}, sessionStartedAt: Date.now()
+    };
+}
+
+async function open(chat: ChatRecord) {
+    const session = toSession(chat);
+    try {
+        session.messages = (await api().getMessages(chat.id))
+            .map(({ role, content, failed }) => ({ id: crypto.randomUUID(), role, content, streaming: false, meta: failed ? { failed } : {} }));
+    } catch (err) {
+        report('read a chat')(err);
+        session.isUnreadable = true;
+        session.messages = [{
+            id: crypto.randomUUID(), role: 'note', streaming: false, meta: {},
+            content: 'DRAM could not read the saved messages of this chat. The file was left as it is, so nothing new is saved here. Open a new chat, or clear this one to start again.'
+        }];
+    }
+    return session;
+}
+
+/** Fills the state with the tabs of last time. `wanted` is a chat to show first. */
+export async function loadChats(wanted: string | null = null): Promise<void> {
+    if (!api()) return;
+    const saved = await api().list();
+    setEngines(saved.engines, saved.defaultEngineId);
+    ({ defaultFolder, problem } = saved);
+
+    const ids = wanted && !saved.open.includes(wanted) ? [...saved.open, wanted] : saved.open;
+    const chats = ids.map((id) => saved.chats.find((chat) => chat.id === id)).filter(Boolean) as ChatRecord[];
+    const sessions = await Promise.all(chats.map(open));
+    state.sessions = sessions;
+    if (sessions.length === 0) addSession(newId());
+    const shown = [wanted, saved.active].find((id) => id && find(id)) || state.sessions[0].id;
+    state.currentSessionId = shown;
+    state.sessionKey = shown;
+    saveTabs();
+
+    api().onChanged((chat) => {
+        const session = find(chat.id);
+        if (session) Object.assign(session, { name: chat.title, engineId: chat.engineId, folder: chat.folder, started: chat.started });
+        announceChange();
+    });
+    window.dram.gateway.onEngineChanged(({ engineId }) => {
+        setDefaultEngine(engineId);
+        announceChange();
+    });
+    window.addEventListener('dram:state:changed', (event: any) => {
+        if (event.detail?.key !== 'settings.workspacePath') return;
+        api().list().then((now) => {
+            ({ defaultFolder } = now);
+            announceChange();
+        }).catch(report('read the workspace folder'));
+    });
+}
+
+const announceChange = () => window.dispatchEvent(new CustomEvent('dram:chat:changed'));
+
+export const listChats = async () => (await api().list()).chats;
+
+/** Brings a saved chat back as a tab. Returns false when it is gone. */
+export async function reopen(id: string): Promise<boolean> {
+    if (find(id)) return true;
+    const chat = (await listChats()).find((each) => each.id === id);
+    if (!chat) return false;
+    const session = await open(chat);
+    // A second click may have opened it in the meantime.
+    if (!find(id)) state.sessions.push(session);
+    return true;
+}
+
+export const newId = () => `chat-${crypto.randomUUID()}`;
+
+/** Adds an empty chat. Main gets the message before any other about this chat, so there is nothing to wait for. */
+export function addSession(id: string, title = NEW_TITLE) {
+    const session = toSession({ id, title, engineId: null, folder: null, started: false, createdAt: 0, updatedAt: 0 });
+    state.sessions.push(session);
+    api()?.create(id, title).catch(report('save a new chat'));
+    return session;
+}
+
+// ---- Saving ----------------------------------------------------------------
+
+export function saveTabs(): void {
+    api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
+}
+
+const toSaved = ({ role, content, meta }: any): ChatMessage => ({
+    role: role === 'user' || role === 'assistant' ? role : 'note',
+    // shortcut: images are not kept, only the fact that there was one. Save them as files beside the chat.
+    content: String(content || '') || (meta?.images?.length ? '[image]' : ''),
+    ...(meta?.failed ? { failed: true } : {})
+});
+
+const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+
+function save(id: string): void {
+    clearTimeout(waiting.get(id));
+    waiting.delete(id);
+    const session = find(id);
+    if (!session || session.isUnreadable) return;
+    // Notes alone are no conversation.
+    if (session.messages.every(({ role }) => role !== 'user' && role !== 'assistant')) return;
+    if (session.name === NEW_TITLE) nameAfterFirstMessage(session);
+    api().saveMessages(id, session.messages.map(toSaved)).catch(report('save a chat'));
+}
+
+/** Saves one chat, after everything that happens in this moment. `soon` is for a reply that still grows. */
+export function rememberChat(id: string, { soon = false } = {}): void {
+    if (!api() || (soon && waiting.has(id))) return;
+    clearTimeout(waiting.get(id));
+    waiting.set(id, setTimeout(() => save(id), soon ? SAVE_WHILE_GROWING_MS : 0));
+}
+
+/** The user cleared the chat. It stays, and may get another engine or folder. */
+export function forgetMessages(id: string): void {
+    clearTimeout(waiting.get(id));
+    waiting.delete(id);
+    const session = find(id);
+    if (session) session.isUnreadable = false;
+    api()?.saveMessages(id, []).catch(report('clear a chat'));
+}
+
+function nameAfterFirstMessage(session: any): void {
+    const first = session.messages.find(({ role }) => role === 'user')?.content;
+    const line = String(first || '').split('\n').find((each) => each.trim())?.trim().replace(/\s+/g, ' ');
+    if (!line) return;
+    session.name = line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line;
+    api().rename(session.id, session.name).catch(report('name a chat'));
+}
+
+// ---- Closing ---------------------------------------------------------------
+
+/** After its tab is closed: a chat in which nothing was said is not worth keeping. */
+export function closeChat(session: any): void {
+    if (session.messages.length === 0 && !session.started) api()?.remove(session.id).catch(report('remove an empty chat'));
+    else if (waiting.has(session.id)) {
+        clearTimeout(waiting.get(session.id));
+        waiting.delete(session.id);
+        if (!session.isUnreadable) api()?.saveMessages(session.id, session.messages.map(toSaved)).catch(report('save a chat'));
+    }
+}
+
+export const deleteChat = (id: string) => api().remove(id);
+
+export const placeChat = (id: string, place: { engineId?: string; folder?: string }) => api().place(id, place);

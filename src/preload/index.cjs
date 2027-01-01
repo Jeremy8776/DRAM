@@ -89,6 +89,21 @@ const dramApi = {
             return () => ipcRenderer.removeListener('gateway:engineChanged', handler);
         }
     },
+    chats: {
+        list: () => safeInvoke('chats:list'),
+        create: (id, title) => safeInvoke('chats:create', id, title),
+        rename: (id, title) => safeInvoke('chats:rename', id, title),
+        place: (id, place) => safeInvoke('chats:place', id, place),
+        setTabs: (open, active) => safeInvoke('chats:setTabs', open, active),
+        remove: (id) => safeInvoke('chats:remove', id),
+        getMessages: (id) => safeInvoke('chats:getMessages', id),
+        saveMessages: (id, messages) => safeInvoke('chats:saveMessages', id, messages),
+        onChanged: (callback) => {
+            const handler = (event, chat) => callback(chat);
+            ipcRenderer.on('chats:changed', handler);
+            return () => ipcRenderer.removeListener('chats:changed', handler);
+        }
+    },
     window: {
         minimize: () => safeInvoke('window:minimize'),
         toggleFullscreen: () => safeInvoke('window:toggleFullscreen')
@@ -219,10 +234,10 @@ const dramApi = {
         }
     },
     socket: {
-        connect: (url, token) => ipcRenderer.send('socket:connect', { url, token }),
+        connect: (url, token, sessionKey) => ipcRenderer.send('socket:connect', { url, token, sessionKey }),
         send: (payload) => ipcRenderer.send('socket:send', payload),
         onStatus: (callback) => {
-            const handler = (event, status) => callback(status);
+            const handler = (event, status, engineId) => callback(status, engineId);
             ipcRenderer.on('socket:status', handler);
             return () => ipcRenderer.removeListener('socket:status', handler);
         },

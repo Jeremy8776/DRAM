@@ -15,6 +15,7 @@ import {
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
 import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
+import { rememberChat } from './chats.js';
 import { endTurn, heardFrom } from './turns.js';
 import { resolveKnownSessionId, getAssistantProgressLabel, isLocalModelIdentifier } from './agent-utils.js';
 
@@ -133,6 +134,10 @@ export function handleAgentEvent(payload) {
     const payloadSessionKey = payload?.sessionKey || payload?.data?.sessionKey || null;
     const sessionId = getRunSessionId(runId, payloadSessionKey);
     if (!sessionId) return;
+    if (stream === 'note') {
+        addMessageTo(sessionId, 'note', String(payload?.data?.text || ''));
+        return;
+    }
     const isCurrentTab = isCurrentVisibleSession(sessionId);
     const shouldRenderWorklog = isCurrentTab && !isVoiceModeActive();
 
@@ -337,7 +342,7 @@ export function handleChatEvent(payload) {
         if (reply) reply.streaming = false;
         if (isCurrentTab) resetTtsBuffer();
         endRun();
-        addMessageTo(sessionId, 'assistant', translateGatewayError(errorMessage || 'An unknown error occurred.'));
+        addMessageTo(sessionId, 'assistant', translateGatewayError(errorMessage || 'An unknown error occurred.'), { meta: { failed: true } });
         return;
     }
 
@@ -371,9 +376,11 @@ export function handleChatEvent(payload) {
                 if (document.body.classList.contains('voice-active')) void processTtsStreaming(content, false);
             }
         }
+        rememberChat(sessionId, { soon: true });
     }
 
     if (done) {
+        rememberChat(sessionId);
         if (reply) {
             reply.streaming = false;
             const originalAssistantContent = typeof reply.content === 'string' ? reply.content : '';

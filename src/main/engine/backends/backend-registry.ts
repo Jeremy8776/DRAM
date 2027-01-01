@@ -1,10 +1,12 @@
 /**
  * DRAM Backend Registry
- * Holds every gateway engine DRAM can talk to and routes requests to the active one.
+ * Holds every gateway engine DRAM can talk to, and sends each request to the right one: a chat's own
+ * engine, or the current one for everything else. The current engine is also the one for new chats.
  *
  * Invariants:
  * - Selecting an engine does not start it. Switching does.
  * - A failed switch leaves the previous engine active and running.
+ * - An engine is stopped only when no open chat uses it.
  * - Switches run one at a time, so a quick second switch cannot leave an engine running unowned.
  */
 import { EventEmitter } from 'events';
@@ -26,6 +28,19 @@ export interface ModelInfo {
   capabilities: string[];
 }
 
+/** What the registry needs to know about chats. */
+export interface ChatDirectory {
+  /** The chat's own engine, or null when it has none yet. */
+  engineOf(chatId: string): string | null;
+  /** The engines of the chats that are open. */
+  enginesInUse(): string[];
+  /** A message goes to this engine, so the chat stays with it. */
+  settle(chatId: string, engineId: string): void;
+}
+
+/** Methods that are about one chat, which `sessionKey` or `key` names. */
+const CHAT_METHOD = /^(chat|sessions|voice)\./;
+
 /** Where the user's choice of engine is saved. */
 export const ENGINE_SETTING_KEY = 'gateway.currentEngine';
 
@@ -39,6 +54,10 @@ export interface GatewayEngine {
   id: string;          // e.g., 'openclaw', 'claude-code', 'pi'
   name: string;        // e.g., 'OpenClaw', 'Claude Code'
   tier: BackendTier;
+  /** Each chat can work in its own folder. */
+  readonly usesFolder?: boolean;
+  /** Other apps can write in the same chats, so the engine's history is newer than DRAM's copy. */
+  readonly sharesChats?: boolean;
 
   /**
    * Checks if the engine is installed/available on the system.
@@ -102,10 +121,17 @@ export class BackendRegistry extends EventEmitter {
   private engines: Map<string, GatewayEngine> = new Map();
   private currentEngine: GatewayEngine | null = null;
   private lastSwitch: Promise<unknown> = Promise.resolve();
+  private chats: ChatDirectory = { engineOf: () => null, enginesInUse: () => [], settle: () => { } };
+  /** Engines that DRAM has used, so it knows what to stop. It must never stop one that it did not use. */
+  private used = new Set<GatewayEngine>();
 
   registerEngine(engine: GatewayEngine) {
     this.engines.set(engine.id, engine);
     this.emit('engineRegistered', engine.id);
+  }
+
+  useChats(chats: ChatDirectory): void {
+    this.chats = chats;
   }
 
   hasEngine(engineId: string): boolean {
@@ -124,7 +150,7 @@ export class BackendRegistry extends EventEmitter {
   }
 
   /**
-   * Starts the given engine, makes it active, then stops the previous one.
+   * Starts the given engine and makes it the one for new chats. Chats that have an engine keep it.
    * Rejects if the engine is unknown or does not start.
    */
   async switchEngine(engineId: string): Promise<void> {
@@ -141,14 +167,46 @@ export class BackendRegistry extends EventEmitter {
     return this.currentEngine?.id ?? null;
   }
 
+  /** The engine of this chat, or the current one. Throws when DRAM no longer has the chat's engine. */
+  engineFor(chatId?: unknown): GatewayEngine {
+    const own = typeof chatId === 'string' ? this.chats.engineOf(chatId) : null;
+    if (own === null) {
+      if (!this.currentEngine) throw new Error('No active gateway engine selected.');
+      return this.currentEngine;
+    }
+    const engine = this.engines.get(own);
+    if (!engine) throw new Error(`This chat belongs to "${own}", which DRAM no longer has. Open a new chat to go on.`);
+    return engine;
+  }
+
+  /** Starts an engine, and remembers to stop it. */
+  async startEngine(engine: GatewayEngine): Promise<void> {
+    this.used.add(engine);
+    await engine.initialize();
+  }
+
+  /** Every engine that may be running. */
+  getUsedEngines(): GatewayEngine[] {
+    return [...new Set([...this.used, ...(this.currentEngine ? [this.currentEngine] : [])])];
+  }
+
+  /** Stops the engines that no open chat uses. */
+  releaseUnused(): Promise<void> {
+    const run = this.lastSwitch.then(() => this.stopUnused());
+    this.lastSwitch = run.catch(() => undefined);
+    return run;
+  }
+
   /**
-   * Routes an IPC request to the active engine.
+   * Sends a request to the engine of its chat, or to the current engine.
    */
   async executeRequest(request: any, onUpdate: EngineResponder): Promise<void> {
-    if (!this.currentEngine) {
-      throw new Error('No active gateway engine selected.');
-    }
-    return this.currentEngine.executeRequest(request, onUpdate);
+    const { method, params } = request;
+    const chatId = CHAT_METHOD.test(String(method)) ? params?.sessionKey ?? params?.key : undefined;
+    const engine = this.engineFor(chatId);
+    this.used.add(engine);
+    if (method === 'chat.send' && typeof chatId === 'string') this.chats.settle(chatId, engine.id);
+    return engine.executeRequest(request, onUpdate);
   }
 
   private requireEngine(engineId: string): GatewayEngine {
@@ -162,17 +220,25 @@ export class BackendRegistry extends EventEmitter {
     const previous = this.currentEngine;
     if (previous === next) return;
 
-    await next.initialize();
+    await this.startEngine(next);
     this.currentEngine = next;
 
-    if (previous) {
+    if (previous) this.used.add(previous);
+    await this.stopUnused();
+    this.emit('engineChanged', engineId);
+  }
+
+  private async stopUnused(): Promise<void> {
+    for (const engine of [...this.used]) {
+      // Asked again for each one, because a chat can open while another engine stops.
+      if (engine === this.currentEngine || this.chats.enginesInUse().includes(engine.id)) continue;
+      this.used.delete(engine);
       try {
-        await previous.shutdown();
+        await engine.shutdown();
       } catch (err) {
-        console.error(`[BackendRegistry] Failed to shut down ${previous.id}:`, err);
+        console.error(`[BackendRegistry] Failed to shut down ${engine.id}:`, err);
       }
     }
-    this.emit('engineChanged', engineId);
   }
 }
 

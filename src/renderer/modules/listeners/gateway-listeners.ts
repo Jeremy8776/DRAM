@@ -3,7 +3,8 @@
  */
 import { state } from '../state.js';
 import { elements } from '../elements.js';
-import { connect } from '../socket.js';
+import { connect, loadHistory } from '../socket.js';
+import { engineIdOf, isOnScreen } from '../chat-engines.js';
 import { addMessageTo } from '../renderer.js';
 import { endTurns } from '../turns.js';
 import { updateConnectionUI } from '../connection-ui.js';
@@ -101,22 +102,48 @@ export function setupGatewayListeners(on) {
  * No reply can arrive any more, so no chat may go on waiting for one.
  * An engine that knows why it stopped says so just after this, and ends its own turns. So wait a moment.
  */
-function reportLostTurns() {
+function reportLostTurns(engineId) {
     setTimeout(() => {
-        for (const sessionId of endTurns()) {
-            addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**');
+        for (const sessionId of endTurns((id) => !engineId || engineIdOf(id) === engineId)) {
+            addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**', { meta: { failed: true } });
         }
     }, 500);
 }
 
-export function handleConnectionStatus(status) {
+/**
+ * Keeps the connection about the chat on screen. Another engine that is already connected answers at once.
+ * Nothing connects before the user, or the setting for it, asked for the first connection.
+ */
+export function followChatOnScreen() {
+    let engineId = engineIdOf(state.currentSessionId);
+    const follow = () => {
+        const next = engineIdOf(state.currentSessionId);
+        if (next === engineId) return loadHistory();
+        engineId = next;
+        clearPendingRetries();
+        connectionRetries = 0;
+        const isWanted = state.connected || state.connecting || state.isConnectionWanted;
+        state.connected = false;
+        state.connecting = false;
+        if (isWanted) connect();
+    };
+    window.addEventListener('dram:session:changed', follow);
+    window.addEventListener('dram:chat:changed', follow);
+}
+
+export function handleConnectionStatus(status, engineId = null) {
     if (isShuttingDown) return;
+    if (!isOnScreen(engineId)) {
+        // The chats of that engine stop waiting. The chat on screen has another engine, which is fine.
+        if (status !== 'connected') reportLostTurns(engineId);
+        return;
+    }
     state.connecting = false;
 
     if (status === 'disconnected') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
-        reportLostTurns();
+        reportLostTurns(engineId);
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();
@@ -134,7 +161,7 @@ export function handleConnectionStatus(status) {
     } else if (status === 'error') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
-        reportLostTurns();
+        reportLostTurns(engineId);
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();

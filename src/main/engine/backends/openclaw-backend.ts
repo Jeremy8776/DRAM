@@ -16,6 +16,7 @@ export class OpenClawBackend implements GatewayEngine {
   id = 'openclaw';
   name = 'OpenClaw (Local Daemon)';
   tier: BackendTier = 'standalone-daemon';
+  readonly sharesChats = true;
 
   private dramEngine: any;
   private debugLog: (...args: any[]) => void;

@@ -15,11 +15,16 @@ export function expectHistory() {
     request = { sessionKey: state.sessionKey, shown: new Set(state.messages) };
 }
 
-export function showHistory(saved: any[]) {
+/** `chatId` is the chat that the messages say they belong to, when they do. */
+export function showHistory(saved: any[], chatId: string | null = null) {
+    // An answer about one chat, after the history of another one was asked for.
+    if (chatId && request && chatId !== request.sessionKey) return;
     const { sessionKey, shown } = request || { sessionKey: state.sessionKey, shown: new Set(state.messages) };
     request = null;
     // The user moved to another tab, and these messages are not for that one.
     if (sessionKey !== state.sessionKey) return;
+    // The engine lost the chat. DRAM's own copy is better than nothing.
+    if (saved.length === 0) return;
 
     const added = state.messages.filter((msg) => !shown.has(msg));
     clearMessages({ keepTyping: true });

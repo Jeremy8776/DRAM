@@ -15,6 +15,9 @@ import { setupWizardLogic } from './modules/wizard-logic.js';
 import { setupEventListeners, setupIpcListeners, shutdownAllListeners } from './modules/listeners.js';
 import { setupStateBridge } from './modules/state-bridge.js';
 import { initTabs } from './modules/tabs.js';
+import { loadChats } from './modules/chats.js';
+import { initChatBar } from './components/chat-bar.js';
+import { followChatOnScreen } from './modules/listeners/gateway-listeners.js';
 import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
 
@@ -169,9 +172,7 @@ async function init() {
     };
 
     const urlParams = new URLSearchParams(window.location.search);
-    const sessionKey = urlParams.get('session') || 'main';
-
-    state.sessionKey = sessionKey;
+    await loadChats(urlParams.get('session'));
     state.model = primaryId;
     state.currentActiveModelId = primaryId;
     state.models.primary = { id: primaryId, name: getModelName(primaryId), limit: 100, active: true, cooldown: 0 };
@@ -247,6 +248,8 @@ async function init() {
 
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
+    initChatBar();
+    followChatOnScreen();
     initInfoTooltips();
 
     // Initialize Voice Mode

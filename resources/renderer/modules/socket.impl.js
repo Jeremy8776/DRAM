@@ -12,7 +12,10 @@ import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
 
 import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/chat-handler.js';
-import { beginTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
+import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
+import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
+import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
+import { forgetMessages } from '../../../modules/chats.js';
 import { logger } from '../../../modules/logger.js';
 
 const log = logger('Socket');
@@ -419,8 +422,9 @@ function armConnectTimeout() {
     }, CONNECT_TIMEOUT_MS);
 }
 
-function markConnectedFromLiveTraffic() {
-    if (!state.connected) {
+/** An engine that answers is connected. That says nothing about the engine of another chat. */
+function markConnectedFromLiveTraffic(chatId) {
+    if (!state.connected && isOnScreen(chatId && engineIdOf(chatId))) {
         state.connecting = false;
         state.connected = true;
         clearConnectTimeout();
@@ -483,6 +487,7 @@ function probeVoiceStreamCapability() {
 export async function connect() {
     if (state.connecting || state.connected) return;
     state.connecting = true;
+    state.isConnectionWanted = true;
     state.voiceStreamCapabilityChecked = false;
     state.voiceStreamSupported = false;
     armConnectTimeout();
@@ -525,7 +530,7 @@ export async function connect() {
     if (token) window.dram.storage.set('gateway.token', token).catch(() => { });
 
     // console.log('Connecting via main process bridge...');
-    window.dram.socket.connect(url, token);
+    window.dram.socket.connect(url, token, state.sessionKey);
 }
 
 /**
@@ -600,6 +605,9 @@ function handleResponse(msg) {
         }
     }
 
+    // The user opened a chat with another engine while this one started.
+    if (msg.id === 'handshake' && !isOnScreen(msg.engineId)) return;
+
     const isChatRequest = msg.id && (msg.id.startsWith('send-') || msg.id.startsWith('voice-'));
 
     if (msg.ok) {
@@ -629,7 +637,7 @@ function handleResponse(msg) {
         }
 
         if (isChatRequest) {
-            markConnectedFromLiveTraffic();
+            markConnectedFromLiveTraffic(chatOfTurn(msg.id));
             const hasChatPayload = Boolean(
                 msg.payload
                 && (
@@ -677,7 +685,7 @@ function handleResponse(msg) {
         if (isChatRequest) {
             // Chat-related error: show translated message in the conversation
             const turn = endTurn(msg.id);
-            if (turn) addMessageTo(turn.sessionId, 'assistant', translateGatewayError(msg.error));
+            if (turn) addMessageTo(turn.sessionId, 'assistant', translateGatewayError(msg.error), { meta: { failed: true } });
 
             log.warn('Chat request failed:', msg.error?.code, msg.error?.message);
         } else {
@@ -712,7 +720,7 @@ function handleResponse(msg) {
  */
 function handleEvent(msg) {
     if (msg.event === 'chat' || msg.event === 'agent') {
-        markConnectedFromLiveTraffic();
+        markConnectedFromLiveTraffic(resolveKnownSessionId(msg.payload?.sessionKey));
     }
     if (msg.payload?.partialTranscript) {
         if (elements.voiceTranscriptInline) {
@@ -748,41 +756,45 @@ function handleEvent(msg) {
     }
 }
 
-let historyLoadPending = false;
-let lastHistoryLoadTime = 0;
+let historyLoadPending = null;
+let lastHistoryLoad = { chatId: null, time: 0 };
 const HISTORY_LOAD_COOLDOWN = 2000;
 
 /**
  * Process history response.
  */
 export function handleHistoryResponse(payload) {
-    historyLoadPending = false;
+    historyLoadPending = null;
     if (payload?.meta) updateInfobar(payload.meta);
     const messages = payload?.messages || payload;
-    if (Array.isArray(messages)) showHistory(messages);
+    if (Array.isArray(messages)) showHistory(messages, resolveKnownSessionId(payload?.sessionKey));
 }
 
 /**
- * Fetch chat history.
+ * Ask the chat's engine what was said. DRAM's own copy is enough, unless it is missing or others can
+ * write in the chat too. Asking makes an agent open the chat's folder, so it is not done without need.
  */
 export function loadHistory() {
     if (!state.connected) return;
+    const chatId = state.sessionKey;
+    const isStarted = state.sessions.find(({ id }) => id === chatId)?.started;
+    if (!engineOf(chatId)?.sharesChats && (state.messages.length > 0 || !isStarted)) return;
 
     // Prevent rapid repeated calls
     const now = Date.now();
-    if (historyLoadPending || (now - lastHistoryLoadTime) < HISTORY_LOAD_COOLDOWN) {
+    if (historyLoadPending === chatId || (lastHistoryLoad.chatId === chatId && now - lastHistoryLoad.time < HISTORY_LOAD_COOLDOWN)) {
         log.debug('loadHistory skipped - cooldown or pending');
         return;
     }
 
-    historyLoadPending = true;
-    lastHistoryLoadTime = now;
+    historyLoadPending = chatId;
+    lastHistoryLoad = { chatId, time: now };
 
     expectHistory();
     sendGatewayRequest('chat.history', { sessionKey: state.sessionKey, limit: 50 }, 'history');
 
     // Reset pending flag after a timeout (in case response doesn't come back)
-    setTimeout(() => { historyLoadPending = false; }, 5000);
+    setTimeout(() => { if (historyLoadPending === chatId) historyLoadPending = null; }, 5000);
 }
 
 /**
@@ -794,7 +806,7 @@ export function resetChat() {
     console.log('[Socket] Resetting chat session:', state.sessionKey);
 
     sendGatewayRequest('sessions.reset', { key: state.sessionKey }, 'reset');
-    endTurns(state.currentSessionId);
+    endTurns((id) => id === state.currentSessionId);
 
     // Clear local state and UI immediately
     clearMessages();
@@ -806,6 +818,7 @@ export function resetChat() {
     state.localProviderRequests = {};
     state.localModelUsage = {};
     state.sessionStartedAt = Date.now();
+    forgetMessages(state.currentSessionId);
 
     void clearCanvasUploadHistoryForSession(state.sessionKey);
 
@@ -889,7 +902,7 @@ export async function sendMessage() {
 
     // Show typing indicator immediately
     const activeModelInfo = getActiveModelInfo();
-    const activeModelName = activeModelInfo.name || state.models.primary.name || 'DRAM';
+    const activeModelName = engineOf(sessionKey)?.name || activeModelInfo.name || state.models.primary.name || 'DRAM';
     const requestId = `send-${crypto.randomUUID()}`;
     const idempotencyKey = `dram-${crypto.randomUUID()}`;
     const reasoningSetting = await window.dram.storage.get('settings.thinkLevel').catch(() => 'medium');
@@ -987,7 +1000,7 @@ export function cancelActiveRequest() {
  * No run is named, because an engine that does not know the name stops nothing.
  */
 export function stopChat(sessionKey) {
-    if (endTurns(sessionKey).length === 0) return false;
+    if (endTurns((id) => id === sessionKey).length === 0) return false;
     if (state.connected) sendGatewayRequest('chat.abort', { sessionKey }, 'abort');
     return true;
 }

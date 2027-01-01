@@ -130,3 +130,114 @@
     color: var(--accent);
     transform: rotate(90deg);
 }
+
+
+/* The agent and folder of the chat on screen (components/chat-bar.ts) */
+.chat-bar {
+    display: flex;
+    gap: var(--space-2);
+    padding: 6px var(--space-5);
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: no-drag;
+}
+
+.chat-bar-button {
+    display: flex;
+    gap: 6px;
+    max-width: 320px;
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.chat-bar-button:disabled {
+    color: var(--text-secondary);
+    cursor: default;
+    border-color: transparent;
+}
+
+.chat-bar-button:not(:disabled):hover {
+    background: var(--bg-hover);
+}
+
+.chat-bar-button:focus-visible,
+.saved-chat button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.chat-bar-label {
+    color: var(--text-secondary);
+}
+
+/* The list of saved chats (components/saved-chats.ts) */
+#btn-saved-chats:hover {
+    transform: none;
+}
+
+.saved-chats-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.saved-chat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.saved-chat button {
+    font: inherit;
+    color: var(--text-primary);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+}
+
+.saved-chat button:hover {
+    background: var(--bg-hover);
+}
+
+.saved-chat-open {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 10px;
+    text-align: left;
+}
+
+.saved-chat-title,
+.saved-chat-about {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.saved-chat-title {
+    font-size: 14px;
+}
+
+.saved-chat-about,
+.saved-chat .saved-chat-delete {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.saved-chat .saved-chat-delete {
+    padding: 8px 10px;
+}

@@ -31,7 +31,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [x] Check a folder before an agent opens it (`folder-check.ts`). The program starts in an empty folder of DRAM's own, and the user is asked about files that can run something. `folder-watch-list.ts` holds the list. It is a check, not a guarantee.
-   - [ ] Save chats, and give each one its own agent and folder. Today only the first tab survives a restart, and choosing another agent stops the one before. The picker needs this first.
+   - [x] Save chats, and give each one its own agent and folder (`src/main/chats/`, `chats.ts`, `chat-bar.ts`, `saved-chats.ts`). They survive a restart, a closed tab can be opened again, and an agent is stopped only when no open chat uses it. The agent and folder can change until the first answer.
+   - [ ] Saved chats keep text only: no images, token counts or cost. The list has no search.
    - [ ] Show the model, modes, commands, title and context size that the agent sends, instead of DRAM's own model and thinking settings.
    - [ ] Keep tool calls, file changes and plans as typed records in each message, not as one text that is deleted when the turn ends.
    - [ ] One list of tool servers (MCP) for every agent. Brought forward from stage 4, because it needs no new page.
