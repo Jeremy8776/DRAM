@@ -92,6 +92,7 @@
       "runtime/**/*",
       "resources/**/*",
       "!resources/engine/**",
+      "!resources/engine.broken*/**",
       "package.json"
     ],
     "asar": true,
