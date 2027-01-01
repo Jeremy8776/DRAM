@@ -9,6 +9,9 @@ import { PLUGIN_SETUP_REQUIREMENTS, PLUGIN_INSTALL_ACTIONS } from '../../../data
  * Render plugins grid with toggle switches
  */
 export function renderPluginsGrid(plugins, configMap = {}) {
+    if (plugins === null) {
+        return renderEmptyState({ id: 'plugin-empty', icon: '*', title: 'Loading plugins', description: 'The agent is still reading its list. This can take a while.' });
+    }
     if (!plugins || plugins.length === 0) {
         return renderEmptyState({
             id: 'plugin-empty',

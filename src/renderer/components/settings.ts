@@ -30,7 +30,7 @@ export function renderSettingsPage({
 } = {}) {
 
     // Ensure we don't show skills in the plugins list as they are handled separately
-    const filteredPlugins = plugins.filter(p => p.kind !== 'skill');
+    const filteredPlugins = plugins && plugins.filter(p => p.kind !== 'skill');
     const modelOptionsHtml = renderModelOptions(models);
     const localModelOptionsHtml = renderLocalModelOptions(models);
 

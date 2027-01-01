@@ -49,6 +49,9 @@ function renderRequirementDetails(skill: any) {
  * Render skills grid with toggle switches
  */
 export function renderSkillsGrid(skills) {
+    if (skills === null) {
+        return renderEmptyState({ id: 'skill-empty', icon: 'O', title: 'Loading skills', description: 'The agent is still reading its list. This can take a while.' });
+    }
     if (!skills || skills.length === 0) {
         return renderEmptyState({
             id: 'skill-empty',

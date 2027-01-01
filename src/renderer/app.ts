@@ -8,6 +8,7 @@ import { connect } from './modules/socket.js';
 import { loadUserSettings, loadSavedConnection } from './modules/settings.js';
 import { addSystemMessage } from './modules/utils.js';
 import { humanizeError } from './modules/errors.js';
+import { startFallbacks } from './modules/start-fallbacks.js';
 import { loadUiComponents, setProgressCallback } from './modules/ui-loader.js';
 import { refreshElements } from './modules/elements.js';
 import { initRateLimitUI, refreshMainDisplay, updateModelStats } from './modules/rate-limits.js';
@@ -192,51 +193,12 @@ async function init() {
     state.currentActiveModelId = primaryId;
     state.models.primary = { id: primaryId, name: getModelName(primaryId), limit: 100, active: true, cooldown: 0 };
 
-    // Load fallback chain - try engine config first, then local storage
-    try {
-      const fallbackResult = await window.dram.gateway.getFallbackChain();
-      const engineFallbacks = (fallbackResult.success ? fallbackResult.fallbacks : [])
-        .map(normalizeModelId)
-        .filter(Boolean);
-
-      // Use engine fallbacks if available, otherwise use local storage
-      const fallbacks = normalizeModelChain(
-        engineFallbacks.length > 0 ? engineFallbacks : localFallbacks,
-        primaryId
-      );
-
-      if (fallbacks && fallbacks.length > 0) {
-        state.fallbackChain = fallbacks;
-        state.models.fallback = {
-          id: fallbacks[0],
-          name: getModelName(fallbacks[0]),
-          limit: 100,
-          active: false,
-          cooldown: 0
-        };
-        console.log('App: Loaded fallbacks:', fallbacks);
-      } else {
-        state.models.fallback = { id: 'none', name: 'None', limit: 100, active: false, cooldown: 0 };
-        state.fallbackChain = [];
-      }
-    } catch (err) {
-      console.error('Failed to load fallback chain:', err);
-      // Fallback to local storage
-      if (localFallbacks && localFallbacks.length > 0) {
-        const normalizedLocalFallbacks = normalizeModelChain(localFallbacks, primaryId);
-        state.fallbackChain = normalizedLocalFallbacks;
-        state.models.fallback = {
-          id: normalizedLocalFallbacks[0],
-          name: getModelName(normalizedLocalFallbacks[0]),
-          limit: 100,
-          active: false,
-          cooldown: 0
-        };
-      } else {
-        state.models.fallback = { id: 'none', name: 'None', limit: 100, active: false, cooldown: 0 };
-        state.fallbackChain = [];
-      }
-    }
+    startFallbacks({
+      saved: localFallbacks,
+      clean: (ids) => normalizeModelChain(ids, primaryId),
+      nameOf: getModelName,
+      onChange: updateModelStats
+    });
 
     console.log('App: State initialized - primary:', state.models.primary.id, 'fallbacks:', state.fallbackChain);
 

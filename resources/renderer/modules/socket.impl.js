@@ -7,6 +7,7 @@ import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updat
 import { expectHistory, historyFailed, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
+import { showToast } from '../../../components/dialog-toast.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
 import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
@@ -793,7 +794,18 @@ export async function sendMessage() {
     const fileAttachments = state.attachments.filter((att) => att?.kind === 'file');
     let hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
 
-    if (!state.connected || (!text && !hasAttachments)) return;
+    if (!text && !hasAttachments) return;
+    if (!state.connected) {
+        // The window opens before a slow engine has started. What the user wrote stays in the message box.
+        showToast({
+            id: 'not-connected',
+            type: 'warning',
+            message: state.connecting
+                ? 'The agent is still starting. Your message is not sent yet. Send it again in a moment.'
+                : 'The agent is not connected. Your message is not sent.'
+        });
+        return;
+    }
     // The user may open another chat while this message is prepared.
     const { sessionKey } = state;
     const chatIds = chatsToTell(sessionKey);

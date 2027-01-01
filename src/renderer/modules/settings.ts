@@ -116,8 +116,8 @@ export async function loadUserSettings() {
             elements.appVersion.textContent = `DRAM // VERSION v${appInfo.version}`;
         }
 
-        // Load fallback chain from engine config
-        await loadFallbackChainIntoUI();
+        // Not awaited: the engine answers this only when it has started, and the window opens before that.
+        void loadFallbackChainIntoUI();
 
         const { updateThinkingPreview } = await import('../components/settings/tabs/model.js');
         updateThinkingPreview(state.currentActiveModelId);
@@ -506,7 +506,7 @@ export async function syncSettingsPageUI() {
         if (pluginRegistry) {
             try {
                 const plugins = await window.dram.util.getPlugins();
-                if (plugins && plugins.length > 0) {
+                if (Array.isArray(plugins)) {
                     const { updatePluginsList } = await import('../components/settings/tabs/plugins.js');
                     updatePluginsList(plugins);
                 }

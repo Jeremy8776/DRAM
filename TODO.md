@@ -29,6 +29,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Keep `http-rest-backend.ts` for plain model servers, which are not agents. It streams, stops, reports errors and token counts, and keeps the conversation in one file per chat (`chat-files.ts`), because the server forgets it.
    - [x] Try a real chat through it. On 01/01/2027 a reply, a stop, a restart and a follow-up worked in the DRAM window with a local Ollama model, and the app left no process of its own behind. Servers saved under `modelServers.<id>` are registered at launch (`model-servers.ts`).
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
+   - [x] The window opens without waiting for the engine (`settings-lists.ts`, `start-fallbacks.ts`). Before, it waited 15 s at each start for a list of plugins that the engine needs 20 s to give. Settings says "Loading" until its lists are there, and a message sent too early stays in the message box, with a notice.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [x] Check a folder before an agent opens it (`folder-check.ts`). The program starts in an empty folder of DRAM's own, and the user is asked about files that can run something. `folder-watch-list.ts` holds the list. It is a check, not a guarantee.
    - [x] Save chats, and give each one its own agent and folder (`src/main/chats/`, `chats.ts`, `chat-bar.ts`, `saved-chats.ts`). They survive a restart, a closed tab can be opened again, and an agent is stopped only when no open chat uses it. The agent and folder can change until the first answer.
@@ -244,6 +245,7 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 - [x] ~~Installer coverage:~~
   - [x] ~~Build and verify installer artifacts for each supported OS release:~~
     - [x] ~~Windows installer/portable~~
+    - [x] Setup over an older DRAM on Windows (01/01/2027, 0.1.10 to 0.1.11, for all users): one DRAM is left, and the settings, chats and added agents are the same as before.
     - [x] ~~Linux AppImage + deb~~
     - [x] ~~macOS dmg + zip~~
 

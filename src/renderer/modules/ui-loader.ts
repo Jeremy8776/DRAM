@@ -11,6 +11,7 @@ import { renderUsageView } from '../components/usage-view.js';
 import { updateHeroCapabilities } from './renderer.js';
 import { escapeHtml } from './utils.js';
 import { state } from './state.js';
+import { fillSettingsLists } from './settings-lists.js';
 import { getOnboardingComplete, getOnboardingStorageKey } from './onboarding-state.js';
 
 // Fallback data for when engine is not available (fresh install)
@@ -74,42 +75,6 @@ async function waitForGatewayConnected(timeoutMs = 10000) {
     return false;
 }
 
-function normalizeHealthChecks(health) {
-    if (!health) return [];
-    if (Array.isArray(health)) return health;
-    if (typeof health !== 'object') return [];
-
-    const checks = [];
-    if (health.status) {
-        checks.push({
-            name: 'System',
-            status: health.status,
-            message: health.uptime ? `Uptime ${Math.round(health.uptime)}s` : 'System status'
-        });
-    }
-
-    const components = health.components || {};
-    if (components.engine) {
-        checks.push({
-            name: 'Engine',
-            status: components.engine,
-            message: 'Core runtime'
-        });
-    }
-    if (components.memory) {
-        const memoryDetail = health.memory
-            ? `RSS ${health.memory.rss || 'n/a'} • Heap ${health.memory.heapUsed || 'n/a'}`
-            : 'Memory usage';
-        checks.push({
-            name: 'Memory',
-            status: components.memory,
-            message: memoryDetail
-        });
-    }
-
-    return checks;
-}
-
 export async function loadUiComponents() {
     const sidebarContainer = document.getElementById('sidebar-container');
     const settingsContainer = document.getElementById('settings-view');
@@ -132,7 +97,6 @@ export async function loadUiComponents() {
     progress(20, 'Loading panels...');
     if (connectionContainer) connectionContainer.innerHTML = renderConnectionPanel();
 
-    // Settings data with fast timeouts
     const settingsData = {
         models: [],
         plugins: [],
@@ -169,59 +133,10 @@ export async function loadUiComponents() {
         settingsData.skills = getFallbackSkills();
         console.log('UI: Fresh onboarding mode - using fallback wizard catalog');
     } else {
-        progress(40, 'Fetching configuration...');
-
-        try {
-            if (window.dram.util) {
-                // Models and Plugins can take time on Windows - give them 15s+
-                const results = await Promise.allSettled([
-                    withTimeout(window.dram.util.getModels(), 15000, []),
-                    withTimeout(window.dram.util.getPlugins(), 15000, []),
-                    withTimeout(window.dram.util.getSkills(), 15000, []),
-                    withTimeout(window.dram.util.getChannels(), 5000, []),
-                    withTimeout(window.dram.util.getDevices(), 5000, []),
-                    withTimeout(window.dram.util.getMemoryStatus(), 5000, {}),
-                    withTimeout(window.dram.util.getHealth(), 5000, [])
-                ]);
-                progress(50, 'Loading core data...');
-                settingsData.models = results[0].status === 'fulfilled' ? (results[0].value || []) : [];
-                settingsData.plugins = results[1].status === 'fulfilled' ? (results[1].value || []) : [];
-                settingsData.skills = results[2].status === 'fulfilled' ? (results[2].value || []) : [];
-                settingsData.channels = results[3].status === 'fulfilled' ? (results[3].value || []) : [];
-                settingsData.devices = results[4].status === 'fulfilled' ? (results[4].value || []) : [];
-                settingsData.memoryStatus = results[5].status === 'fulfilled' ? (results[5].value || {}) : {};
-                const rawHealth = results[6].status === 'fulfilled' ? results[6].value : null;
-                settingsData.healthChecks = normalizeHealthChecks(rawHealth);
-
-                console.log('UI: Data fetch complete:', {
-                    models: settingsData.models.length,
-                    plugins: settingsData.plugins.length,
-                    skills: settingsData.skills.length
-                });
-
-                // If we got empty results (engine not ready), use fallback data
-                if (settingsData.plugins.length === 0) {
-                    settingsData.plugins = getFallbackPlugins();
-                    console.log('UI: Using fallback plugins:', settingsData.plugins.length);
-                }
-                if (settingsData.skills.length === 0) {
-                    settingsData.skills = getFallbackSkills();
-                    console.log('UI: Using fallback skills:', settingsData.skills.length);
-                }
-            } else {
-                console.warn('UI Loader: window.dram.util not available!');
-                // Use fallback data
-                settingsData.models = getFallbackModels();
-                settingsData.plugins = getFallbackPlugins();
-                settingsData.skills = getFallbackSkills();
-            }
-        } catch (e) {
-            console.warn('UI: Deferred loading failed, using defaults:', e);
-            // Use fallback data
-            settingsData.models = getFallbackModels();
-            settingsData.plugins = getFallbackPlugins();
-            settingsData.skills = getFallbackSkills();
-        }
+        // `null` shows as "loading". `fillSettingsLists` fills these once the page is there.
+        settingsData.models = null;
+        settingsData.plugins = null;
+        settingsData.skills = null;
     }
 
     progress(60, 'Rendering settings...');
@@ -382,6 +297,7 @@ export async function loadUiComponents() {
             setupScreen.classList.add('hidden');
             setupScreen.style.display = 'none';
         }
+        void fillSettingsLists();
     }
 
     progress(90, 'Ready');
