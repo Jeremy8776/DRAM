@@ -1,10 +1,13 @@
 /**
  * DRAM Message Rendering Logic
  */
+import { hasLasting } from '../../shared/message-parts.js';
+import { drawRows } from '../components/work-rows.js';
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { renderMarkdown } from './markdown.js';
+import { noticeHtml, noticeTone } from './notice-text.js';
 import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
 import { isShown, listOf, shownPanes } from './panes.js';
@@ -22,7 +25,7 @@ const chatOf = (msg) => state.sessions.find(({ messages }) => messages.includes(
 /** A message on screen, in whichever chat. */
 function findOnScreen(msg) {
     for (const { list } of shownPanes()) {
-        const div = list?.querySelector(`[data-id="${msg.id}"]`);
+        const div = list?.querySelector<HTMLElement>(`[data-id="${msg.id}"]`);
         if (div) return div;
     }
     return null;
@@ -139,6 +142,14 @@ export function renderMessage(msg) {
     div.className = `message ${msg.role}`;
     div.dataset.id = msg.id;
 
+    if (msg.role === 'notice') {
+        div.className += ` ${noticeTone(msg.meta.notice)}`;
+        div.setAttribute('role', 'status');
+        div.innerHTML = `<div class="message-content">${noticeHtml(msg.meta.notice, msg.meta.count)}</div>`;
+        insertMessage(list, div);
+        return;
+    }
+
     const images = (msg.meta?.images || []).map(src => `<img class="message-image" src="${escapeHtml(src)}">`).join('');
     const roleLabel = msg.role === 'user'
         ? '<span class="system-label">USER // </span>'
@@ -148,12 +159,22 @@ export function renderMessage(msg) {
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
     div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
-    // Above the typing indicator, so that its stop button stays in view while a long reply streams.
-    const typing = typingIndicators.get(list);
-    list.insertBefore(div, typing?.parentNode === list ? typing : null);
+    insertMessage(list, div);
     if (msg.usage) updateMessageCost(msg, msg.usage);
     updateChangesButton(msg);
-    updateWorkButton(msg);
+    updateRecord(msg);
+}
+
+/** Above the typing indicator, so that its stop button stays in view while a long reply streams. */
+function insertMessage(list, div) {
+    const typing = typingIndicators.get(list);
+    list.insertBefore(div, typing?.parentNode === list ? typing : null);
+}
+
+/** The same notice came again. */
+export function drawNotice(msg) {
+    const content = findOnScreen(msg)?.querySelector('.message-content');
+    if (content) content.innerHTML = noticeHtml(msg.meta.notice, msg.meta.count);
 }
 
 export function updateMessageElement(msg) {
@@ -196,8 +217,10 @@ export function updateChangesButton(msg) {
     });
 }
 
-/** Says under a reply how much was done for it, and opens the record. */
-export function updateWorkButton(msg) {
+/** Says under a reply how much was done for it, opens the record, and shows the parts that have a row of their own. */
+export function updateRecord(msg) {
+    const div = hasLasting(msg.parts) && findOnScreen(msg);
+    if (div && drawRows(div, msg) && msg.streaming) div.parentElement.scrollTop = div.parentElement.scrollHeight;
     addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
 }
 
@@ -221,8 +244,8 @@ export function addMessage(role, content, streaming = false, scroll = true, meta
 }
 
 /** Adds to one chat, and draws the message only when that chat is on screen. */
-export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined } = {}) {
-    const msg = { id: crypto.randomUUID(), role, content, streaming, meta, parts, changes };
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined, runId = undefined } = {}) {
+    const msg = { id: crypto.randomUUID(), runId, role, content, streaming, meta, parts, changes };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
     announceActivity();

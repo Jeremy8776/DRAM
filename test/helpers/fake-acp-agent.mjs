@@ -17,6 +17,18 @@ const cancels = new Map();
 let nextId = 1;
 let prompts = 0;
 const opened = [];
+/** Makes the memory shorter. The last part of the summary comes only when `finish` is called. */
+const compact = (sessionId, compactionId) => {
+    if (!client.session?.compaction) throw new Error('DRAM did not ask for compaction');
+    const chunk = (text) => update(sessionId, { sessionUpdate: 'compaction_summary_chunk', compactionId, content: { type: 'text', text } });
+    chunk('## Kept\n\nThe user ');
+    update(sessionId, { sessionUpdate: 'compaction_update', compactionId, status: 'in_progress' });
+    chunk('mends ');
+    return () => {
+        chunk('a **door**.');
+        update(sessionId, { sessionUpdate: 'compaction_update', compactionId, status: 'completed' });
+    };
+};
 /** The tool servers that each session was given. */
 const given = new Map();
 /** Where each session works. */
@@ -27,6 +39,12 @@ const config = { model: 'small', level: 'off', ask: true, mode: 'careful' };
 /** From `initialize`. An agent may send on/off options only to a client that can show them. */
 let hasSwitches = false;
 let takesTokens = false;
+/** An agent must not send these to a client that did not ask for them. */
+let client = {};
+const notice = (sessionId, title, { severity = 'warning', description } = {}) => {
+    if (!client.session?.notices) throw new Error('DRAM did not ask for notices');
+    update(sessionId, { sessionUpdate: 'notice', severity, title, description });
+};
 const modes = [
     { value: 'careful', name: 'Careful', description: 'Asks before every change.' },
     { value: 'free', name: 'Free', description: 'Changes files and runs commands without asking.' }
@@ -179,6 +197,39 @@ const behaviours = {
         update(sessionId, { sessionUpdate: 'usage_update', used: Number(text.split(' ')[1]), size: 200_000 });
         return { stopReason: 'end_turn' };
     },
+    // Says things beside the conversation: in the middle of a reply, twice the same, and after the turn.
+    async notice(sessionId) {
+        say(sessionId, 'Before');
+        notice(sessionId, 'The tool server "maps" did not start', { description: 'It goes on <b>without</b> it.\nTry again later.' });
+        notice(sessionId, 'Slow network', { severity: 'info' });
+        notice(sessionId, 'The tool server "maps" did not start', { description: 'It goes on <b>without</b> it.\nTry again later.' });
+        notice(sessionId, 'The disk is full', { severity: 'error' });
+        notice(sessionId, 'Something new', { severity: '_custom', description: null });
+        say(sessionId, ' and after.');
+        setTimeout(() => notice(sessionId, 'A newer version is there', { severity: 'info' }), 50);
+        return { stopReason: 'end_turn' };
+    },
+    // Makes its memory shorter in the middle of a reply.
+    async compact(sessionId) {
+        say(sessionId, 'Before.');
+        compact(sessionId, 'c1')();
+        say(sessionId, 'After.');
+        return { stopReason: 'end_turn' };
+    },
+    // A command that only makes the memory shorter, and says it all at once. The word after it is the state.
+    async 'compact-only'(sessionId, prompt) {
+        const status = rest(prompt);
+        const more = { completed: { summary: [{ type: 'text', text: 'All of it.' }] }, failed: { error: 'The model is busy' } }[status];
+        update(sessionId, { sessionUpdate: 'compaction_update', compactionId: `only-${status}`, status, ...more });
+        return { stopReason: 'end_turn' };
+    },
+    // Goes on with it after the turn. Then it starts another one by itself.
+    async 'compact-late'(sessionId) {
+        say(sessionId, 'Bye.');
+        const finish = compact(sessionId, 'c2');
+        setTimeout(() => { finish(); compact(sessionId, 'c3')(); }, 100);
+        return { stopReason: 'end_turn' };
+    },
     '/plan': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
     '/web': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
     async echo(sessionId, prompt) {
@@ -270,6 +321,7 @@ const behaviours = {
 
 const methods = {
     initialize: ({ clientCapabilities }) => {
+        client = clientCapabilities;
         hasSwitches = Boolean(clientCapabilities.session?.configOptions?.boolean);
         takesTokens = Boolean(clientCapabilities.session?.tokenUsage);
         if (options.silent) return new Promise(() => { });
@@ -307,7 +359,14 @@ const methods = {
             update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'work' } });
             work(sessionId);
         }
+        if (options.compacted) {
+            update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'compact' } });
+            say(sessionId, 'Before.');
+            compact(sessionId, 'c1')();
+            say(sessionId, 'After.');
+        }
         if (options.info) update(sessionId, { sessionUpdate: 'session_info_update', title: 'Earlier title' });
+        if (options.notice) notice(sessionId, options.notice);
         // The end of a replay, which some agents send after their answer.
         if (options.slowReplay) setTimeout(() => say(sessionId, 'Earlier answer'), 20);
         return setup(sessionId);

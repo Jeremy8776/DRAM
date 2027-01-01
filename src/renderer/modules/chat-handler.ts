@@ -2,7 +2,7 @@
  * DRAM Chat Event Handler
  * Processes streaming chunks, tool calls, and lifecycle events.
  */
-import { addText, addThought, addTool, hasWork, readToolData, setPlan } from '../../shared/message-parts.js';
+import { addText, addThought, addTool, changePart, hasWork, readToolData, setPlan } from '../../shared/message-parts.js';
 import { announceActivity } from './chat-activity.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
@@ -10,12 +10,13 @@ import {
     updateMessageElement,
     addMessageTo,
     renderMessage,
-    updateWorkButton
+    updateRecord
 } from './renderer.js';
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
 import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
 import { rememberChat } from './chats.js';
+import { addNotice } from './notices.js';
 import { isShown } from './panes.js';
 import { usesDramModel } from './session-info.js';
 import { endTurn, heardFrom } from './turns.js';
@@ -107,13 +108,23 @@ function addWork(runId, sessionId, add) {
     const reply = replyOf(runId, session);
     reply.parts = parts;
     rememberChat(sessionId, { soon: true });
-    if (isShown(sessionId)) updateWorkButton(reply);
+    if (isShown(sessionId)) updateRecord(reply);
     if (isCurrentVisibleSession(sessionId)) followWork(reply);
+}
+
+/** News about something in a reply that is over. Nothing in the chat begins or ends by it. */
+function changeOldReply(runId, sessionId, change) {
+    const reply = state.sessions.find(({ id }) => id === sessionId)?.messages.findLast((msg) => msg.runId === runId);
+    if (!reply) return;
+    reply.parts = changePart(reply.parts || [], change);
+    rememberChat(sessionId, { soon: true });
+    if (isShown(sessionId)) updateRecord(reply);
 }
 
 /** Nothing more will be added to this reply, so a step that still ran is not finished. */
 function closeReply(reply, isCurrent) {
     reply.streaming = false;
+    updateRecord(reply);
     announceActivity();
     if (isCurrent) followWork(reply);
 }
@@ -140,6 +151,14 @@ export function handleAgentEvent(payload) {
         addMessageTo(sessionId, 'note', String(payload?.data?.text || ''));
         return;
     }
+    if (stream === 'notice') {
+        addNotice(sessionId, payload.data);
+        return;
+    }
+    if (stream === 'record' && payload.isOver) {
+        changeOldReply(runId, sessionId, payload.data);
+        return;
+    }
     const isCurrentTab = isCurrentVisibleSession(sessionId);
 
     if (runId) {
@@ -158,6 +177,8 @@ export function handleAgentEvent(payload) {
         const report = readToolData({ name: payload?.name, ...payload?.data });
         addWork(runId, sessionId, (parts) => addTool(parts, report));
     }
+
+    if (stream === 'record' && runId) addWork(runId, sessionId, (parts) => changePart(parts, payload.data));
 
     if (stream === 'plan' && runId && Array.isArray(payload?.data?.entries)) {
         addWork(runId, sessionId, (parts) => setPlan(parts, payload.data.entries));
@@ -263,7 +284,10 @@ export function handleChatEvent(payload) {
         if (nextChunk) {
             reply.content += nextChunk;
             reply.parts = addText(reply.parts, nextChunk, payload?.message?.id);
-            if (isShown(sessionId)) updateMessageElement(reply);
+            if (isShown(sessionId)) {
+                updateMessageElement(reply);
+                updateRecord(reply);
+            }
             if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false);
         }
         rememberChat(sessionId, { soon: true });

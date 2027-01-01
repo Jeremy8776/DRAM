@@ -49,6 +49,8 @@ export interface TranscriptMessage {
   role: 'user' | 'assistant';
   content: string;
   parts?: MessagePart[];
+  /** Only for a reply with parts that can still change, so that the interface finds it again. */
+  runId?: string;
 }
 
 interface Translation {
@@ -221,7 +223,9 @@ export function finishTurn(turn: TurnState, stopReason: string, extra: Record<st
   if (stopReason === 'cancelled') return [end, frame(turn, 'chat', { state: 'final' })];
   if (stopReason === 'refusal' && !turn.text) return failTurn(turn, 'This request was refused.');
 
-  const note = STOP_NOTES[stopReason] || (turn.text ? '' : '_There was no reply._');
+  // A command to make the memory shorter has its summary as its answer.
+  const hasAnswer = turn.text !== '' || turn.parts.some(({ type }) => type === 'summary');
+  const note = STOP_NOTES[stopReason] || (hasAnswer ? '' : '_There was no reply._');
   const text = [turn.text, note].filter(Boolean).join('\n\n');
   return [end, chatText(turn, 'final', text, extra)];
 }

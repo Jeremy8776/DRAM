@@ -21,7 +21,8 @@ export function isLateWork(update: any): boolean {
 }
 
 export class LateTurn {
-  private turn: TurnState;
+  /** What it is so far. */
+  turn: TurnState;
   private deps: LateTurnDeps;
   private timer: NodeJS.Timeout | undefined;
   private isOver = false;
@@ -36,6 +37,12 @@ export class LateTurn {
     const { turn, frames } = translateUpdate(this.turn, update);
     this.turn = turn;
     this.deps.emit(frames);
+    this.goOn();
+  }
+
+  /** Something was heard, so it is not over yet. */
+  goOn(): void {
+    if (this.isOver) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.end(), this.deps.quietMs);
     this.timer.unref();

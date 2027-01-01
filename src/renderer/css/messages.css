@@ -113,6 +113,31 @@
     color: var(--text-secondary);
 }
 
+/* What the agent's program says beside the conversation (modules/notices.ts). Plain text, and never bright. */
+.message.notice .message-content {
+    padding-left: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-left: 2px solid var(--border);
+}
+
+.message.notice.warning .message-content {
+    border-left-color: var(--warning);
+}
+
+.message.notice.error .message-content {
+    border-left-color: var(--error);
+}
+
+.notice-kind {
+    font-weight: var(--font-weight-medium);
+    color: var(--text-primary);
+}
+
+.notice-kind::after {
+    content: ':';
+}
+
 @keyframes fadeIn {
     from {
         opacity: 0;

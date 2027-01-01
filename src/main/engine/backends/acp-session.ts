@@ -2,6 +2,7 @@
 import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
 import type { AgentInfo, AskedOption } from './acp-session-info.js';
+import type { Reply } from './acp-record.js';
 import { Replay, toMessage } from './acp-replay.js';
 import type { ToolCall, TranscriptMessage, TurnState } from './acp-translate.js';
 import { newUsage } from './acp-usage.js';
@@ -20,8 +21,9 @@ export interface Session {
   /** True from a cancel until the turn ends. Nothing may be approved in between. */
   cancelling: boolean;
   questions: Set<AbortController>;
-  /** Null when the agent reopened the chat without telling us what was said. */
-  transcript: TranscriptMessage[] | null;
+  transcript: TranscriptMessage[];
+  /** False when the agent reopened the chat without telling us what was said before. */
+  isWhole: boolean;
   /** Collects what the agent sends again while it reopens a saved session. Null at any other time. */
   replay: Replay | null;
   /** What the agent does after its turn ended. */
@@ -40,7 +42,7 @@ export interface Session {
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
-    id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, replay: null,
+    id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: [], isWhole: false, replay: null,
     late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false), ...known
   };
 }
@@ -49,13 +51,18 @@ export const startReplay = (): Partial<Session> => ({ replay: new Replay() });
 
 /** `isWhole` is false when the agent reopens a chat without sending again what was said. */
 export function endReplay(session: Session, isWhole: boolean): void {
-  session.transcript = isWhole && session.replay ? session.replay.messages : null;
+  session.transcript = isWhole && session.replay ? session.replay.messages : [];
+  session.isWhole = isWhole;
   session.replay = null;
 }
 
-export function remember(session: Session, role: 'user' | 'assistant', content: string, parts?: TranscriptMessage['parts']): void {
-  const message = toMessage(role, content, parts);
-  if (!session.transcript || (role === 'assistant' && !content && !message.parts)) return;
+/** Every reply that news can still be about, the oldest first. */
+export const repliesOf = ({ replay, transcript, late, turn }: Session): Reply[] =>
+  (replay ? replay.replies : [...transcript, ...(late ? [late.turn] : []), ...(turn ? [turn] : [])]);
+
+export function remember(session: Session, role: 'user' | 'assistant', content: string, { parts, runId }: Reply = {}): void {
+  const message = toMessage(role, content, parts, runId);
+  if (role === 'assistant' && !content && !message.parts) return;
   session.transcript = [...session.transcript, message].slice(-MAX_TRANSCRIPT);
 }
 

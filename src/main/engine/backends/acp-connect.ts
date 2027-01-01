@@ -6,6 +6,7 @@
  * `session/resume`. This asks for v1 and refuses anything else.
  */
 import type { ChildProcessWithoutNullStreams } from 'child_process';
+import { CLIENT_CAPABILITIES } from './acp-capabilities.js';
 import { startProgram, stopProgram } from './acp-process.js';
 import { RpcConnection, RpcTimeout } from './acp-rpc.js';
 import type { RpcHandlers } from './acp-rpc.js';
@@ -13,12 +14,6 @@ import type { RpcHandlers } from './acp-rpc.js';
 const PROTOCOL_VERSION = 1;
 const START_TIMEOUT_MS = 60_000;
 
-/** DRAM gives the agent no files and no terminal of its own. The rest says which news DRAM can show. */
-const CLIENT_CAPABILITIES = {
-  fs: { readTextFile: false, writeTextFile: false },
-  terminal: false,
-  session: { configOptions: { boolean: {} }, tokenUsage: {} }
-};
 
 export interface AgentProgram {
   name: string;

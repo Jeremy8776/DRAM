@@ -64,7 +64,40 @@ export interface PlanPart {
   entries: PlanEntry[];
 }
 
-export type MessagePart = TextPart | ThoughtPart | ToolPart | DiffPart | PlanPart;
+/** The agent made its memory of older messages shorter. DRAM still has every message. */
+export interface SummaryPart {
+  type: 'summary';
+  /** The agent's own id. Later news with the same id changes this part, wherever it is. */
+  id: string;
+  /** `in_progress`, `completed`, `failed`, `cancelled`, or a word that DRAM does not know. */
+  status: string;
+  /** What the agent kept, as Markdown. Empty when it does not say. */
+  text: string;
+  error?: string;
+  shortened?: true;
+}
+
+export type MessagePart = TextPart | ThoughtPart | ToolPart | DiffPart | PlanPart | SummaryPart;
+
+/** A part with an id, which can still change after its reply has ended. */
+export type LastingPart = SummaryPart;
+
+export type PartChange =
+  /** Takes the place of the part with the same type and id, or is added. */
+  | { put: LastingPart }
+  /** More text for a part that is there. */
+  | { type: 'summary'; id: string; add: string };
+
+/** What an agent's program tells the user beside the conversation. It is news of the moment, and no part of a reply. */
+export interface Notice {
+  /** Who says it. */
+  from: string;
+  /** `info`, `warning`, `error`, or a word that DRAM does not know. It is only a hint for how to show it. */
+  severity: string;
+  title: string;
+  /** Empty when there is none. */
+  description: string;
+}
 
 /** What is known about a tool call so far. A field that is left out did not change. */
 export type ToolReport = Partial<Omit<ToolPart, 'type'>> & { diffs?: Omit<DiffPart, 'type' | 'toolId'>[] };

@@ -6,6 +6,7 @@ export class Node {
     get classList() { return { add() { }, remove() { }, contains: () => false, toggle() { } }; }
     /** escapeHtml writes text and reads it back as HTML. */
     set textContent(text) { this.innerHTML = String(text); }
+    setAttribute() { }
     addEventListener() { }
     dispatchEvent() { }
     querySelector() { return null; }

@@ -1,59 +1,16 @@
 /** The ACP engine against a fake agent: real processes and real protocol, no model and no network. */
 import assert from 'node:assert/strict';
-import { once, EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { findProgram } from '../runtime/main/engine/backends/acp-process.js';
 import { createSavedSessions } from '../runtime/main/engine/backends/saved-sessions.js';
-import { NO_TOOL_SERVERS } from './helpers/no-tool-servers.mjs';
+import { AGENT, setup, textOf } from './helpers/acp-chat.mjs';
 
-const AGENT = fileURLToPath(new URL('./helpers/fake-acp-agent.mjs', import.meta.url));
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-
-function setup(t, { options = {}, saved = {}, askUser = async () => null, usageField = 'total', agent = {}, ...deps } = {}) {
-    const bus = new EventEmitter();
-    const sent = [];
-    const titles = [];
-    const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT], usageField, ...agent }, {
-        send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); },
-        askUser,
-        getStartFolder: async () => tmpdir(),
-        getWorkingFolder: async () => path.dirname(AGENT),
-        folderGuard: { allow: async () => true },
-        toolServers: NO_TOOL_SERVERS,
-        savedSessions: { get: (key) => saved[key] ?? null, ids: () => Object.values(saved), set: async (key, id) => { saved[key] = id; } },
-        nameChat: (...title) => titles.push(title),
-        lateQuietMs: 300,
-        env: { ...process.env, FAKE_ACP: JSON.stringify(options) },
-        version: '0.0.0',
-        debugLog: () => { },
-        ...deps
-    });
-    t.after(() => backend.shutdown());
-
-    const chats = (runId) => sent.map(([, data]) => data).filter((data) => data.event === 'chat' && data.payload.runId === runId).map((data) => data.payload);
-    const until = async (find) => {
-        for (;;) {
-            const found = find();
-            if (found) return found;
-            await once(bus, 'sent', { signal: AbortSignal.timeout(20_000) });
-        }
-    };
-    const request = (method, params = {}) => new Promise((resolve, reject) => {
-        backend.executeRequest({ type: 'req', id: '1', method, params }, (ok, data, error) => resolve({ ok, data, error })).catch(reject);
-    });
-    const end = (runId) => until(() => chats(runId).find((payload) => payload.state !== 'delta'));
-    const post = (message, runId = message, sessionKey = 'main', extra = {}) => request('chat.send', { sessionKey, message, idempotencyKey: runId, ...extra });
-    const chat = async (...args) => { await post(...args); return end(args[1] ?? args[0]); };
-    const infos = () => sent.map(([, data]) => data).filter((data) => data.event === 'session').map((data) => data.payload.info);
-    return { backend, sent, saved, titles, infos, chats, until, request, end, post, chat };
-}
-const textOf = (payload) => payload.message.content[0].text;
 
 test('a prompt starts the agent, streams the reply and reports usage once', async (t) => {
     const { backend, saved, chats, chat, post } = setup(t, { options: { noise: true } });
@@ -436,4 +393,17 @@ test('nothing that comes after a stop is shown, but the title still counts', asy
     await until(() => titles.length > 0);
     assert.equal(sent.some(([, data]) => JSON.stringify(data).includes('too late')), false);
     assert.equal(textOf(await chat('hello', 'r2')), 'Hi there');
+});
+
+test('a notice reaches the chat at any time, and is no part of what was said', async (t) => {
+    const { sent, chat, request, until } = setup(t, { saved: { main: 'old' }, options: { notice: 'Opened without maps' } });
+    const notices = () => sent.map(([, data]) => data).filter((data) => data.payload?.stream === 'notice').map(({ payload }) => payload.data);
+    await request('chat.history', { sessionKey: 'main' });
+    assert.deepEqual(notices().map(({ title }) => title), ['Opened without maps'], 'also while the chat is opened again');
+    assert.equal(textOf(await chat('notice')), 'Before and after.');
+    await until(() => notices().length === 7);
+    assert.deepEqual(notices().slice(1).map(({ severity }) => severity), ['warning', 'info', 'warning', 'error', '_custom', 'info']);
+    assert.deepEqual(notices()[1], { from: 'Fake', severity: 'warning', title: 'The tool server "maps" did not start', description: 'It goes on <b>without</b> it. Try again later.' });
+    const { data } = await request('chat.history', { sessionKey: 'main' });
+    assert.deepEqual(data.messages.at(-1), { role: 'assistant', content: 'Before and after.' });
 });

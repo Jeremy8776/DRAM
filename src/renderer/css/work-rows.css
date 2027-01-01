@@ -1,0 +1,108 @@
+/* Rows in a reply that the user can open (components/work-rows.ts). */
+
+.message-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: 85%;
+    margin-top: 8px;
+}
+
+.message-rows.rows-above {
+    margin: 0 0 8px;
+}
+
+.work-row {
+    font-size: 12px;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.work-row-head {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    width: 100%;
+    padding: 6px 10px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: inherit;
+}
+
+button.work-row-head {
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+button.work-row-head::before {
+    color: var(--text-secondary);
+    content: '▸';
+}
+
+button.work-row-head[aria-expanded='true']::before {
+    content: '▾';
+}
+
+button.work-row-head:hover {
+    background: var(--bg-elevated);
+}
+
+.work-row :is(button, .work-row-body):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.work-row-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.work-row-body {
+    max-height: 420px;
+    padding: 8px 12px;
+    overflow-y: auto;
+    line-height: var(--line-height-normal);
+    border-top: 1px solid var(--border-subtle);
+}
+
+.work-row-body[hidden] {
+    display: none;
+}
+
+.work-row-text {
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.work-row-text :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+    font-size: 13px;
+    font-weight: var(--font-weight-medium);
+}
+
+.work-row-text :is(h1, h2, h3, h4, h5, h6) + br,
+.work-row-text :is(h1, h2, h3, h4, h5, h6) + br + br {
+    display: none;
+}
+
+.message-rows:empty {
+    display: none;
+}
+
+.work-row-hint {
+    margin: 0 0 8px;
+}
+
+.row-code {
+    padding: 8px;
+    margin: 4px 0;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    background: var(--bg-elevated);
+    border-radius: 4px;
+}

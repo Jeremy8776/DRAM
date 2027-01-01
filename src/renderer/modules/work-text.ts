@@ -1,5 +1,6 @@
 /** Words the record of a reply for the activity drawer, and for the button that opens it. Pure. */
 import { changedLines } from '../../shared/message-parts.js';
+import { rowLabel } from './row-text.js';
 import type { DiffPart, MessagePart, ToolPart } from '../../shared/types/message-parts.js';
 
 const MAX_LINES = 12;
@@ -40,6 +41,8 @@ function describe(part: MessagePart, isOver: boolean): string {
         case 'tool': return describeTool(part, isOver);
         case 'diff': return describeDiff(part);
         case 'plan': return ['[PLAN]', ...part.entries.map(({ content, status }) => `  ${PLAN_MARKS[status] || '[ ]'} ${content}`)].join('\n');
+        // Its row in the chat has the rest.
+        case 'summary': return `[SUMMARY] ${rowLabel(part, !isOver)}`;
         // The chat itself shows the text.
         default: return '';
     }

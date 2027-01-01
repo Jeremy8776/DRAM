@@ -12,6 +12,7 @@
  */
 import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
+import { hasLasting } from '../../../shared/message-parts.js';
 import type { AgentChatList } from '../../../shared/types/chat.js';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
 import { turnEnd, type TurnHooks } from '../../checks/turn-hooks.js';
@@ -19,14 +20,16 @@ import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { connectAgent } from './acp-connect.js';
 import { isLateWork, LateTurn } from './acp-late-turn.js';
+import { noticeFrames } from './acp-notice.js';
 import { Openings } from './acp-opening.js';
 import type { OpeningDeps } from './acp-opening.js';
 import { permissionOutcome, permissionQuestion } from './acp-permission.js';
+import { applyRecord, isRecordUpdate, recordFrame } from './acp-record.js';
 import { readSignInWays, signInText } from './acp-report.js';
 import { findProgram, killTree, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcError } from './acp-rpc.js';
 import type { RpcConnection } from './acp-rpc.js';
-import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
+import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, repliesOf, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
 import { canListSessions, listSessions } from './acp-session-list.js';
 import { changeRemark, describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
@@ -274,7 +277,7 @@ export class AcpBackend implements GatewayEngine {
 
     const result = await rpc.request('session/new', where, SESSION_TIMEOUT_MS);
     if (!result?.sessionId) throw new Error(`${this.name} did not start a session.`);
-    const session = this.trackSession(result.sessionId, sessionKey, { transcript: [], usage: newUsage(true) });
+    const session = this.trackSession(result.sessionId, sessionKey, { isWhole: true, usage: newUsage(true) });
     this.setInfo(session, readSetup(session.info, result));
     await this.deps.savedSessions.set(sessionKey, session.id);
     if (savedId) tell(`${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`);
@@ -306,9 +309,9 @@ export class AcpBackend implements GatewayEngine {
   private async getHistory(sessionKey: string, limit: number) {
     if (!this.sessions.has(sessionKey) && !this.deps.savedSessions.get(sessionKey)) return { sessionKey, messages: [] };
     await this.initialize();
-    const { transcript } = await this.getSession(sessionKey);
+    const { transcript, isWhole } = await this.getSession(sessionKey);
     // Without `messages` the interface keeps what it shows now.
-    return transcript ? { sessionKey, messages: transcript.slice(-limit) } : { sessionKey };
+    return isWhole ? { sessionKey, messages: transcript.slice(-limit) } : { sessionKey };
   }
 
   // ---- What the agent says about itself -------------------------------------
@@ -383,10 +386,11 @@ export class AcpBackend implements GatewayEngine {
       stopReason = result?.stopReason || 'end_turn';
       this.emit(finishTurn(turn, stopReason, this.usageFields(active, result)));
       remember(active, 'user', String(params.message || ''));
-      remember(active, 'assistant', turn.text, turn.parts);
+      remember(active, 'assistant', turn.text, turn);
     } catch (err) {
       const turn = session?.turn || started.turn;
       this.emit(isCancelled() ? finishTurn(turn, 'cancelled') : failTurn(turn, this.explain(err)));
+      if (session && hasLasting(turn.parts)) remember(session, 'assistant', turn.text, turn);
     } finally {
       if (session) {
         session.lastTools = session.turn?.tools ?? {};
@@ -435,10 +439,14 @@ export class AcpBackend implements GatewayEngine {
     const session = this.sessionsById.get(params?.sessionId);
     const update = params?.update;
     if (!session || !update) return;
+    // It is no part of the conversation, so it counts at any time, also while a chat is opened again.
+    if (update.sessionUpdate === 'notice') return this.emit(noticeFrames(session.key, this.name, update));
     session.usage = reduceUsage(session.usage, update, session.turn !== null);
     const info = reduceInfo(session.info, update);
     if (info !== session.info) {
       this.setInfo(session, info);
+    } else if (isRecordUpdate(update)) {
+      this.onRecord(session, update);
     } else if (session.replay) {
       session.replay.add(update);
     } else if (session.turn) {
@@ -451,15 +459,24 @@ export class AcpBackend implements GatewayEngine {
     }
   }
 
+  private onRecord(session: Session, update: any): void {
+    const current = () => session.replay?.reply ?? session.turn ?? (session.isMuted ? null : (session.late ??= this.startLateTurn(session)).turn);
+    const news = applyRecord(update, { replies: repliesOf(session), current });
+    session.late?.goOn();
+    if (!news || session.replay) return;
+    const isOver = news.reply !== session.turn && news.reply !== session.late?.turn;
+    this.emit([recordFrame(session.key, news.reply, news.change, isOver)]);
+  }
+
   private startLateTurn(session: Session): LateTurn {
     const runId = `late-${randomUUID()}`;
     this.deps.turnRecorder?.goOn(session.key, runId);
     return new LateTurn(runId, session.key, session.lastTools, {
       emit: (frames) => this.emit(frames),
       quietMs: this.deps.lateQuietMs ?? LATE_QUIET_MS,
-      onEnd: ({ text, parts }) => {
+      onEnd: (turn) => {
         session.late = null;
-        remember(session, 'assistant', text, parts);
+        remember(session, 'assistant', turn.text, turn);
         void this.deps.turnRecorder?.after(runId);
       }
     });

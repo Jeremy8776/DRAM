@@ -7,12 +7,13 @@
  * - A part that did not change stays the same object, so that its drawing can be kept.
  * - Everything except the reply's own text has a size limit, and what was cut says so.
  */
-import type { DiffPart, FileLocation, MessagePart, PlanEntry, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
+import type { DiffPart, FileLocation, LastingPart, MessagePart, PartChange, PlanEntry, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
 
 const MAX_LABEL = 500;
 const MAX_OUTPUT = 10_000;
 const MAX_DIFF_SIDE = 50_000;
 const MAX_THOUGHT = 50_000;
+const MAX_DOCUMENT = 50_000;
 const MAX_ENTRIES = 200;
 /** All thoughts, output and changes of one reply together. The oldest go first. */
 const MAX_WORK = 300_000;
@@ -78,7 +79,7 @@ export function cutReport(report: ToolReport): ToolReport {
 }
 
 function sizeOf(part: MessagePart): number {
-  if (part.type === 'thought') return part.text.length;
+  if (part.type === 'thought' || part.type === 'summary') return part.text.length;
   if (part.type === 'tool') return part.output?.length ?? 0;
   return part.type === 'diff' ? (part.oldText?.length ?? 0) + part.newText.length : 0;
 }
@@ -86,7 +87,7 @@ function sizeOf(part: MessagePart): number {
 function emptied(part: MessagePart): MessagePart {
   if (part.type === 'tool') return { ...part, output: undefined, shortened: true };
   if (part.type === 'diff') return { ...part, oldText: part.oldText === null ? null : '', newText: '', shortened: true };
-  return part.type === 'thought' ? { ...part, text: '', shortened: true } : part;
+  return part.type === 'thought' || part.type === 'summary' ? { ...part, text: '', shortened: true } : part;
 }
 
 function withinBudget(parts: MessagePart[]): MessagePart[] {
@@ -163,6 +164,31 @@ export function addTool(parts: MessagePart[], report: ToolReport): MessagePart[]
   return withinBudget([...rest(parts.slice(0, at)), tool, ...after, ...rest(parts.slice(at + 1))]);
 }
 
+/** The start stays, because a document says there what it is about. */
+function cutDocument<Part extends { text: string; shortened?: true }>(part: Part): Part {
+  return part.text.length > MAX_DOCUMENT ? { ...part, text: part.text.slice(0, MAX_DOCUMENT), shortened: true } : part;
+}
+
+function cutLasting(part: LastingPart): LastingPart {
+  return cutDocument({ ...part, ...(part.error ? { error: cutMiddle(part.error, MAX_LABEL) } : {}) });
+}
+
+/** The newest part with this type and id. */
+export const findPart = (parts: MessagePart[], type: LastingPart['type'], id: string) =>
+  parts.filter((part): part is LastingPart => part.type === type && 'id' in part && part.id === id).at(-1);
+
+/** Parts that can still change when their reply is over. */
+export const hasLasting = (parts: MessagePart[] | undefined): boolean => Boolean(parts?.some(({ type }) => type === 'summary'));
+
+export function changePart(parts: MessagePart[], change: PartChange): MessagePart[] {
+  const { type, id } = 'put' in change ? change.put : change;
+  const known = findPart(parts, type, id);
+  if (!known && !('put' in change)) return parts;
+  const next = cutLasting('put' in change ? change.put : { ...known!, text: known!.text + change.add });
+  if (!known) return withinBudget([...parts, next]);
+  return JSON.stringify(known) === JSON.stringify(next) ? parts : withinBudget(parts.map((part) => (part === known ? next : part)));
+}
+
 /** False for a reply that is only text, which needs no record beside its content. */
 export const hasWork = (parts: MessagePart[] | undefined): parts is MessagePart[] => Boolean(parts?.some(({ type }) => type !== 'text'));
 
@@ -234,6 +260,11 @@ function readPart(value: any): MessagePart | null {
         .filter((entry: any) => typeof entry?.content === 'string' && typeof entry.status === 'string')
         .map(({ content, status }: PlanEntry) => ({ content, status }));
       return entries.length ? { type: 'plan', entries } : null;
+    }
+    case 'summary': {
+      const { id, status, text, error } = value;
+      if (!isText(id) || !isText(status) || typeof text !== 'string') return null;
+      return { type: 'summary', id, status, text, ...(isText(error) ? { error } : {}), ...shortened(value) };
     }
     default:
       return null;

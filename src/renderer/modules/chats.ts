@@ -145,6 +145,9 @@ const toSaved = ({ role, content, meta, parts, changes }: any): ChatMessage => (
     ...(changes ? { changes } : {})
 });
 
+/** A notice is about the moment in which it came, so it is not kept. */
+const savedMessages = (session: any): ChatMessage[] => session.messages.filter(({ role }) => role !== 'notice').map(toSaved);
+
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 
 function save(id: string): void {
@@ -155,7 +158,7 @@ function save(id: string): void {
     // Notes alone are no conversation.
     if (session.messages.every(({ role }) => role !== 'user' && role !== 'assistant')) return;
     if (session.name === NEW_TITLE) nameAfterFirstMessage(session);
-    api().saveMessages(id, session.messages.map(toSaved)).catch(report('save a chat'));
+    api().saveMessages(id, savedMessages(session)).catch(report('save a chat'));
 }
 
 /** Saves one chat, after everything that happens in this moment. `soon` is for a reply that still grows. */
@@ -191,7 +194,7 @@ export function closeChat(session: any): void {
     else if (waiting.has(session.id)) {
         clearTimeout(waiting.get(session.id));
         waiting.delete(session.id);
-        if (!session.isUnreadable) api()?.saveMessages(session.id, session.messages.map(toSaved)).catch(report('save a chat'));
+        if (!session.isUnreadable) api()?.saveMessages(session.id, savedMessages(session)).catch(report('save a chat'));
     }
 }
 

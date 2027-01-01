@@ -51,10 +51,10 @@ export function showHistory(saved: any[], chatId: string | null = null) {
     const added = state.messages.filter((msg) => !shown.has(msg) || msg.streaming);
     const withRecord = state.messages.filter((msg) => (hasWork(msg.parts) || msg.changes) && msg.role === 'assistant' && !added.includes(msg));
     clearMessages({ keepTyping: true });
-    for (const { role, content, parts } of saved) {
+    for (const { role, content, parts, runId } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
         const text = Array.isArray(content) ? content.map((part) => part.text || part).join('') : String(content || '');
-        addMessageTo(sessionKey, role, text, { scroll: false, ...(role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : {}) });
+        addMessageTo(sessionKey, role, text, { scroll: false, runId, ...(role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : {}) });
     }
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {
