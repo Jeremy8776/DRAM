@@ -102,6 +102,8 @@ const dramApi = {
         saveMessages: (id, messages) => safeInvoke('chats:saveMessages', id, messages),
         keepImage: (id, dataUrl) => safeInvoke('chats:keepImage', id, dataUrl),
         readImage: (id, name) => safeInvoke('chats:readImage', id, name),
+        imageRoom: () => safeInvoke('chats:imageRoom'),
+        deleteImages: () => safeInvoke('chats:deleteImages'),
         search: (question) => safeInvoke('chats:search', question),
         onChanged: (callback) => {
             const handler = (event, chat) => callback(chat);
@@ -151,7 +153,7 @@ const dramApi = {
     },
     handover: {
         build: (chatId, kind) => safeInvoke('handover:build', chatId, kind),
-        start: (chatId, kind, engineId, inNewWorktree) => safeInvoke('handover:start', chatId, kind, engineId, inNewWorktree)
+        start: (chatId, kind, engineId, inNewWorktree, withImages) => safeInvoke('handover:start', chatId, kind, engineId, inNewWorktree, withImages)
     },
 
     compare: {

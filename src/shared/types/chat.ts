@@ -87,6 +87,8 @@ export interface EngineCapabilities {
   tools: 'shared' | 'own' | 'none';
   /** Can list the chats that it keeps itself, and open one in DRAM. Known only while it runs. */
   listsChats: boolean;
+  /** Null when it does not say, or is not running. */
+  readsImages: boolean | null;
   /** It can be held to reading: DRAM answers each of its requests to change a file, or it has no tools at all. */
   canReview: boolean;
 }

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { ImageRoom } from '../runtime/main/chats/image-room.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
 import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 
@@ -38,6 +39,25 @@ test('a chat that is forgotten loses its images, and no other chat does', async 
     await assert.rejects(images.read('one', await late), /ENOENT/);
     assert.equal(await images.read('two', name), PNG);
     await images.forget('never seen');
+});
+
+test('the room of all images is counted and freed, and the chats stay', async (t) => {
+    const root = await folder(t);
+    const room = new ImageRoom(path.join(root, 'chats'));
+    assert.equal(await room.size(), 0);
+    await room.deleteAll();
+    const chats = createChatFiles(path.join(root, 'chats', 'messages'));
+    const stores = ['messages', 'server-gone'].map((name) => createImageFiles(path.join(root, 'chats', name, 'images')));
+    const [name] = await Promise.all(stores.map((store) => store.keep('one', PNG)));
+    await stores[0].keep('two', PNG);
+    await chats.save('one', [{ role: 'user', content: 'a', images: 1, imageFiles: [name] }]);
+    await fs.writeFile(path.join(root, 'chats', 'index.json'), '{}');
+    assert.equal(await room.size(), 9);
+    await room.deleteAll();
+    assert.equal(await room.size(), 0);
+    assert.deepEqual((await filesIn(root)).length, 2);
+    assert.equal((await chats.load('one'))[0].content, 'a');
+    assert.equal(await stores[0].keep('one', PNG), name, 'a new image is kept as before');
 });
 
 test('only images are kept, and only names that DRAM made are read', async (t) => {

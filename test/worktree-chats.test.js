@@ -133,7 +133,7 @@ test('a review gets its own copy, with the work that is not committed', async (t
     index.add({ id: 'a', title: 'Doors', engineId: 'one', folder, started: true });
     await messages.save('a', [{ role: 'user', content: 'Mend it' }]);
     await write({ 'a.txt': 'mended\n', 'new.txt': 'n\n' });
-    const id = await handovers.start('a', 'review', 'one', true);
+    const id = await handovers.start('a', 'review', 'one', { inNewWorktree: true });
     const review = index.get(id);
     assert.notEqual(review.folder, folder);
     assert.equal(review.worktree.folder, folder);
@@ -147,6 +147,6 @@ test('a review gets its own copy, with the work that is not committed', async (t
     assert.deepEqual([next.folder, next.worktree], [review.folder, review.worktree]);
     await call('remove', id);
     assert.deepEqual(worktrees.list().map(({ chats }) => chats), [['Doors']]);
-    const same = index.get(await handovers.start('a', 'review', 'one', false));
+    const same = index.get(await handovers.start('a', 'review', 'one'));
     assert.deepEqual([same.folder, same.worktree], [folder, undefined]);
 });

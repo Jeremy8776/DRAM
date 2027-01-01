@@ -1,8 +1,9 @@
 /**
  * Hands the work of a chat to a new chat: the user picks how, picks the agent, and reads and changes what it is told.
  *
- * Invariant: the new agent gets exactly the text on screen.
+ * Invariant: the new agent gets exactly the text and the images on screen.
  */
+import { withImageWords } from '../../shared/image-words.js';
 import type { Brief, HandoverKind } from '../../shared/types/handover.js';
 import { plainError } from '../modules/agent-text.js';
 import { engineIdOf, getEngines } from '../modules/chat-engines.js';
@@ -16,6 +17,7 @@ import { NO_SANDBOX, withCopyWords } from '../modules/worktree-text.js';
 import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { showToast } from './dialog-toast.js';
 import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
+import { addImageField } from './handover-images.js';
 import { putInMessage } from './message-box.js';
 
 const sessionOf = (chatId: string) => state.sessions.find(({ id }) => id === chatId);
@@ -78,6 +80,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     const text = add(textField, 'textarea', 'mono-input handover-text') as HTMLTextAreaElement;
     text.spellcheck = false;
     add(textField, 'span', 'agents-note', 'The new agent gets exactly this text. Change what you like.');
+    const images = addImageField(form);
     const leftOut = add(form, 'details', 'handover-left-out') as HTMLDetailsElement;
     leftOut.open = true;
     const leftOutTitle = add(leftOut, 'summary', '');
@@ -106,7 +109,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     const fitWords = () => {
         const brief = briefs.get(kind);
         if (!brief || text.disabled) return;
-        const words = withCopyWords(text.value, isInCopy());
+        const words = withImageWords(withCopyWords(text.value, isInCopy()), brief.images.length, images.input.checked);
         if (words === text.value) return;
         text.value = words;
         briefs.set(kind, { ...brief, text: words });
@@ -122,6 +125,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
             text.value = '';
             text.disabled = send.disabled = true;
             leftOut.hidden = true;
+            images.show([]);
             say('Reading the record of this chat.');
             try {
                 brief = await window.dram.handover.build(chatId, mine);
@@ -134,6 +138,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         }
         text.disabled = false;
         text.value = brief.text;
+        images.show(brief.images);
         fitWords();
         text.scrollTop = 0;
         leftOut.hidden = brief.leftOut.length === 0;
@@ -153,23 +158,25 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         if (brief) briefs.set(kind, { ...brief, text: text.value });
     });
     for (const field of [agent, copy]) field.addEventListener('change', () => { showPlace(); fitWords(); });
+    images.input.addEventListener('change', fitWords);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (send.disabled || !isReady()) return;
         const words = text.value;
         const inCopy = isInCopy();
+        const pictures = images.chosen();
         if (!words.trim()) return say('Write something for the new agent first.', 'bad');
         const fields = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea, button')];
         for (const field of fields) field.disabled = true;
         say(`${inCopy ? 'Making the separate copy, and starting' : 'Starting'} ${agents.find(({ id }) => id === agent.value)?.name}.`);
         try {
-            const id = await window.dram.handover.start(chatId, kind, agent.value, inCopy);
+            const id = await window.dram.handover.start(chatId, kind, agent.value, inCopy, pictures.length > 0);
             // Closed in the meantime, so the user does not want it any more.
             if (!box.isConnected) return void window.dram.chats.remove(id);
             await reopen(id);
             closeDialog();
             switchTab(id);
-            sendText(id, words, 'brief');
+            sendText(id, words, 'brief', { images: pictures });
         } catch (err) {
             for (const field of fields) field.disabled = false;
             copy.disabled = whyNoCopy !== null;

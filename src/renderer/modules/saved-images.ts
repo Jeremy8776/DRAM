@@ -60,7 +60,7 @@ export async function readPictures(chatId: string, meta: any): Promise<HTMLEleme
         if (picture && await picture.decode().then(() => true, () => false)) return picture;
         const missing = document.createElement('p');
         missing.className = 'message-image-missing';
-        missing.textContent = 'DRAM could not read an image that was here.';
+        missing.textContent = 'An image was here. It was deleted, or DRAM cannot read it.';
         return missing;
     }));
 }

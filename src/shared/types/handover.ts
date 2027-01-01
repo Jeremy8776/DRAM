@@ -20,4 +20,6 @@ export interface Brief {
   text: string;
   /** In words for the user, one thing each. */
   leftOut: string[];
+  /** Images that the user sent before, as data URLs, the oldest first. They go along unless the user says no. */
+  images: string[];
 }

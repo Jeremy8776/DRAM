@@ -38,7 +38,7 @@ export function sendFailure({ chatId, runId, text }: CheckMessage): void {
         void stopCheck(chatId);
         return;
     }
-    sendText(chatId, text, 'check', runId);
+    sendText(chatId, text, 'check', { runId });
 }
 
 export async function initChecks(): Promise<void> {

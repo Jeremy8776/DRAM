@@ -141,7 +141,7 @@ test('a saved image is read when it is drawn, and one that is gone says so', asy
     assert.deepEqual(await readPictures('one', whole), [], 'the message has it now');
     const broken = { imageFiles: ['gone.png', 'a.png'] };
     const [missing, picture] = await readPictures('one', broken);
-    assert.match(missing.innerHTML, /could not read an image/);
+    assert.match(missing.innerHTML, /It was deleted, or DRAM cannot read it/);
     assert.deepEqual([picture.src, broken.images], ['data:a.png', undefined]);
 });
 

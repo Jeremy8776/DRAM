@@ -7,6 +7,7 @@ import { elements } from '../elements.js';
 import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
+import { setupChatImages } from '../../components/settings/chat-images.js';
 import { setupCopies } from '../../components/settings/copies.js';
 import { setupWorktrees } from '../../components/settings/worktrees.js';
 
@@ -244,6 +245,7 @@ export function setupSettingsListeners(on) {
 
     setupCopies(on);
     setupWorktrees(on);
+    setupChatImages(on);
 
     on(elements.settingAdvancedMode, 'change', async (e) => {
         const enabled = e.target.checked;

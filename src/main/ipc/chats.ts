@@ -6,6 +6,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AgentChat, ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { ChatIndex } from '../chats/chat-index.js';
+import type { ImageRoom } from '../chats/image-room.js';
 import { ChatSearch } from '../chats/chat-search.js';
 import { isRow } from '../../shared/message-parts.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
@@ -27,6 +28,7 @@ export interface ChatDeps {
   index: ChatIndex;
   messages: ChatStore<ChatMessage>;
   images: ImageStore;
+  imageRoom: ImageRoom;
   registry: BackendRegistry;
   getDefaultFolder(): Promise<string>;
   worktrees: Pick<Worktrees, 'refusalOf' | 'make' | 'letGo'>;
@@ -42,7 +44,7 @@ const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: 
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
   && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool' || (part && isRow(part))))));
 
-export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, images, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
+export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, images, imageRoom, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
   const find = (id: unknown): ChatRecord => {
     const chat = typeof id === 'string' ? index.get(id) : null;
     if (!chat) throw new Error('DRAM does not have this chat.');
@@ -182,6 +184,10 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
   ipc.handle('chats:keepImage', async (_event, id, dataUrl) => images.keep(find(id).id, dataUrl));
 
   ipc.handle('chats:readImage', async (_event, id, name) => images.read(find(id).id, name));
+
+  ipc.handle('chats:imageRoom', async () => imageRoom.size());
+
+  ipc.handle('chats:deleteImages', async () => imageRoom.deleteAll());
 
   ipc.handle('chats:getMessages', async (_event, id) => messages.load(find(id).id));
 

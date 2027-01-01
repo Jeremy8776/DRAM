@@ -51,6 +51,20 @@
     color: var(--text-primary);
 }
 
+/* One row that wraps. Each image is whole, so the user sees what goes along. */
+.handover-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.handover-images .message-image {
+    max-width: 120px;
+    max-height: 90px;
+    margin: 0;
+}
+
 .handover-text {
     min-height: 220px;
     line-height: 1.5;

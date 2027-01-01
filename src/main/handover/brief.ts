@@ -12,8 +12,21 @@ import type { ChatMessage } from '../../shared/types/chat.js';
 import type { ChatCheck } from '../../shared/types/checks.js';
 import type { Brief, HandoverKind } from '../../shared/types/handover.js';
 import type { PlanPart } from '../../shared/types/message-parts.js';
+import { imageWords } from '../../shared/image-words.js';
 import { fenceFor } from '../checks/check-words.js';
 import { Budget, cutText, MAX_TOKENS, tokensOf } from './budget.js';
+import type { KeptImage } from './brief-images.js';
+
+/** With the chat in which it was said. */
+export type ToldMessage = ChatMessage & { chatId: string };
+
+/** What `handover.ts` still has to add the images to. */
+export interface BriefDraft extends Omit<Brief, 'images'> {
+  /** Those of the messages that the new agent reads, the oldest first. */
+  images: KeptImage[];
+  /** How many the user sent in all. */
+  imagesSent: number;
+}
 
 export interface BriefFile {
   path: string;
@@ -27,7 +40,7 @@ export interface BriefFile {
 
 export interface BriefSource {
   /** The oldest first. Without earlier briefs, unless the chat before is gone. */
-  messages: ChatMessage[];
+  messages: ToldMessage[];
   /** In the order that people read them. */
   files: BriefFile[];
   /** The files come from what the agent said, because DRAM has no copies. */
@@ -75,22 +88,22 @@ function quoted(label: string, text: string, room: number, keep: 'start' | 'end'
 }
 
 const isRequest = ({ role, byDram }: ChatMessage) => role === 'user' && byDram !== 'check';
+const withImages = ({ images }: ChatMessage) => (images ? `, with ${count(images, 'image')}` : '');
 const isSaid = ({ role, content, failed }: ChatMessage) => role !== 'note' && !failed && content.trim() !== '';
 
 // ---- Parts -----------------------------------------------------------------
 
-/** The first and the last request always, and then as many of the newest messages as fit. */
-function history(said: ChatMessage[], budget: Budget, leftOut: string[]): string {
+/** The first and the last request always, and then as many of the newest messages as fit. What it takes goes into `told`. */
+function history(said: ToldMessage[], budget: Budget, leftOut: string[], told: ToldMessage[]): string {
   const first = said.findIndex(isRequest);
   const last = said.map(isRequest).lastIndexOf(true);
   const chosen = new Map<number, string>();
   let cuts = 0;
   const choose = (at: number, room: number): boolean => {
     const message = said[at];
-    const images = message.images ? `, with ${count(message.images, 'image')} that you cannot see` : '';
     const who = message.byDram === 'check' ? 'DRAM, about a check' : message.role === 'assistant' ? 'The agent'
       : at === last ? 'The user, last request' : at === first ? 'The user, first request' : 'The user';
-    const { text, isCut } = quoted(`${who}${images}:`, message.content, Math.min(room, budget.room));
+    const { text, isCut } = quoted(`${who}${withImages(message)}:`, message.content, Math.min(room, budget.room));
     if (!budget.take(text)) return false;
     chosen.set(at, text);
     if (isCut) cuts++;
@@ -107,6 +120,7 @@ function history(said: ChatMessage[], budget: Budget, leftOut: string[]): string
   if (missing > 0) leftOut.push(`${count(missing, 'older message')}`);
   if (cuts > 0) leftOut.push(`The end of ${count(cuts, 'long message')}`);
   const order = [...chosen.keys()].sort((a, b) => a - b);
+  told.push(...order.map((at) => said[at]));
   return order.map((at, i) => {
     const gap = at - (order[i - 1] ?? -1) - 1;
     return gap > 0 ? `(${count(gap, 'message')} left out here)\n\n${chosen.get(at)}` : chosen.get(at);
@@ -114,23 +128,26 @@ function history(said: ChatMessage[], budget: Budget, leftOut: string[]): string
 }
 
 /** What the user asked, without an answer. For a review all of it, because later requests count as well. */
-function requests(said: ChatMessage[], kind: HandoverKind, budget: Budget, leftOut: string[]): string {
+function requests(said: ToldMessage[], kind: HandoverKind, budget: Budget, leftOut: string[], told: ToldMessage[]): string {
   const [first, ...later] = said.filter(isRequest);
   if (!first) return '';
-  const task = quoted('The user asked:', first.content, ROOM.request);
+  const task = quoted(`The user asked${withImages(first)}:`, first.content, ROOM.request);
   budget.take(task.text);
+  told.push(first);
   if (task.isCut) leftOut.push('The end of your first message');
   if (kind === 'fresh') {
     if (later.length > 0) leftOut.push(`${count(later.length, 'later message')} of yours`);
     return task.text;
   }
   const chosen: string[] = [];
+  const from = told.length;
   let room = ROOM.requests;
   for (const message of later.reverse()) {
-    const { text, isCut } = quoted('Later, the user said:', message.content, ROOM.message);
+    const { text, isCut } = quoted(`Later, the user said${withImages(message)}:`, message.content, ROOM.message);
     if (tokensOf(text) > room || !budget.take(text)) break;
     room -= tokensOf(text);
     chosen.unshift(text);
+    told.splice(from, 0, message);
     if (isCut) leftOut.push('The end of a long message of yours');
   }
   if (chosen.length < later.length) leftOut.push(`${count(later.length - chosen.length, 'message')} of yours between the first and the last ones`);
@@ -218,31 +235,35 @@ function patches(files: BriefFile[], budget: Budget, leftOut: string[]): string 
 
 // ---- The brief -------------------------------------------------------------
 
-export function makeBrief(kind: HandoverKind, source: BriefSource): Brief {
+export function makeBrief(kind: HandoverKind, source: BriefSource): BriefDraft {
   const budget = new Budget(MAX_TOKENS - ROOM.frame);
   const leftOut: string[] = [];
   const said = source.messages.filter(isSaid);
   const answers = said.filter(({ role }) => role === 'assistant').length;
   const parts: string[] = [];
+  const told: ToldMessage[] = [];
 
   if (kind === 'continue') {
     // The small ones first, so that a long talk cannot push them out.
     const steps = plan(source.messages, budget, leftOut);
     const files = fileList(source, budget, leftOut);
     const result = check(source.check, budget, leftOut);
-    parts.push(history(said, budget, leftOut), steps, files, result);
+    parts.push(history(said, budget, leftOut, told), steps, files, result);
     leftOut.push('What the agent thought, and the output of its tools');
     if (source.files.length > 0) leftOut.push('The lines that changed. The new agent sees the files as they are now');
   } else {
-    parts.push(requests(said, kind, budget, leftOut));
+    parts.push(requests(said, kind, budget, leftOut, told));
     if (kind === 'review') parts.push(check(source.check, budget, leftOut));
     parts.push(fileList(source, budget, leftOut), patches(source.files, budget, leftOut));
     if (answers > 0) leftOut.push(`What the agent said and did (${count(answers, 'answer')}), so that it cannot lead the new one`);
     if (kind === 'fresh' && source.check.result) leftOut.push('The result of the check');
   }
   if (source.files.length === 0) parts.push('DRAM knows of no file that changed during the work.');
-  const images = said.reduce((sum, message) => sum + (message.images ?? 0), 0);
-  if (images > 0) leftOut.push(`${count(images, 'image')} that you sent. The new agent gets only the words`);
   if (kind !== 'review' && source.check.check?.isOn) leftOut.push('The "Done when" command. Set it again in the new chat if you want it there');
-  return { text: [INTRO[kind], ...parts].filter(Boolean).join('\n\n'), leftOut: [...leftOut, ...source.leftOut] };
+  const about = told.some(({ images }) => images) ? imageWords(0) : '';
+  return {
+    text: [INTRO[kind], about, ...parts].filter(Boolean).join('\n\n'), leftOut: [...leftOut, ...source.leftOut],
+    images: told.flatMap(({ chatId, imageFiles }) => (imageFiles ?? []).map((name) => ({ chatId, name }))),
+    imagesSent: said.reduce((sum, { images }) => sum + (images ?? 0), 0)
+  };
 }

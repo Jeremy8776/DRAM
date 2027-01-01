@@ -66,6 +66,10 @@ export interface ChatsApi {
   keepImage(id: string, dataUrl: string): Promise<string>;
   /** A saved image as a data URL. */
   readImage(id: string, name: string): Promise<string>;
+  /** How much room the images of all chats take, in bytes. */
+  imageRoom(): Promise<number>;
+  /** Deletes the images of all chats, and not the chats. */
+  deleteImages(): Promise<void>;
   /** The saved chats that have every one of these words. */
   search(question: string): Promise<ChatMatch[]>;
   onChanged(callback: (chat: ChatRecord) => void): Unsubscribe;
@@ -113,7 +117,7 @@ export interface HandoverApi {
   /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. */
   build(chatId: string, kind: HandoverKind): Promise<Brief>;
   /** Starts the agent and adds the new chat, which is empty. Returns its id. */
-  start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree: boolean): Promise<string>;
+  start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree: boolean, withImages: boolean): Promise<string>;
 }
 
 export interface CompareApi {

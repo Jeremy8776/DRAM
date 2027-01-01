@@ -10,6 +10,7 @@ import type { ChatMessage } from '../../../shared/types/chat.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
+import { ImageRoom } from '../../chats/image-room.js';
 import { readSavedChecks } from '../../checks/check-words.js';
 import { DoneChecks } from '../../checks/done-check.js';
 import { readPrints } from '../../checks/protected-files.js';
@@ -224,6 +225,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     index,
     messages: createChatFiles<ChatMessage>(path.join(chatFolder, 'messages')),
     images: createImageFiles(path.join(chatFolder, 'messages', 'images')),
+    imageRoom: new ImageRoom(chatFolder),
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager),
     worktrees,

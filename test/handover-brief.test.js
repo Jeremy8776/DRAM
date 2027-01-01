@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { makeBrief } from '../runtime/main/handover/brief.js';
+import { withImageWords } from '../runtime/shared/image-words.js';
 import { cutText, MAX_TOKENS, tokensOf } from '../runtime/main/handover/budget.js';
 
 const user = (content, more = {}) => ({ role: 'user', content, ...more });
@@ -79,10 +80,29 @@ test('failures, remarks of DRAM and checks are not taken for requests', () => {
     assert.doesNotMatch(makeBrief('review', source({ messages })).text, /It failed: x/);
 });
 
-test('images are counted for the user and named to the agent', () => {
-    const { text, leftOut } = makeBrief('continue', source({ messages: [user('Like this', { images: 2 })] }));
-    assert.ok(text.includes('with 2 images that you cannot see:\n> Like this'));
-    assert.ok(leftOut.includes('2 images that you sent. The new agent gets only the words'));
+test('only the images of messages that the agent reads can go along, the oldest first', () => {
+    const shown = (content, names, more = {}) => user(content, { images: names.length, imageFiles: names, chatId: 'one', ...more });
+    const messages = [shown('Like this', ['a', 'b']), agent('Done'), shown('And this', ['c'], { chatId: 'two' })];
+    const all = [{ chatId: 'one', name: 'a' }, { chatId: 'one', name: 'b' }, { chatId: 'two', name: 'c' }];
+    const go = makeBrief('continue', source({ messages }));
+    assert.ok(go.text.includes('first request, with 2 images:\n> Like this') && go.text.includes('last request, with 1 image:\n> And this'));
+    assert.deepEqual([go.images, go.imagesSent], [all, 3]);
+    const review = makeBrief('review', source({ messages: [...messages, shown('Last', ['d'])] }));
+    assert.ok(review.text.includes('The user asked, with 2 images:') && review.text.includes('Later, the user said, with 1 image:'));
+    assert.deepEqual(review.images.map(({ name }) => name), ['a', 'b', 'c', 'd']);
+    const fresh = makeBrief('fresh', source({ messages }));
+    assert.deepEqual([fresh.images, fresh.imagesSent], [all.slice(0, 2), 3]);
+});
+
+test('the agent is told whether it sees the images, and a text without that line stays as it is', () => {
+    const { text } = makeBrief('continue', source({ messages: [user('Like this', { images: 2 })] }));
+    assert.ok(text.includes('\n\nThe user sent images in the chat before. You cannot see them.\n\n'));
+    const on = withImageWords(text, 2, true);
+    assert.ok(on.includes('2 of them, the oldest first, are attached to this message.') && !on.includes('cannot see'));
+    assert.equal(withImageWords(on, 2, true), on);
+    assert.equal(withImageWords(on, 2, false), text);
+    assert.equal(withImageWords('My own words', 2, true), 'My own words');
+    assert.doesNotMatch(makeBrief('continue', source({ messages: [user('Words')] })).text, /images/);
 });
 
 test('no brief is too long, whatever goes in, and it says what was left out', () => {

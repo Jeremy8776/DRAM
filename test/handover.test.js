@@ -12,6 +12,7 @@ import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
 import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
+import { MAX_IMAGES, MAX_LETTERS } from '../runtime/main/handover/brief-images.js';
 import { Handovers } from '../runtime/main/handover/handover.js';
 import { withReviewRules } from '../runtime/main/handover/review-rules.js';
 import { registerChatHandlers } from '../runtime/main/ipc/chats.js';
@@ -26,6 +27,7 @@ async function setUp(t, files = { 'a.txt': '1\n' }) {
     const place = await makeFolder(t, files);
     const index = new ChatIndex(path.join(place.root, 'index.json'));
     const messages = createChatFiles(path.join(place.root, 'messages'));
+    const images = createImageFiles(path.join(place.root, 'images'));
     const registry = new BackendRegistry();
     registry.useChats({ engineOf: (id) => index.get(id)?.engineId ?? null, enginesInUse: () => ['one', 'two'], settle: () => { } });
     const bus = new EventEmitter();
@@ -49,21 +51,21 @@ async function setUp(t, files = { 'a.txt': '1\n' }) {
     registry.registerEngine({ id: 'own', name: 'Own tools', getCapabilities: () => ({ tools: 'own' }), initialize: async () => { }, shutdown: async () => { }, isConnected: () => true });
     let checks = [];
     const handovers = new Handovers({
-        index, messages, registry, recorder: place.recorder, checks: { list: () => checks }, getDefaultFolder: async () => place.folder, hide: (text) => text.replaceAll('s3cret', '(secret)')
+        index, messages, images, registry, recorder: place.recorder, checks: { list: () => checks }, getDefaultFolder: async () => place.folder, hide: (text) => text.replaceAll('s3cret', '(secret)')
     });
     const addChat = async (id, said, more = {}) => {
         index.add({ id, title: 'Doors', engineId: 'one', folder: place.folder, started: true, ...more });
         await messages.save(id, said);
     };
-    const send = async (chatId, message, runId = 'r') => {
-        await registry.executeRequest({ method: 'chat.send', params: { sessionKey: chatId, message, idempotencyKey: runId } }, () => { });
+    const send = async (chatId, message, runId = 'r', attachments = undefined) => {
+        await registry.executeRequest({ method: 'chat.send', params: { sessionKey: chatId, message, attachments, idempotencyKey: runId } }, () => { });
         for (;;) {
             const end = frames.find(({ event, payload }) => event === 'chat' && payload.runId === runId && payload.state !== 'delta');
             if (end) return end.payload.message.content[0].text;
             await once(bus, 'frame', { signal: AbortSignal.timeout(20_000) });
         }
     };
-    return { ...place, index, messages, registry, handovers, frames, asked, answer, addChat, send, setChecks: (all) => { checks = all; } };
+    return { ...place, index, messages, images, registry, handovers, frames, asked, answer, addChat, send, setChecks: (all) => { checks = all; } };
 }
 
 test('a brief has what differs now from before the work, and not what the user changed elsewhere', async (t) => {
@@ -137,6 +139,53 @@ test('a new chat works in the same folder, and its agent gets the text word for 
     const { title, engineId, started, from, folder: where } = index.get(id);
     assert.deepEqual({ title, engineId, started, from, where }, { title: 'Doors', engineId: 'two', started: false, from: { chatId: 'a', kind: 'continue' }, where: folder });
     assert.deepEqual(JSON.parse(await send(id, text)), [{ type: 'text', text }]);
+});
+
+test('the images of both chats go along, and reach the new agent', async (t) => {
+    const { handovers, addChat, images, send } = await setUp(t);
+    const url = (text) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
+    const shown = async (chatId, content, texts) => user(content, { images: texts.length, imageFiles: await Promise.all(texts.map((text) => images.keep(chatId, url(text)))) });
+    await addChat('a', [await shown('a', 'Like this', ['one', 'two']), agent('ok')]);
+    await addChat('b', [user('BRIEF', { byDram: 'brief' }), agent('ok'), await shown('b', 'And this', ['three'])], { from: { chatId: 'a', kind: 'continue' } });
+    const brief = await handovers.build('b', 'continue');
+    assert.deepEqual(brief.images, ['one', 'two', 'three'].map(url));
+    assert.ok(brief.text.includes('3 of them, the oldest first, are attached'));
+    assert.ok(!brief.leftOut.some((each) => each.includes('image')));
+    const id = await handovers.start('b', 'continue', 'two', { withImages: true });
+    const got = JSON.parse(await send(id, brief.text, 'r', brief.images.map((content) => ({ content }))));
+    assert.deepEqual(got.map(({ type }) => type), ['text', 'image', 'image', 'image']);
+
+    await images.forget('a');
+    const less = await handovers.build('b', 'continue');
+    assert.deepEqual(less.images, [url('three')]);
+    assert.ok(less.text.includes('1 of them is attached') && less.leftOut.some((each) => each.startsWith('2 images that you sent.')));
+});
+
+test('the newest images go along, as many as fit in one message', async (t) => {
+    const { handovers, addChat, images } = await setUp(t);
+    const sent = async (chatId, sizes) => {
+        const urls = sizes.map((size, i) => `data:image/png;base64,${Buffer.alloc(size, i + 1).toString('base64')}`);
+        const names = await Promise.all(urls.map((url) => images.keep(chatId, url)));
+        await addChat(chatId, [user('See', { images: urls.length, imageFiles: names })]);
+        return urls;
+    };
+    const many = await sent('many', Array(MAX_IMAGES + 2).fill(10));
+    assert.deepEqual((await handovers.build('many', 'continue')).images, many.slice(2));
+    const large = await sent('large', [10, MAX_LETTERS, 20]);
+    const { images: fits, leftOut } = await handovers.build('large', 'review');
+    assert.deepEqual(fits, [large[0], large[2]]);
+    assert.ok(leftOut.some((each) => each.startsWith('1 image that you sent.')));
+});
+
+test('an agent that says it reads no images gets no chat with images', async (t) => {
+    const { handovers, addChat, index, registry } = await setUp(t);
+    await addChat('a', [user('Mend it')]);
+    registry.registerEngine({ id: 'blind', name: 'Blind', getCapabilities: () => ({ readsImages: false }), initialize: async () => { }, shutdown: async () => { }, isConnected: () => true });
+    await assert.rejects(handovers.start('a', 'continue', 'blind', { withImages: true }), /Blind cannot read images\. Untick/);
+    assert.equal(index.list().length, 1);
+    await handovers.start('a', 'continue', 'blind');
+    await handovers.start('a', 'continue', 'own', { withImages: true });
+    assert.equal(index.list().length, 3, 'one that does not say gets them');
 });
 
 test('a review refuses every edit without a question, and asks about a command', async (t) => {

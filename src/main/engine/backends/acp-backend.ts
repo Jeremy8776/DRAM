@@ -85,7 +85,7 @@ export class AcpBackend implements GatewayEngine {
       id: agent.id,
       name: agent.name,
       memory: deps.memory ?? new AgentMemory(),
-      readsImages: () => (this.running ? Boolean(this.running.capabilities.promptCapabilities?.image) : null),
+      readsImages: () => this.readsImages(),
       emit: (frames) => this.emit(frames),
       nameChat: (sessionKey, title) => deps.nameChat(sessionKey, title),
       request: (method, params) => this.connection().rpc.request(method, params, SESSION_TIMEOUT_MS)
@@ -125,8 +125,10 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, listsChats: canListSessions(this.running?.capabilities) };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
   }
+
+  private readsImages = (): boolean | null => (this.running ? Boolean(this.running.capabilities.promptCapabilities?.image) : null);
 
   /** Names the folder to the agent, but opens nothing in it. */
   async listOwnChats(folder: string): Promise<AgentChatList> {

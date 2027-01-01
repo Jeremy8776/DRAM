@@ -8,6 +8,7 @@
  */
 import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
+import { withImageWords } from '../../shared/image-words.js';
 import { inReadingOrder, reportedFiles } from '../../shared/changed-files.js';
 import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { Brief, HandoverKind } from '../../shared/types/handover.js';
@@ -17,9 +18,11 @@ import type { DoneChecks } from '../checks/done-check.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
+import type { ImageStore } from '../engine/backends/image-files.js';
 import type { Worktrees } from '../worktrees/worktrees.js';
 import { makeBrief } from './brief.js';
-import type { BriefFile, BriefSource } from './brief.js';
+import type { BriefFile, BriefSource, ToldMessage } from './brief.js';
+import { MAX_IMAGES, readNewest } from './brief-images.js';
 
 /** Files that are made to hold secrets. Their names are told, and never what is in them. */
 const SECRET_FILES = /(^|\/)(\.env(\.[^/]*)?|\.npmrc|\.netrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)|credentials(\.json)?|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
@@ -30,6 +33,7 @@ const SIGNS = { added: '+', removed: '-', same: ' ', gap: '...' };
 export interface HandoverDeps {
   index: ChatIndex;
   messages: ChatStore<ChatMessage>;
+  images: Pick<ImageStore, 'read'>;
   registry: BackendRegistry;
   recorder: { workOf(chatIds: string[]): Promise<Work> };
   checks: Pick<DoneChecks, 'list'>;
@@ -42,7 +46,7 @@ export interface HandoverDeps {
 interface WholeRecord {
   /** This chat and the ones it came from, the oldest first. */
   chatIds: string[];
-  messages: ChatMessage[];
+  messages: ToldMessage[];
   leftOut: string[];
 }
 
@@ -59,14 +63,17 @@ export class Handovers {
     if (!messages.some(({ role }) => role === 'user')) throw new Error('Nothing was asked in this chat yet, so there is nothing to hand over.');
     const changes = await this.changes(chat, chatIds, messages);
     const known = this.deps.checks.list().find((each) => each.chatId === chatId);
-    const brief = makeBrief(kind, {
+    const { images: kept, imagesSent, ...brief } = makeBrief(kind, {
       ...changes, messages, check: { check: known?.check ?? null, result: known?.result ?? null }, leftOut: [...changes.leftOut, ...leftOut]
     });
-    return { ...brief, text: this.deps.hide(brief.text) };
+    const images = await readNewest(kept, this.deps.images);
+    const missing = imagesSent - images.length;
+    if (missing > 0) brief.leftOut.push(`${missing} ${missing === 1 ? 'image' : 'images'} that you sent. Only images of the messages in this text can go along, ${MAX_IMAGES} at most, if DRAM still has them and they are not too large`);
+    return { leftOut: brief.leftOut, text: this.deps.hide(withImageWords(brief.text, images.length, true)), images };
   }
 
   /** The agent runs before the chat is there, so that a failure leaves nothing behind. */
-  async start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree = false): Promise<string> {
+  async start(chatId: string, kind: HandoverKind, engineId: string, { inNewWorktree = false, withImages = false } = {}): Promise<string> {
     const chat = this.find(chatId);
     const { index, registry } = this.deps;
     const engine = registry.getEngine(engineId);
@@ -75,6 +82,7 @@ export class Handovers {
     if (!(await fs.stat(folder).catch(() => null))?.isDirectory()) throw new Error("This chat's folder does not exist any more.");
     await registry.startEngine(engine);
     if (!engine.isConnected()) throw new Error(engine.getNotReadyReason?.() || `${engine.name} is not ready.`);
+    if (withImages && capabilitiesOf(engine).readsImages === false) throw new Error(`${engine.name} cannot read images. Untick the images, and send again.`);
     const title = Object.values(TITLES).reduce((text, prefix) => (prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text), chat.title);
     const made = inNewWorktree ? await this.deps.worktrees.make(folder) : null;
     const place = made ? { folder: made.folder, worktree: { id: made.id, folder } } : { folder, ...(chat.worktree ? { worktree: chat.worktree } : {}) };
@@ -89,7 +97,7 @@ export class Handovers {
 
   /** What was said in this chat, and in the ones it came from. */
   private async read(chat: ChatRecord, seen: string[] = []): Promise<WholeRecord> {
-    const own = await this.deps.messages.load(chat.id);
+    const own = (await this.deps.messages.load(chat.id)).map((message) => ({ ...message, chatId: chat.id }));
     if (!chat.from) return { chatIds: [chat.id], messages: own, leftOut: [] };
     const before = seen.includes(chat.from.chatId) ? null : this.deps.index.get(chat.from.chatId);
     if (!before) {

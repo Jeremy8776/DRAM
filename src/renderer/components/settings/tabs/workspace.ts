@@ -1,6 +1,7 @@
 /**
  * Workspace Settings Tab
  */
+import { renderChatImages } from '../chat-images.js';
 import { renderCopies } from '../copies.js';
 import { renderWorktrees } from '../worktrees.js';
 import { renderInputWithAction, renderInput, renderSection } from '../../../modules/ui-components.js';
@@ -35,6 +36,7 @@ export function renderWorkspaceTab() {
     })}
             ${renderCopies()}
             ${renderWorktrees()}
+            ${renderChatImages()}
             ${renderSection({
         title: 'Session Matrix',
         subtitle: 'Manage identity isolation and history persistent.',

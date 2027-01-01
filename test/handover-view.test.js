@@ -57,6 +57,14 @@ test('the agent gets the text as it was on screen, and the chat shows the same',
     endTurns();
 });
 
+test('images go to the agent with the text, and are in the message that the chat shows', () => {
+    const image = 'data:image/png;base64,QUJD';
+    sendText('r', 'Go on', 'brief', { images: [image] });
+    assert.deepEqual(requests[0].params.attachments, [{ type: 'image', fileName: 'image-1', mimeType: 'image/png', content: image }]);
+    assert.deepEqual(state.sessions[1].messages[0].meta, { byDram: 'brief', images: [image] });
+    endTurns();
+});
+
 test('a review says when the folder changed, and a chat that is no review does not', () => {
     const [a, r] = state.sessions;
     noteChanges({ chatId: 'a', id: 't', files: 2 });
