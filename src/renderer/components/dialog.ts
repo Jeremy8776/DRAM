@@ -94,6 +94,10 @@ export function showConfirmDialog({
                         font-size: 12px;
                         line-height: 1.5;
                         color: var(--text-secondary, #888);
+                        white-space: pre-wrap;
+                        overflow-wrap: anywhere;
+                        max-height: 40vh;
+                        overflow-y: auto;
                     ">${escapeHtml(detail)}</p>` : ''}
                 </div>
                 
@@ -141,8 +145,8 @@ export function showConfirmDialog({
         });
 
         confirmBtn.addEventListener('click', () => {
-            closeDialog();
             resolve(true);
+            closeDialog();
         });
 
         overlay.addEventListener('click', (e) => {
@@ -160,7 +164,7 @@ export function showConfirmDialog({
         };
         document.addEventListener('keydown', handleEscape);
 
-        setActiveDialog({ overlay, handleEscape });
+        setActiveDialog({ overlay, handleEscape, onClose: () => resolve(false) });
         document.body.appendChild(overlay);
     });
 }

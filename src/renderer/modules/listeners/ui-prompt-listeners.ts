@@ -1,14 +1,21 @@
 /**
  * DRAM Listeners - UI Prompts from Main
  */
-import { showConfirmDialog, showNoteDialog, showTextPrompt } from '../../components/dialog.js';
+import { closeDialog, showConfirmDialog, showNoteDialog, showTextPrompt } from '../../components/dialog.js';
 
 export function setupUiPromptListeners() {
     if (typeof window.dram?.on !== 'function') return;
 
+    let shownRequestId = null;
+
     window.dram.on('ui:prompt', async (payload) => {
         const requestId = payload?.requestId;
         if (!requestId) return;
+        if (payload.kind === 'withdraw') {
+            if (requestId === shownRequestId) closeDialog();
+            return;
+        }
+        shownRequestId = requestId;
 
         try {
             const kind = payload?.kind || 'text';
@@ -56,6 +63,8 @@ export function setupUiPromptListeners() {
                 cancelled: true,
                 error: err?.message || String(err)
             });
+        } finally {
+            if (shownRequestId === requestId) shownRequestId = null;
         }
     });
 }

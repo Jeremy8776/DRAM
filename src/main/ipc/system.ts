@@ -3,8 +3,8 @@
  * Cron, memory, health, logs, and system status.
  */
 import { validateString } from '../ipc-validation.js';
-import crypto from 'crypto';
 import { subscribeLogStream } from '../log-bus.js';
+import { answerUiPrompt, requestUiPrompt } from '../ui-prompt.js';
 
 /**
  * Register system-related IPC handlers
@@ -15,56 +15,20 @@ import { subscribeLogStream } from '../log-bus.js';
  * @param {Function} debugLog - Debug logging function
  */
 export function registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog) {
-    const pendingUiPrompts = new Map();
-    const UI_PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
+    const askUser = (payload: any) => requestUiPrompt(windowManager, payload);
 
-    const requestUiPrompt = (payload: any): Promise<any> => {
-        const requestId = crypto.randomUUID();
-        const mainWindow = windowManager?.getMainWindow?.();
-        if (!mainWindow || mainWindow.isDestroyed()) {
-            return Promise.reject(new Error('UI not available'));
-        }
-
-        return new Promise<any>((resolve, reject) => {
-            const timeoutId = setTimeout(() => {
-                pendingUiPrompts.delete(requestId);
-                reject(new Error('UI prompt timed out'));
-            }, UI_PROMPT_TIMEOUT_MS);
-
-            pendingUiPrompts.set(requestId, { resolve, reject, timeoutId });
-            windowManager.sendToRenderer('ui:prompt', { requestId, ...payload });
-        });
-    };
-
-    ipc.handle('ui:promptResponse', async (_event, payload: any) => {
-        const requestId = payload?.requestId;
-        if (!requestId) return { ok: false };
-
-        const entry = pendingUiPrompts.get(requestId);
-        if (!entry) return { ok: false };
-
-        clearTimeout(entry.timeoutId);
-        pendingUiPrompts.delete(requestId);
-
-        if (payload?.error) {
-            entry.reject(new Error(payload.error));
-        } else {
-            entry.resolve({ value: payload?.value, cancelled: Boolean(payload?.cancelled), confirmed: Boolean(payload?.confirmed) });
-        }
-
-        return { ok: true };
-    });
+    ipc.handle('ui:promptResponse', async (_event, payload: any) => ({ ok: answerUiPrompt(payload) }));
 
     const createUiPrompter = () => ({
         note: async (message, title) => {
-            await requestUiPrompt({
+            await askUser({
                 kind: 'note',
                 title: title || 'Notice',
                 message: String(message ?? '')
             });
         },
         confirm: async ({ message, initialValue, confirmText, cancelText, title }: any = {}) => {
-            const res = await requestUiPrompt({
+            const res = await askUser({
                 kind: 'confirm',
                 title: title || 'Confirm',
                 message: String(message ?? ''),
@@ -78,7 +42,7 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
         },
         text: async ({ message, placeholder, initialValue, validate, title, confirmText, cancelText }: any = {}) => {
             while (true) {
-                const res = await requestUiPrompt({
+                const res = await askUser({
                     kind: 'text',
                     title: title || 'Input Required',
                     message: String(message ?? ''),
@@ -94,7 +58,7 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
                 if (typeof validate === 'function') {
                     const validation = validate(value);
                     if (validation) {
-                        await requestUiPrompt({
+                        await askUser({
                             kind: 'note',
                             title: 'Invalid Input',
                             message: String(validation)

@@ -59,7 +59,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:strict": "tsc -p tsconfig.strict.json --noEmit",
     "check:pretag": "node scripts/pretag-check.cjs",
-    "test:desktop": "node test/desktop-security.test.js && node test/ollama-config.test.js && node test/whatsapp-dm-policy.test.js && node test/whatsapp-outbound.test.js && node test/path-guards.test.js && node test/gateway-backends.test.js && node test/gateway-bridge.test.js",
+    "test:desktop": "node test/desktop-security.test.js && node test/ollama-config.test.js && node test/whatsapp-dm-policy.test.js && node test/whatsapp-outbound.test.js && node test/path-guards.test.js && node test/gateway-backends.test.js && node test/gateway-bridge.test.js && node test/ui-prompt.test.js",
     "test:ipc": "npm run check:ipc && node test/system-ipc.test.js && node test/skills-ipc.test.js && node test/plugins-ipc.test.js",
     "smoke:integrations": "node scripts/smoke-integrations.cjs",
     "smoke:integrations:strict": "node scripts/smoke-integrations.cjs --strict",
