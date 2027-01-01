@@ -391,11 +391,6 @@ export function refreshMainDisplay() {
         elements.displayModelName.style.color = '';
     }
 
-    const typingLabel = document.querySelector('#typing-indicator .system-label');
-    if (typingLabel) {
-        typingLabel.textContent = `${details.name} // `;
-    }
-
     elements.displayRateLimit = document.getElementById('display-rate-limit');
 
     // Keep attachment affordance aligned with active model capability.

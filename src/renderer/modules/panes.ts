@@ -26,6 +26,9 @@ let shown: Sides | null = null;
 
 const listAt = (side: Side) => document.getElementById(LISTS[side])!;
 
+/** Both lists, shown or not. */
+export const allLists = (): HTMLElement[] => SIDES.map(listAt);
+
 /** The two chats beside each other, or null. */
 export const shownSides = (): Sides | null => shown;
 

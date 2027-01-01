@@ -10,6 +10,8 @@ import { renderMarkdown } from './markdown.js';
 import { noticeHtml, noticeTone } from './notice-text.js';
 import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
+import { engineOf } from './chat-engines.js';
+import { goToEnd, keepEnd } from './list-end.js';
 import { isShown, listOf, shownPanes } from './panes.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
@@ -21,6 +23,21 @@ const boundLists = new WeakSet();
 
 /** The chat that holds a message. */
 const chatOf = (msg) => state.sessions.find(({ messages }) => messages.includes(msg))?.id ?? state.currentSessionId;
+
+const labelOf = (name) => `<span class="system-label speaker">${escapeHtml(name)} // </span>`;
+
+/** Who speaks. A failure is told by DRAM, and the agent says the rest. Its name is the one in the waiting line. */
+function speakerLabel(msg) {
+    if (msg.role === 'note') return '';
+    if (msg.role === 'user') return '<span class="system-label">USER // </span>';
+    return labelOf((!msg.meta?.failed && engineOf(chatOf(msg))?.name) || 'DRAM');
+}
+
+/** Changes a message on screen. The end of the chat stays in view. */
+function change(msg, act) {
+    const div = findOnScreen(msg);
+    if (div) keepEnd(div.parentElement, () => act(div));
+}
 
 /** A message on screen, in whichever chat. */
 function findOnScreen(msg) {
@@ -151,9 +168,7 @@ export function renderMessage(msg) {
     }
 
     const images = (msg.meta?.images || []).map(src => `<img class="message-image" src="${escapeHtml(src)}">`).join('');
-    const roleLabel = msg.role === 'user'
-        ? '<span class="system-label">USER // </span>'
-        : msg.role === 'note' ? '' : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
+    const roleLabel = speakerLabel(msg);
 
     // Use displayedContent if available (for TTS sync), otherwise full content
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
@@ -180,13 +195,12 @@ export function drawNotice(msg) {
 export function updateMessageElement(msg) {
     const div = findOnScreen(msg);
     if (div) {
-        const roleLabel = msg.role === 'user' ? '<span class="system-label">USER // </span>' : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
         const contentEl = div.querySelector('.message-content');
 
         // Use displayedContent if available
         const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
-        if (contentEl) contentEl.innerHTML = `${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}`;
+        if (contentEl) contentEl.innerHTML = `${speakerLabel(msg)}${renderMarkdown(textToShow.trim(), renderCodeBlock)}`;
         const list = div.parentElement;
         list.scrollTop = list.scrollHeight;
     }
@@ -194,19 +208,18 @@ export function updateMessageElement(msg) {
 
 export function updateMessageCost(msg, usage) {
     msg.usage = usage;
-    const div = findOnScreen(msg);
-    if (div) {
+    change(msg, (div) => {
         const metaEl = div.querySelector('.message-meta');
         if (metaEl && usage) {
-            const costStr = usage.cost === null ? 'cost not reported' : formatCost(usage.cost);
+            const cost = usage.cost === null ? '<span class="tokens-badge">cost not reported</span>' : `<span class="cost-badge">${formatCost(usage.cost)}</span>`;
             const tokensStr = `${(usage.inputTokens || 0).toLocaleString()}+${(usage.outputTokens || 0).toLocaleString()} tokens`;
             metaEl.querySelectorAll('.cost-badge, .tokens-badge').forEach((badge) => badge.remove());
             // Null is not the same as none: the agent did not say.
             metaEl.insertAdjacentHTML('beforeend', usage.inputTokens === null
                 ? '<span class="tokens-badge">usage not reported</span>'
-                : `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`);
+                : `${cost}<span class="tokens-badge">${tokensStr}</span>`);
         }
-    }
+    });
 }
 
 /** Says under a reply how many files changed in its turn, and opens them. */
@@ -220,23 +233,26 @@ export function updateChangesButton(msg) {
 /** Says under a reply how much was done for it, opens the record, and shows the parts that have a row of their own. */
 export function updateRecord(msg) {
     const div = hasLasting(msg.parts) && findOnScreen(msg);
-    if (div && drawRows(div, msg) && msg.streaming) div.parentElement.scrollTop = div.parentElement.scrollHeight;
+    if (div && drawRows(div, msg) && msg.streaming) goToEnd(div.parentElement);
     addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
 }
 
 function addMetaButton(msg, name, label, title, onPress) {
-    const metaEl = label && findOnScreen(msg)?.querySelector('.message-meta');
-    if (!metaEl) return;
-    let button = metaEl.querySelector(`.${name}`);
-    if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = `work-button ${name}`;
-        button.title = title;
-        button.addEventListener('click', onPress);
-        metaEl.prepend(button);
-    }
-    button.textContent = label;
+    if (!label) return;
+    change(msg, (div) => {
+        const metaEl = div.querySelector('.message-meta');
+        if (!metaEl) return;
+        let button = metaEl.querySelector(`.${name}`);
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = `work-button ${name}`;
+            button.title = title;
+            button.addEventListener('click', onPress);
+            metaEl.prepend(button);
+        }
+        button.textContent = label;
+    });
 }
 
 export function addMessage(role, content, streaming = false, scroll = true, meta = {}) {
@@ -274,10 +290,10 @@ export function showTypingIndicator(modelName = 'DRAM', chatId = state.currentSe
     div.className = 'message assistant typing';
     // Two chats can wait at once, and an id is for one element.
     if (!document.getElementById('typing-indicator')) div.id = 'typing-indicator';
-    const safeModelName = escapeHtml(modelName);
+
     div.innerHTML = `
         <div class="message-content">
-            <span class="system-label" style="color:var(--accent)">${safeModelName} // </span>
+            ${labelOf(modelName)}
             <span class="typing-dots">
                 <span class="dot"></span>
                 <span class="dot"></span>

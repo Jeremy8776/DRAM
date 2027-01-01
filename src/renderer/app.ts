@@ -25,6 +25,8 @@ import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
 import { initCheckRow } from './components/check-row.js';
 import { initCompareHeads } from './components/compare-heads.js';
+import { watchSizes } from './modules/list-end.js';
+import { allLists } from './modules/panes.js';
 import { initQuestionCard } from './components/question-card.js';
 import { renderAgentOptions } from './components/agent-options.js';
 import { refreshCommandMenu } from './components/command-menu.js';
@@ -268,6 +270,7 @@ async function init() {
     initChangesPanel();
     initCheckRow();
     initCompareHeads();
+    watchSizes(allLists());
     await initChecks();
     initSessionInfo(() => {
       refreshMainDisplay();
