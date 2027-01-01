@@ -9,6 +9,7 @@ import { addSystemMessage } from '../utils.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
 import { setupChatImages } from '../../components/settings/chat-images.js';
 import { setupCopies } from '../../components/settings/copies.js';
+import { setupToolServers } from '../../components/settings/tool-servers.js';
 import { setupWorktrees } from '../../components/settings/worktrees.js';
 
 // Import specialized listener modules
@@ -244,6 +245,7 @@ export function setupSettingsListeners(on) {
     });
 
     setupCopies(on);
+    setupToolServers(on);
     setupWorktrees(on);
     setupChatImages(on);
 

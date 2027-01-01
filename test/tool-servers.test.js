@@ -104,7 +104,8 @@ test('a list is read entry by entry, and a bad one does not stop the others', ()
     assert.deepEqual(leftOut.map(({ name }) => name),
         ['no command', 'type', 'cwd', 'number', 'arg', 'address', 'file', 'badSecret', 'lines', 'hid\u202Eden']);
     assert.match(leftOut[3].why, /"PORT" in "env" must be text/);
-    assert.deepEqual(parseToolServers('{}'), { servers: [], leftOut: [] });
+    assert.deepEqual(parseToolServers('{}'), { servers: [], leftOut: [], off: [] });
+    assert.deepEqual(parseToolServers('{"mcpServers":{"x":{"disabled":true,"env":{"A":"${secret:B}"}}}}').off, [{ name: 'x', secrets: ['B'] }]);
 });
 
 test('a mistake in the file is described without quoting the file', () => {

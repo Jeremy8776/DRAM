@@ -57,7 +57,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Keep tool calls, file changes, thoughts and plans as typed records in each message (`src/shared/message-parts.ts`, used by main and the interface). They are saved with the chat, rebuilt when an agent replays one, and cut when they are very long. A button under each reply opens them in the drawer (`work-drawer.ts`).
    - [ ] An engine whose history has words only loses the record of a reply that had no words, or other words than DRAM showed (`chat-history.ts`).
    - [x] One list of tool servers (MCP) for every agent: `~/.dram/mcp.json` (`src/main/brain/`, `acp-opening.ts`, example in `README.md`). Each entry is shown and approved before its first use and after any change. `${secret:NAME}` is filled from encrypted storage when a chat opens. An open chat keeps its servers, and a mistake in the file keeps the last good list.
-   - [ ] A place in Settings for the list of tool servers and its secrets. Until then a saved secret can only be replaced by using a new name, and nothing removes the old one.
+   - [x] Settings, under Workspace, shows the list of tool servers and its secrets (`settings/tool-servers.ts`, `ipc/tools.ts`): open the file, take back an approval, and replace or delete a secret. The interface never gets a secret's value.
+   - [ ] A server is added, changed and turned off in the file, not in Settings. DRAM does not test a server there.
+   - [ ] Try the tool servers in Settings in the real window.
    - [x] Tried with a live agent and a real tool server on 01/01/2027, on Windows: DRAM asked before the first use of `mcp-server-time`, Hermes called its tool, and the answer was right.
    - [ ] Try the list with a web server and a saved secret, and on macOS and Linux.
    - [x] Read ACP's new token counts (`acp-usage.ts`). `token_usage` updates win over the old `usage` field, and the two are never added together. The agent's running total is shown only as the chat's own total, because ACP says not to subtract it to get one turn. What an agent does not report is shown as not reported, not as zero.

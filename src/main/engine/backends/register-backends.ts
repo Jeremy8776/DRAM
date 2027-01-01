@@ -2,7 +2,7 @@
  * Registers the engines DRAM offers, selects the one the user last chose, and opens the saved chats.
  * Only add an engine here once its adapter works with DRAM's chat protocol.
  */
-import { app } from 'electron';
+import { app, shell } from 'electron';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -21,6 +21,7 @@ import { Handovers } from '../../handover/handover.js';
 import { withReviewRules } from '../../handover/review-rules.js';
 import { STILL_MAKING } from '../../ipc/chats.js';
 import type { ChatDeps } from '../../ipc/chats.js';
+import type { ToolDeps } from '../../ipc/tools.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
 import { Worktrees } from '../../worktrees/worktrees.js';
@@ -84,21 +85,21 @@ async function getStartFolder(agentId: string): Promise<string> {
 }
 
 /** Asks for a secret that one of the user's files names, and keeps it. Null when there is none to use. */
-async function askSecret(stateManager, windowManager, name: string, serverName: string, sessionKey: string, signal: AbortSignal): Promise<string | null> {
+async function askSecret(stateManager, windowManager, name: string, title: string, { sessionKey, signal }: { sessionKey?: string; signal?: AbortSignal } = {}): Promise<string | null> {
   const { secureStorage } = stateManager;
   if (!secureStorage.isEncryptionAvailable()) return null;
   const answer = await requestUiPrompt(windowManager, {
     kind: 'secret',
     sessionKey,
-    title: `Secret for "${serverName}"`,
-    message: `This tool server needs the secret ${name}. DRAM keeps it encrypted on this computer, and gives it to an agent together with the server.`,
+    title,
+    message: `Type the value of ${name}. DRAM keeps it encrypted on this computer, and gives it to an agent together with the tool servers that need it.`,
     confirmText: 'Save'
   }, signal).catch(() => null);
   const value = typeof answer?.value === 'string' && !answer.cancelled ? answer.value.trim() : '';
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -128,7 +129,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     findProgram: (command) => findProgram(command, env),
     secrets: {
       get: (name) => stateManager.secureStorage.getSecret(name),
-      ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, serverName, chatId, signal)
+      ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, `Secret for "${serverName}"`, { sessionKey: chatId, signal })
     }
   });
   const turnRecorder = new TurnRecorder({
@@ -233,5 +234,16 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   };
   const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
   const comparisons = new Comparisons({ ...chats, worktrees, checks: doneChecks });
-  return { chats, library, turnRecorder, doneChecks, handovers, comparisons, worktrees };
+  const { secureStorage } = stateManager;
+  const tools: ToolDeps = {
+    open: (file) => shell.openPath(file),
+    servers: toolServers,
+    secrets: {
+      names: () => secureStorage.secretNames(),
+      canKeep: () => secureStorage.isEncryptionAvailable(),
+      replace: async (name) => await askSecret(stateManager, windowManager, name, `Secret ${name}`) !== null,
+      forget: (name) => secureStorage.deleteSecret(name)
+    }
+  };
+  return { chats, library, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

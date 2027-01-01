@@ -194,9 +194,25 @@ export class SecureStorage {
 
   async setSecret(name, value) {
     if (!this.isEncryptionAvailable()) return false;
+    const before = this.getSecret(name);
     this.setNestedValue(this.secureData, `secrets.${name}`, value);
     const saved = await this.saveSecureData();
-    if (!saved) this.deleteNestedValue(this.secureData, `secrets.${name}`);
+    if (!saved && before !== null) this.secureData.secrets[name] = before;
+    else if (!saved) this.deleteNestedValue(this.secureData, `secrets.${name}`);
+    return saved;
+  }
+
+  secretNames() {
+    return Object.keys(this.secureData.secrets || {});
+  }
+
+  async deleteSecret(name) {
+    const value = this.getSecret(name);
+    if (value === null) return true;
+    delete this.secureData.secrets[name];
+    const saved = await this.saveSecureData();
+    // It is still in the file, so it must not look deleted.
+    if (!saved) this.secureData.secrets[name] = value;
     return saved;
   }
 

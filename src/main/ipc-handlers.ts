@@ -26,6 +26,7 @@ import { registerCompareHandlers } from './ipc/compare.js';
 import { registerChangesHandlers } from './ipc/changes.js';
 import { registerCheckHandlers } from './ipc/checks.js';
 import { registerHandoverHandlers } from './ipc/handover.js';
+import { registerToolHandlers } from './ipc/tools.js';
 import { registerWorktreeHandlers } from './ipc/worktrees.js';
 import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
@@ -69,7 +70,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  const { chats, library, turnRecorder, doneChecks, handovers, comparisons, worktrees } = registerBackends(stateManager, windowManager, debugLog);
+  const { chats, library, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees } = registerBackends(stateManager, windowManager, debugLog);
   const notices = new ChatNotices({
     create: (options) => new Notification(options),
     getSound: () => stateManager.get(CHAT_SOUND_KEY),
@@ -87,6 +88,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerCheckHandlers(ipc, doneChecks, (id) => chats.index.get(id) !== null);
   registerHandoverHandlers(ipc, handovers);
   registerCompareHandlers(ipc, comparisons);
+  registerToolHandlers(ipc, tools);
   registerWorktreeHandlers(ipc, worktrees);
   // A command must not go on without DRAM. `exit` also covers an end without a quit.
   app.on('before-quit', () => doneChecks.stopAll());

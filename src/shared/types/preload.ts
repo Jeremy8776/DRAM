@@ -5,6 +5,7 @@ import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatR
 import type { Brief, HandoverKind } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
+import type { ToolOverview } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 
 export type Unsubscribe = () => void;
@@ -137,6 +138,18 @@ export interface WorktreesApi {
   open(id: string): Promise<void>;
 }
 
+/** The user's list of tool servers, and the secrets in it. */
+export interface ToolsApi {
+  list(): Promise<ToolOverview>;
+  /** Opens the list in the user's own editor. */
+  openFile(): Promise<void>;
+  /** Takes the approval of a server back. */
+  askAgain(name: string): Promise<void>;
+  /** Main asks for the value. False when the user gave none. */
+  replaceSecret(name: string): Promise<boolean>;
+  forgetSecret(name: string): Promise<void>;
+}
+
 export interface CanvasApi {
   getStatus(): Promise<any>;
   sendA2UIAction(action: Dict): Promise<any>;
@@ -168,6 +181,7 @@ export interface DramBridgeApi {
   handover: HandoverApi;
   compare: CompareApi;
   worktrees: WorktreesApi;
+  tools: ToolsApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

@@ -28,9 +28,11 @@ export interface LeftOut {
 export interface ToolServerList {
   servers: ToolServer[];
   leftOut: LeftOut[];
+  /** The user turned these off in the file. */
+  off: { name: string; secrets: string[] }[];
 }
 
-export const EMPTY_LIST: ToolServerList = { servers: [], leftOut: [] };
+export const EMPTY_LIST: ToolServerList = { servers: [], leftOut: [], off: [] };
 
 /** Plain letters, so that a name cannot hide anything in a question. */
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._/@-]{0,63}$/u;
@@ -38,6 +40,8 @@ const VARIABLE_NAME = /^[^=\s\p{C}]{1,200}$/u;
 const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]{1,200}$/;
 const TRANSPORTS: Record<string, ToolTransport> = { stdio: 'local', http: 'http', 'streamable-http': 'http', sse: 'sse' };
 const SECRET = /\$\{secret:([A-Za-z][A-Za-z0-9_]{0,63})\}/g;
+
+export const isSecretName = (name: string): boolean => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name);
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -95,9 +99,12 @@ export function parseToolServers(text: string): ToolServerList {
   const entries = isObject(file) ? file.mcpServers ?? {} : null;
   if (!isObject(entries)) throw new Error('has no "mcpServers" list between { and }');
 
-  const list: ToolServerList = { servers: [], leftOut: [] };
+  const list: ToolServerList = { servers: [], leftOut: [], off: [] };
   for (const [name, entry] of Object.entries(entries)) {
-    if (isObject(entry) && entry.disabled === true) continue;
+    if (isObject(entry) && entry.disabled === true) {
+      list.off.push({ name, secrets: secretsIn(JSON.stringify(entry)) });
+      continue;
+    }
     try {
       list.servers.push(readServer(name, entry));
     } catch (err) {

@@ -3,9 +3,9 @@ import type { WorktreeSummary } from '../../../shared/types/worktrees.js';
 import { plainError } from '../../modules/agent-text.js';
 import { renderSection } from '../../modules/ui-components.js';
 import { workText } from '../../modules/worktree-text.js';
-import { showToast } from '../dialog-toast.js';
 import { add } from '../dialog-utils.js';
 import { showConfirmDialog } from '../dialog.js';
+import { addListRow, addRowButton } from './rows.js';
 
 const time = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -28,24 +28,9 @@ async function askToDelete({ id, project }: WorktreeSummary): Promise<void> {
 
 function addRow(list: HTMLElement, worktree: WorktreeSummary): void {
     const { id, project, root, createdAt, chats } = worktree;
-    const row = add(list, 'li', 'saved-chat worktree-row');
-    const words = add(row, 'div', 'worktree-words');
-    add(words, 'span', 'saved-chat-title', project).title = project;
-    add(words, 'span', 'saved-chat-about', `${time.format(createdAt)} · ${chats.length ? `Used by ${chats.join(', ')}` : 'No chat uses it'}`);
-    add(words, 'span', 'saved-chat-about', root).title = root;
-    const addButton = (text: string, onPress: () => Promise<void>) => {
-        const button = add(row, 'button', 'dialog-choice-button no', text) as HTMLButtonElement;
-        button.type = 'button';
-        button.setAttribute('aria-label', `${text}: ${root}`);
-        button.addEventListener('click', async () => {
-            button.disabled = true;
-            await onPress().catch((err) => { showToast({ message: plainError(err), type: 'error' }); });
-            button.disabled = false;
-        });
-        return button;
-    };
-    addButton('Open folder', () => window.dram.worktrees.open(id));
-    if (chats.length === 0) addButton('Delete', () => askToDelete(worktree).finally(showWorktrees));
+    const row = addListRow(list, project, [`${time.format(createdAt)} · ${chats.length ? `Used by ${chats.join(', ')}` : 'No chat uses it'}`, root]);
+    addRowButton(row, 'Open folder', root, () => window.dram.worktrees.open(id));
+    if (chats.length === 0) addRowButton(row, 'Delete', root, () => askToDelete(worktree).finally(showWorktrees));
 }
 
 async function showWorktrees(): Promise<void> {

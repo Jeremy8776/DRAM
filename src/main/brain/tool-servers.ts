@@ -10,6 +10,8 @@
  */
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
+import path from 'path';
+import type { ToolOverview, ToolServerSummary } from '../../shared/types/tools.js';
 import { KeyedQueue } from '../keyed-queue.js';
 import { redactSensitiveText } from '../redact.js';
 import { shorten, visible } from '../engine/backends/acp-permission.js';
@@ -51,6 +53,12 @@ export interface ToolServers {
   news(chatId: string): Promise<string | null>;
   /** Takes the values of secrets out of a text that comes from an agent. */
   hide(text: string): string;
+  /** For Settings. `usedSecrets` has the servers that name each secret. */
+  describe(): Promise<Pick<ToolOverview, 'file' | 'mistake' | 'servers'> & { usedSecrets: Record<string, string[]> }>;
+  /** Takes the approval of a server back. */
+  askAgain(name: string): Promise<void>;
+  /** Makes an empty list when there is none, and returns where it is. */
+  makeFile(): Promise<string>;
 }
 
 export interface ToolServerDeps {
@@ -75,6 +83,9 @@ function shownValue(name: string, value: string): string {
     && (SECRET_NAME.test(name) || ADDRESS_WITH_PASSWORD.test(value) || redactSensitiveText(value) !== value);
   return isSecret ? `(not shown here. It is in the file as plain text. Write \${secret:NAME} there, and DRAM keeps it encrypted)` : oneLine(value);
 }
+
+/** What a chat was told about: turning off a server counts, because it is then gone from `servers`. */
+const printOf = ({ servers, leftOut }: ToolServerList) => JSON.stringify({ servers, leftOut });
 
 function hashOf({ name, transport, args, values }: ToolServer, target: string): string {
   const sorted = Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1));
@@ -134,12 +145,26 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     const others = Object.entries(stateManager.get(key) || {}).filter(([each]) => each !== id);
     await stateManager.set(key, Object.fromEntries([...others, [id, value]].slice(-max)));
   });
+  const forget = (key: string, id: string) => writes.run(key, async () => {
+    await stateManager.set(key, Object.fromEntries(Object.entries(stateManager.get(key) || {}).filter(([each]) => each !== id)));
+  });
+
+  const targetOf = ({ transport, command, url }: ToolServer) => (transport === 'local' ? findProgram(command) : Promise.resolve(url));
+
+  async function summaryOf(server: ToolServer): Promise<ToolServerSummary> {
+    const { name, transport, command, url } = server;
+    const place = transport === 'local' ? oneLine(command) : new URL(url).origin;
+    const target = await targetOf(server);
+    if (!target) return { name, place, state: 'unusable', why: 'DRAM could not find this program.' };
+    const approved = saved('toolApprovals', name);
+    return { name, place, state: approved === null ? 'new' : approved === hashOf(server, target) ? 'approved' : 'changed' };
+  }
 
   /** Gives the reason as text when the server cannot be used. */
   async function prepare(server: ToolServer, chat: ToolChat, ask: Ask, signal: AbortSignal): Promise<ReadyToolServer | string> {
-    const { name, transport, command, args, url } = server;
+    const { name, transport, command, args } = server;
     if (transport !== 'local' && !chat.accepts[transport]) return `${chat.agentName} cannot use tool servers over ${transport}.`;
-    const target = transport === 'local' ? await findProgram(command) : url;
+    const target = await targetOf(server);
     if (!target) return `DRAM could not find the program "${visible(command)}".`;
 
     const hash = hashOf(server, target);
@@ -183,7 +208,7 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
       ...leftOut.map(({ name, why }) => `The tool server "${oneLine(name).slice(0, 64)}" is left out of this chat: ${why}`),
       ...(gone.length > 0 ? [`This chat had ${gone.join(', ')} before. Some agents keep a tool server that they were given. Open a new chat to be sure that it is gone.`] : [])
     ];
-    opened.set(chat.id, { list: JSON.stringify(list), mistake });
+    opened.set(chat.id, { list: printOf(list), mistake });
     if (names.length + before.names.length + remarks.length > 0) await save('chatTools', chat.id, { names, told: remarks }, MAX_CHATS);
     // A chat that opens again after each restart must not fill up with the same remark.
     return { servers: ready, remarks: remarks.filter((remark) => !before.told.includes(remark)) };
@@ -195,11 +220,33 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
       const known = opened.get(chatId);
       if (!known) return null;
       const { mistake, ...list } = await read();
-      const now = { list: JSON.stringify(list), mistake };
+      const now = { list: printOf(list), mistake };
       opened.set(chatId, now);
       if (mistake) return mistake === known.mistake ? null : mistake;
       return now.list === known.list ? null : 'The list of tool servers changed. This chat keeps the ones that it opened with. New chats get the new list.';
     },
-    hide: (text) => [...used].filter(({ length }) => length >= MIN_HIDDEN).reduce((rest, value) => rest.replaceAll(value, '(secret)'), text)
+    hide: (text) => [...used].filter(({ length }) => length >= MIN_HIDDEN).reduce((rest, value) => rest.replaceAll(value, '(secret)'), text),
+    async describe() {
+      const { servers: all, leftOut, off, mistake } = await read();
+      const usedSecrets: Record<string, string[]> = {};
+      const named = [...all.map(({ name, values }) => ({ name, secrets: Object.values(values).flatMap(secretsIn) })), ...off];
+      for (const { name, secrets: names } of named) for (const secret of new Set(names)) (usedSecrets[secret] ??= []).push(oneLine(name));
+      return {
+        file,
+        mistake,
+        servers: [
+          ...await Promise.all(all.map(summaryOf)),
+          ...leftOut.map(({ name, why }) => ({ name: oneLine(name).slice(0, 64), state: 'unusable' as const, why })),
+          ...off.map(({ name }) => ({ name: oneLine(name).slice(0, 64), state: 'off' as const }))
+        ],
+        usedSecrets
+      };
+    },
+    askAgain: (name) => forget('toolApprovals', name),
+    async makeFile() {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, '{\n  "mcpServers": {}\n}\n', { flag: 'wx' }).catch((err) => { if (err.code !== 'EEXIST') throw err; });
+      return file;
+    }
   };
 }

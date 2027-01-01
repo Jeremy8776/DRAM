@@ -168,6 +168,13 @@ const dramApi = {
         remove: (id, seen) => safeInvoke('worktrees:remove', id, seen),
         open: (id) => safeInvoke('worktrees:open', id)
     },
+    tools: {
+        list: () => safeInvoke('tools:list'),
+        openFile: () => safeInvoke('tools:openFile'),
+        askAgain: (name) => safeInvoke('tools:askAgain', name),
+        replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
+        forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
+    },
     agents: {
         list: () => safeInvoke('agents:list'),
         resolve: (target) => safeInvoke('agents:resolve', target),
