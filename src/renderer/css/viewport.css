@@ -58,9 +58,19 @@
     min-width: 0;
 }
 
-/* Windows controls reservation - ensures content starts below the 48px overlay */
+/* The tabs share the top row with the window's own buttons, and stay clear of them. In full screen there are none. */
 .platform-win32 .top-bar {
-    padding-top: 48px;
+    padding-top: 0;
+}
+
+.platform-win32 .top-bar-content {
+    /* The row is 48px high, like the buttons (titleBarOverlay in window-manager.ts). */
+    padding-right: max(var(--space-4), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+
+/* What is free in this row moves the window. */
+.platform-win32 :is(.top-bar-content, .chat-tabs-bar) {
+    -webkit-app-region: drag;
 }
 
 /* Windows controls overlay the content - no extra padding needed */

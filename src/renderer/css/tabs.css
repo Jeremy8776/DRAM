@@ -11,14 +11,8 @@
     padding: 0 var(--space-5);
     background: var(--bg-base);
     /* Match overall background */
-    overflow-x: auto;
-    scrollbar-width: none;
     -webkit-app-region: no-drag;
     /* Ensure tabs are interactive if in a drag region */
-}
-
-.chat-tabs-bar::-webkit-scrollbar {
-    display: none;
 }
 
 .chat-tabs-list {
@@ -26,11 +20,17 @@
     gap: var(--space-2);
     /* Increased gap for floating look */
     align-items: center;
+    /* Only the tabs scroll, so that the buttons beside them stay in view. */
+    height: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
 .chat-tab {
     position: relative;
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-4);

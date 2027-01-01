@@ -14,8 +14,9 @@
     user-select: none;
 }
 
+/* The first item is as high as the top row of the chat. */
 .platform-win32 .sidebar {
-    padding-top: 48px;
+    padding-top: 0;
 }
 
 .sidebar .nav-item,
