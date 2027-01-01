@@ -3,6 +3,15 @@
  */
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 
+const GATEWAY_PORT = 18789;
+
+interface OpenClawHooks {
+  /** Gets the engine's config functions once, when it first starts. */
+  onFirstStart?(modules: any): void;
+  /** Kills whatever listens on the port and returns the process ids. */
+  killOnPort?(port: number): string[];
+}
+
 export class OpenClawBackend implements GatewayEngine {
   id = 'openclaw';
   name = 'OpenClaw (Local Daemon)';
@@ -10,10 +19,13 @@ export class OpenClawBackend implements GatewayEngine {
 
   private dramEngine: any;
   private debugLog: (...args: any[]) => void;
+  private hooks: OpenClawHooks;
+  private hasStarted = false;
 
-  constructor(dramEngine: any, debugLog: (...args: any[]) => void) {
+  constructor(dramEngine: any, debugLog: (...args: any[]) => void, hooks: OpenClawHooks = {}) {
     this.dramEngine = dramEngine;
     this.debugLog = debugLog;
+    this.hooks = hooks;
   }
 
   async isAvailable(): Promise<boolean> {
@@ -22,11 +34,19 @@ export class OpenClawBackend implements GatewayEngine {
 
   async initialize(): Promise<void> {
     await this.dramEngine.initialize();
+    if (this.hasStarted) return;
+    this.hasStarted = true;
+    this.hooks.onFirstStart?.(this.dramEngine.modules);
   }
 
   async shutdown(): Promise<void> {
     this.debugLog('[OpenClawBackend] Shutting down...');
     await this.dramEngine.stop();
+  }
+
+  forceStop(): void {
+    const killed = this.hooks.killOnPort?.(GATEWAY_PORT) || [];
+    if (killed.length > 0) console.log(`[OpenClawBackend] Forced cleanup. Killed PIDs: ${killed.join(', ')}`);
   }
 
   isConnected(): boolean {
@@ -62,6 +82,15 @@ export class OpenClawBackend implements GatewayEngine {
         else reject(error);
       }).catch(reject);
     });
+  }
+
+  async getConfigIo() {
+    await this.initialize();
+    const { loadConfig, writeConfigFile } = this.dramEngine.modules || {};
+    if (typeof loadConfig !== 'function' || typeof writeConfigFile !== 'function') {
+      throw new Error('Engine config I/O is not available');
+    }
+    return { loadConfig, writeConfigFile };
   }
 
   getEmbeddedToken(): string | null {

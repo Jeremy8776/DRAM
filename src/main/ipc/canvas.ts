@@ -3,7 +3,7 @@
  * Manages Canvas/A2UI integration with the embedded engine
  */
 
-import { getDramEngine } from '../engine/core.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 
 const MAX_CANVAS_TEXT_CHARS = 200_000;
 const MAX_CANVAS_HTML_CHARS = 400_000;
@@ -123,19 +123,18 @@ async function probeCanvasUrl(origin) {
 /**
  * Register canvas-related IPC handlers
  */
-export function registerCanvasHandlers(ipc, secureStorage, windowManager, debugLog) {
-    const dramEngine = getDramEngine(windowManager, debugLog);
+export function registerCanvasHandlers(ipc, secureStorage, _windowManager, debugLog) {
     let a2uiPushJsonlSupported = null;
     let a2uiPushJsonlUnsupportedLogged = false;
     const requestCanvasMethod = (method, params = {}): Promise<any> => new Promise<any>((resolve) => {
-        dramEngine.handleRequest({
+        backendRegistry.executeRequest({
             type: 'req',
             id: `canvas-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
             method,
             params
         }, (ok, data, error) => {
             resolve({ ok, data, error });
-        });
+        }).catch((error) => resolve({ ok: false, error }));
     });
 
     /**

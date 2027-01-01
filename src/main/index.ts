@@ -35,9 +35,7 @@ import { TrayManager } from './tray.js';
 import { SecureStorage } from './secure-storage.js';
 import { AutoUpdater } from './auto-updater.js';
 import { getStateManager } from './state/state-manager.js';
-import { setupConfigSync } from './state/config-sync.js';
-import { getDramEngine, peekDramEngine, killGatewayProcessesOnPort } from './engine/core.js';
-import { debugLog } from './ipc-handlers.js';
+import { backendRegistry } from './engine/backends/backend-registry.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
 import { getTokenManager } from './token-manager.js';
 
@@ -54,14 +52,11 @@ if (!gotTheLock) {
   let quitCleanupStarted = false;
   let processCleanupBound = false;
 
-  const forceCleanupGateway = () => {
+  const forceStopEngine = () => {
     try {
-      const killedPids = killGatewayProcessesOnPort(18789);
-      if (killedPids.length > 0) {
-        console.log(`[Main] Forced gateway cleanup. Killed PIDs: ${killedPids.join(', ')}`);
-      }
+      backendRegistry.getCurrentEngine()?.forceStop?.();
     } catch (err) {
-      console.warn('[Main] Forced gateway cleanup failed:', err.message);
+      console.warn('[Main] Forced engine cleanup failed:', err.message);
     }
   };
 
@@ -291,11 +286,12 @@ if (!gotTheLock) {
         autoUpdater.checkForUpdates({ reason: 'startup' });
       }
 
-      // 6. Background Engine Initialization & Config Sync
+      // 6. Background start of the selected engine
       setTimeout(() => {
         try {
           console.log('[Main] Triggering background engine initialization...');
-          const engine = getDramEngine(windowManager, debugLog);
+          const engine = backendRegistry.getCurrentEngine();
+          if (!engine) return;
           perfMonitor.startTimer('engine:initialize');
 
           engine.initialize().then(async () => {
@@ -305,22 +301,16 @@ if (!gotTheLock) {
             console.log(`[Main] Total startup time: ${Math.round(startupTime)}ms`);
 
             // Save gateway token to secure storage for renderer access
-            if (engine.embeddedGatewayToken) {
+            const embeddedToken = engine.getEmbeddedToken?.();
+            if (embeddedToken) {
               const secureStorage = new SecureStorage();
-              await secureStorage.set('gateway.token', engine.embeddedGatewayToken);
+              await secureStorage.set('gateway.token', embeddedToken);
               console.log('[Main] Gateway token saved to secure storage');
             }
 
             // Log performance metrics
             const metrics = perfMonitor.getHealthStatus();
             console.log('[Main] Performance status:', metrics.status);
-
-            setupConfigSync(stateManager, {
-              loadConfig: engine.modules.loadConfig,
-              writeConfigFile: engine.modules.writeConfigFile,
-              configPath: engine.modules.configPath,
-              restartGatewayForRuntimeSecrets: engine.modules.restartGatewayForRuntimeSecrets
-            });
           }).catch(err => {
             console.error('[Main] Background engine init failed:', err.message);
           });
@@ -331,9 +321,9 @@ if (!gotTheLock) {
 
       if (!processCleanupBound) {
         processCleanupBound = true;
-        process.once('SIGINT', forceCleanupGateway);
-        process.once('SIGTERM', forceCleanupGateway);
-        process.once('exit', forceCleanupGateway);
+        process.once('SIGINT', forceStopEngine);
+        process.once('SIGTERM', forceStopEngine);
+        process.once('exit', forceStopEngine);
       }
     } catch (err) {
       console.error('Boot Error:', err);
@@ -369,15 +359,15 @@ if (!gotTheLock) {
           autoUpdater.dispose();
         }
 
-        const engine = peekDramEngine();
+        const engine = backendRegistry.getCurrentEngine();
         if (engine) {
           await Promise.race([
-            engine.stop(),
+            engine.shutdown(),
             new Promise((resolve) => setTimeout(resolve, 2000))
           ]);
         }
 
-        forceCleanupGateway();
+        forceStopEngine();
       } catch (err) {
         console.warn('[Main] Quit cleanup failed:', err.message);
       } finally {
@@ -387,11 +377,11 @@ if (!gotTheLock) {
   });
 
   app.on('will-quit', () => {
-    forceCleanupGateway();
+    forceStopEngine();
   });
 
   app.on('quit', () => {
-    forceCleanupGateway();
+    forceStopEngine();
   });
 
   app.on('activate', () => {

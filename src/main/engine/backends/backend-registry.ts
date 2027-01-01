@@ -11,7 +11,7 @@ import { EventEmitter } from 'events';
 
 /**
  * Defines the execution tier of the gateway engine.
- * - 'universal-runner': Spawned via `ollama launch <agent>` or similar wrapper.
+ * - 'universal-runner': An agent that DRAM starts and stops as its own child process.
  * - 'standalone-daemon': Independent service (e.g. NanoClaw, Hermes HTTP server).
  * - 'direct-api': Remote cloud API (e.g. OpenRouter, Pi).
  */
@@ -57,6 +57,11 @@ export interface GatewayEngine {
   shutdown(): Promise<void>;
 
   /**
+   * Stops everything this engine started, at once and without waiting. Called while DRAM exits.
+   */
+  forceStop?(): void;
+
+  /**
    * Returns true if the engine is ready for live chat.
    */
   isConnected(): boolean;
@@ -81,6 +86,11 @@ export interface GatewayEngine {
    * Optional usage data tracking.
    */
   getUsageData?(): Promise<any>;
+
+  /**
+   * Reads and writes the engine's own config file. Only for engines whose config DRAM manages.
+   */
+  getConfigIo?(): Promise<{ loadConfig(): any; writeConfigFile(config: any): Promise<any> }>;
 
   /**
    * Token the renderer needs to reach the engine, if the engine issues one.

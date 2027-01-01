@@ -4,6 +4,7 @@
  * Complies with Golden Rule: Modular structure, files under 500 lines.
  * Delegates to feature-specific modules.
  */
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 import { getDramEngine } from '../engine/core.js';
 import { registerPluginHandlers } from './plugins.js';
 import { registerDeviceHandlers } from './devices.js';
@@ -54,7 +55,8 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
             }, timeout);
 
             console.log(`[Util] internalRequest: ${method} (${req.id})`);
-            dramEngine.handleRequest(req, (ok, data, error) => {
+            // Through the registry, so that a settings page never starts an engine the user did not select.
+            backendRegistry.executeRequest(req, (ok, data, error) => {
                 clearTimeout(timeoutId);
                 if (useDedupe && requestKey) pendingRequests.delete(requestKey);
                 resolve({ ok, data, error });

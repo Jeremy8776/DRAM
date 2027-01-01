@@ -1,11 +1,10 @@
 /**
  * DRAM IPC - Gateway Handlers
  */
-import { getDramEngine } from '../engine/core.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 import { validateGatewayUrl, validateString } from '../ipc-validation.js';
 
-export function registerGatewayHandlers(ipc, secureStorage, windowManager, debugLog) {
-    const dramEngine = getDramEngine(windowManager, debugLog);
+export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debugLog) {
     const engineRequest = async (method, params = {}, timeoutMs = 12000) => {
         return await new Promise((resolve) => {
             let settled = false;
@@ -22,7 +21,7 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
             const req = { type: 'req', id: `${method}-${Date.now()}`, method, params };
             try {
                 Promise.resolve(
-                    dramEngine.handleRequest(req as any, (ok: any, data: any, error: any) => finish({ ok, data, error }))
+                    backendRegistry.executeRequest(req, (ok: any, data: any, error: any) => finish({ ok, data, error }))
                 ).catch((err: any) => {
                     finish({ ok: false, error: { message: err?.message || String(err || 'Unknown error') } });
                 });
@@ -32,14 +31,9 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
         });
     };
     const ensureConfigIo = async () => {
-        await dramEngine.initialize();
-        const loadConfig = dramEngine.modules?.loadConfig;
-        const writeConfigFile = dramEngine.modules?.writeConfigFile;
-
-        if (typeof loadConfig !== 'function' || typeof writeConfigFile !== 'function') {
-            throw new Error('Engine config I/O is not available');
-        }
-        return { loadConfig, writeConfigFile };
+        const engine = backendRegistry.getCurrentEngine();
+        if (!engine?.getConfigIo) throw new Error(`${engine?.name || 'This engine'} keeps its own config`);
+        return engine.getConfigIo();
     };
 
     const toProviderModelId = (modelId) => {
@@ -122,23 +116,24 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
      */
     ipc.handle('app:launchGateway', async () => {
         try {
-            debugLog('Main: Synchronizing Embedded Gateway...');
+            debugLog('Main: Starting the selected engine...');
 
-            // With the embedded core, "launching" means ensuring initialize() is called.
-            // This bypasses the need for external terminals or port binding.
-            await dramEngine.initialize();
+            // "Launching" means ensuring initialize() is called, so no external terminal is needed.
+            const engine = backendRegistry.getCurrentEngine();
+            if (!engine) throw new Error('No active gateway engine selected');
+            await engine.initialize();
 
             // Sync gateway token to secure storage for renderer access
-            const gatewayToken = dramEngine.embeddedGatewayToken;
+            const gatewayToken = engine.getEmbeddedToken?.();
             if (gatewayToken) {
                 await secureStorage.set('gateway.token', gatewayToken);
                 debugLog('Main: Gateway token synced to secure storage');
             }
 
-            debugLog('Main: Embedded Gateway synchronized.');
+            debugLog('Main: Engine started.');
             return { success: true, status: 'online' };
         } catch (err) {
-            debugLog('Main: Failed to launch embedded gateway:', err.message);
+            debugLog('Main: Failed to start the engine:', err.message);
             console.error('Failed to launch gateway:', err);
             return { success: false, error: err.message, status: 'error' };
         }

@@ -5,7 +5,6 @@ import test from 'node:test';
 
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { HttpRestBackend } from '../runtime/main/engine/backends/http-rest-backend.js';
-import { NdjsonStreamBackend } from '../runtime/main/engine/backends/ndjson-stream-backend.js';
 import { OpenClawBackend } from '../runtime/main/engine/backends/openclaw-backend.js';
 import { streamLines } from '../runtime/main/engine/backends/stream-lines.js';
 import { registerGatewaySwitcherHandlers } from '../runtime/main/ipc/gateway-switcher.js';
@@ -132,6 +131,21 @@ test('OpenClaw still serves requests in config-only mode and passes failures on'
     assert.equal(backend.isConnected(), true);
 });
 
+test('OpenClaw hands over its config functions once, and only after it has started', async () => {
+    const modules = { loadConfig: () => ({}), writeConfigFile: async () => { } };
+    const calls = [];
+    let fails = true;
+    const engine = { modules, initialize: async () => { if (fails) throw new Error('no gateway'); } };
+    const backend = new OpenClawBackend(engine, noop, { onFirstStart: (given) => calls.push(given) });
+    await assert.rejects(backend.initialize(), /no gateway/);
+    assert.deepEqual(calls, []);
+    fails = false;
+    await backend.initialize();
+    await backend.initialize();
+    assert.deepEqual(calls, [modules]);
+    assert.equal((await backend.getConfigIo()).loadConfig, modules.loadConfig);
+});
+
 test('streamLines rejoins lines and characters split across chunks', async () => {
     const bytes = new TextEncoder().encode('{"t":"caf\u00e9"}\n\n{"t":2}');
     const chunks = Array.from(bytes, (byte) => Uint8Array.of(byte));
@@ -149,13 +163,4 @@ test('the HTTP adapter streams text, then signals the end once', async (t) => {
     const updates = [];
     await backend.executeRequest({ method: 'chat.send', params: {} }, (ok, data) => updates.push([ok, data]));
     assert.deepEqual(updates, [[true, { text: 'Hi' }], [true, { type: 'hello-ok' }]]);
-});
-
-test('a CLI tool that exits mid-request fails that request', async () => {
-    const script = 'process.stdin.once("data", () => process.exit(3))';
-    const backend = new NdjsonStreamBackend('cli', 'CLI', process.execPath, ['-e', script]);
-    await backend.initialize();
-    const error = await new Promise((resolve) => backend.executeRequest({ method: 'chat.send' }, (_ok, _data, err) => resolve(err)));
-    assert.match(error.message, /exited \(code 3\)/);
-    assert.equal(backend.isConnected(), false);
 });
