@@ -1,5 +1,5 @@
 /** The list of every chat that DRAM keeps, to find one, open it again or delete it. */
-import type { ChatRecord } from '../../shared/types/chat.js';
+import type { ChatMatch, ChatRecord } from '../../shared/types/chat.js';
 import { engineOf, getEngines } from '../modules/chat-engines.js';
 import { findChats, listChats, reopen } from '../modules/chats.js';
 import { humanizeError } from '../modules/errors.js';
@@ -14,6 +14,8 @@ import { askToDeleteChat } from './worktree-dialogs.js';
 const time = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** Long enough for the next letter to arrive first. */
 const TYPING_MS = 150;
+/** Most searches end before this, and then the words would only flash. */
+const SLOW_MS = 400;
 const report = (err: unknown) => { showToast({ message: humanizeError(err), type: 'error' }); };
 
 async function openChat(id: string) {
@@ -26,15 +28,16 @@ async function askToDelete(chat: ChatRecord, question: string) {
     await showSavedChats(question);
 }
 
-/** `words` is the place in the chat that the search found. */
-function addRow(list: HTMLElement, chat: ChatRecord, words: string | null, question: string) {
+/** `match` has the place in the chat that the search found. */
+function addRow(list: HTMLElement, chat: ChatRecord, match: ChatMatch | undefined, question: string) {
     const row = add(list, 'li', 'saved-chat');
     const openButton = add(row, 'button', 'saved-chat-open') as HTMLButtonElement;
     openButton.type = 'button';
     add(openButton, 'span', 'saved-chat-title', chat.title);
     const agent = getEngines().find(({ id }) => id === chat.engineId)?.name;
     add(openButton, 'span', 'saved-chat-about', [time.format(chat.updatedAt), agent, chat.worktree ? `Separate copy of ${chat.worktree.folder}` : chat.folder].filter(Boolean).join(' · '));
-    if (words) add(openButton, 'span', 'saved-chat-words', words);
+    // That place is folded up in the chat, so say where to look.
+    if (match?.words) add(openButton, 'span', 'saved-chat-words', match.isWork ? `In the agent's work: ${match.words}` : match.words);
     openButton.addEventListener('click', () => { openChat(chat.id).catch(report); });
 
     const deleteButton = add(row, 'button', 'saved-chat-delete', 'Delete') as HTMLButtonElement;
@@ -53,15 +56,19 @@ function addSearch(box: HTMLElement, chats: ChatRecord[], question: string): HTM
     const list = add(box, 'ul', 'saved-chats-list');
 
     let asked = 0;
+    let slow: ReturnType<typeof setTimeout>;
     const fill = async () => {
         const mine = ++asked;
         const text = search.value.trim();
-        const found = text ? new Map((await findChats(text)).map(({ id, words }) => [id, words])) : null;
+        clearTimeout(slow);
+        if (text) slow = setTimeout(() => { status.textContent = 'Searching...'; }, SLOW_MS);
+        const matches = text ? await findChats(text).finally(() => { if (mine === asked) clearTimeout(slow); }) : null;
+        const found = matches && new Map(matches.map((match) => [match.id, match]));
         // A later question was answered first.
         if (mine !== asked) return;
         const shown = found ? chats.filter(({ id }) => found.has(id)) : chats;
         list.replaceChildren();
-        for (const chat of shown) addRow(list, chat, found?.get(chat.id) ?? null, text);
+        for (const chat of shown) addRow(list, chat, found?.get(chat.id), text);
         status.textContent = found && shown.length === 0 ? 'No saved chat has all of these words.' : `${shown.length} ${shown.length === 1 ? 'chat' : 'chats'}${found ? ' found' : ''}`;
     };
     let timer: ReturnType<typeof setTimeout>;

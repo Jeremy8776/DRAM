@@ -71,6 +71,8 @@ export interface ChatMatch {
   id: string;
   /** The words around the place that was found. Null when only its title, agent or folder fits. */
   words: string | null;
+  /** The words are from what the agent thought, planned or did, and nobody said them. */
+  isWork?: true;
 }
 
 /** What the interface needs to know about an engine, in place of its name. */
