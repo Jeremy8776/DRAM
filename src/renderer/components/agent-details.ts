@@ -6,7 +6,7 @@
  * - A download has its own question, with the address and the size. A test never downloads.
  */
 import type { AgentLaunch, AgentReport, AgentSourceInfo, AgentTarget, KnownAgent, PublicAgent } from '../../shared/types/agents.js';
-import { commandText, notFoundText, plainError, reportRows, SHARED_DATA_TEXT, sizeText, TEST_TEXT } from '../modules/agent-text.js';
+import { commandText, newerText, notFoundText, plainError, reportRows, SHARED_DATA_TEXT, sizeText, TEST_TEXT } from '../modules/agent-text.js';
 import { add } from './dialog-utils.js';
 
 /** What a page of the window may ask of the window itself. */
@@ -146,7 +146,7 @@ function offerDownload(page: AgentsPage, steps: Steps, offer: PublicAgent, sourc
     };
     const show = () => {
         steps.clear();
-        steps.say(`${notFoundText(offer.name)} DRAM can get the program from ${from}.`);
+        steps.say(`${offer.addedVersion ? newerText(offer) : notFoundText(offer.name)} DRAM can get the program from ${from}.`);
         steps.button('Download...', 'yes', ask);
     };
     show();

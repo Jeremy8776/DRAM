@@ -131,7 +131,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Sign in to an agent from inside DRAM. Until then the window shows the agent's own instructions, and the user follows them in a terminal.
    - [ ] DRAM does not install agents that need `uvx`, or downloads that have no checksum in the registry. The user installs those.
    - [ ] Try the npm route with a real agent, and the whole window on macOS and Linux. So far only a fake npm has been used.
-   - [ ] Tell the user when an added agent has a newer version in the registry.
+   - [x] The Agents window says when an agent that DRAM downloaded has a newer version, with a button that leads to its download and test. The old version stays in use until then. DRAM looks only when the window opens, and says nothing about an agent that the user installed, because it cannot replace that one.
    - [ ] A place in Settings to add a model server: address, model (list it with `getModels`) and key. Until then `modelServers.<id>` can only be set by hand.
    - [x] Show the registry's agents in the window, with the full command and path before anything runs. One found only by its program's name says so.
    - [ ] Agents installed with pnpm, bun, yarn or volta show as not installed (`acp-installed.ts`), and so do downloads whose program name includes the platform, such as `tool-windows-x64.exe`.

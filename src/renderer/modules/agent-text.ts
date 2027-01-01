@@ -33,9 +33,9 @@ export function reportRows(report: AgentReport): [string, string][] {
     return rows;
 }
 
-export function knownText({ added, isAvailable }: KnownAgent): string {
+export function knownText({ added, isAvailable, newer }: KnownAgent): string {
     const origin = added && `Added by you, not checked by DRAM${added.version ? ` · version ${added.version}` : ''}`;
-    return [origin, !isAvailable && 'Not found on this computer', added?.report.needsSignIn && 'Needed a sign-in when it was tested'].filter(Boolean).join(' · ') || 'Ready';
+    return [origin, newer && `${newer.version} is out`, !isAvailable && 'Not found on this computer', added?.report.needsSignIn && 'Needed a sign-in when it was tested'].filter(Boolean).join(' · ') || 'Ready';
 }
 
 /** One or two words on where an agent from the public list stands. */
@@ -48,6 +48,10 @@ export function offerState({ addedVersion, version, launch, source }: PublicAgen
 /** An app with a window can have the agent's name without being the agent, so this does not say that the user has nothing. */
 export const notFoundText = (name: string) =>
     `DRAM did not find the command-line program of ${name}. A desktop app with the same name does not count, because DRAM cannot talk to it.`;
+
+/** Before the download of a version that takes the place of an older one. */
+export const newerText = ({ name, version, addedVersion }: PublicAgent) =>
+    `${name} ${version} is out. You have ${addedVersion}, and DRAM goes on with that one until you have tested and added the new one.`;
 
 export const TEST_TEXT = 'The test starts this program, reads what it says about itself, and stops it. It sends no prompt and costs nothing. The program runs with your rights, so test only what you trust.';
 

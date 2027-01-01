@@ -49,10 +49,10 @@ export class AgentLibrary {
 
   async list(): Promise<AgentsView> {
     const { cacheFile, env, debugLog, fetch } = this.deps;
-    const [known, list] = await Promise.all([this.known(), listAgentOffers({ cacheFile, env, debugLog, fetch })]);
+    const list = await listAgentOffers({ cacheFile, env, debugLog, fetch });
     this.offers = new Map(list.agents.map((offer) => [offer.id, offer]));
     return {
-      known, offers: await Promise.all(list.agents.map((offer) => this.describe(offer))),
+      known: await this.known(), offers: await Promise.all(list.agents.map((offer) => this.describe(offer))),
       skipped: list.skipped.length, source: list.source, updatedAt: list.updatedAt, error: list.error
     };
   }
@@ -65,9 +65,16 @@ export class AgentLibrary {
       return {
         id: engine.id, name: engine.name, isDefault: engine.id === engines.getCurrentEngineId(),
         isAvailable: await engine.isAvailable().catch(() => false),
-        added: agent ? { launch: launchOf(agent), version: agent.report.version || agent.offer?.version || null, report: agent.report } : null
+        added: agent ? { launch: launchOf(agent), version: agent.report.version || agent.offer?.version || null, report: agent.report } : null,
+        newer: agent ? this.newerOf(agent) : null
       };
     }));
+  }
+
+  /** Null too for an agent that the user installed: DRAM does not know its version, and cannot replace it. */
+  private newerOf({ offer }: AddedAgent): KnownAgent['newer'] {
+    const listed = offer?.version ? this.offers.get(offer.id) : undefined;
+    return listed && listed.version !== offer?.version ? { offerId: listed.id, version: listed.version } : null;
   }
 
   private async describe(offer: AgentOffer): Promise<PublicAgent> {

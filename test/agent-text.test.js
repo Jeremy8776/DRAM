@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { commandText, findOffers, knownText, listText, notFoundText, offerState, plainError, reportRows, sizeText } from '../runtime/renderer/modules/agent-text.js';
+import { commandText, findOffers, knownText, newerText, listText, notFoundText, offerState, plainError, reportRows, sizeText } from '../runtime/renderer/modules/agent-text.js';
 
 const report = { testedAt: '2027-01-01T12:00:00.000Z', name: '', version: '', images: false, reopens: 'no', webTools: false, needsSignIn: null, signIn: [] };
 const offer = { id: 'a', name: 'Alpha', version: '2.0.0', description: 'Writes code', launch: null, source: { kind: 'npm' }, addedVersion: null };
@@ -25,6 +25,8 @@ test('each agent says where it stands', () => {
     assert.equal(knownText(known), 'Ready');
     assert.equal(knownText({ ...known, isAvailable: false }), 'Not found on this computer');
     assert.equal(knownText({ ...known, added: { version: '1.0', report: { ...report, needsSignIn: true } } }), 'Added by you, not checked by DRAM · version 1.0 · Needed a sign-in when it was tested');
+    assert.match(knownText({ ...known, added: { version: '1.0', report }, newer: { offerId: 'a', version: '2.0.0' } }), /version 1\.0 · 2\.0\.0 is out$/);
+    assert.match(newerText({ ...offer, addedVersion: '1.0.0' }), /^Alpha 2\.0\.0 is out\. You have 1\.0\.0/);
     const states = [{}, { addedVersion: '2.0.0' }, { addedVersion: '1.0.0' }, { addedVersion: '' }, { launch: {} }, { source: null }].map((each) => offerState({ ...offer, ...each }));
     assert.deepEqual(states, ['', 'Added', 'Added, 2.0.0 is out', 'Added', 'On this computer', 'Not for this computer']);
 });

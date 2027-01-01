@@ -104,11 +104,13 @@ export async function showAgents(message = '', tone: '' | 'bad' = ''): Promise<v
         await page.showList(success ? `New chats use ${name}.` : `${name} did not start, so nothing changed. ${error}`, success ? '' : 'bad');
     }
 
-    function showKnownAgents({ known }: AgentsView) {
+    function showKnownAgents({ known, offers }: AgentsView) {
         add(box, 'h4', 'agents-heading', 'Your agents');
         const list = add(box, 'ul', 'saved-chats-list');
         for (const agent of known) {
             const row = addRow(list, agent.name, knownText(agent), agent.isDefault ? 'For new chats' : '', agent.added && (() => showKnown(page, agent)));
+            const offer = offers.find(({ id }) => id === agent.newer?.offerId);
+            if (offer) addButton(row, 'New version...', 'no', () => showOffer(page, offer)).setAttribute('aria-label', `Get version ${offer.version} of ${agent.name}`);
             if (!agent.isDefault && agent.isAvailable) {
                 const button = addButton(row, 'Use for new chats', 'no', () => useForNewChats(agent, button));
                 button.setAttribute('aria-label', `Use ${agent.name} for new chats`);

@@ -70,6 +70,8 @@ export interface KnownAgent {
   isDefault: boolean;
   /** Only for an agent that the user added. */
   added: { launch: AgentLaunch; version: string | null; report: AgentReport } | null;
+  /** What the public list has in place of the version that DRAM got for the user. */
+  newer: { offerId: string; version: string } | null;
 }
 
 export interface AgentsView {

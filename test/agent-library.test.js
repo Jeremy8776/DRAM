@@ -159,13 +159,16 @@ test('npm puts a package in a folder of its own, without running scripts', async
 });
 
 test('a newer version takes the place of the old one, also for new chats', async (t) => {
-    const { library, offer, site, engines, calls, programsFolder } = await setup(t);
+    const { library, offer, site, engines, calls, store, programsFolder } = await setup(t);
     const addSample = async () => { await offer(); await library.install('sample'); await library.test({ offerId: 'sample' }); await library.add(); };
     await addSample();
     await engines.switchEngine('public-sample');
     const old = engines.getCurrentEngine();
     await assert.rejects(library.remove('public-sample'), /Choose another agent for them first/);
+    const newer = async () => (await library.list()).known.find(({ id }) => id === 'public-sample').newer;
+    assert.equal(await newer(), null);
     site.version = '1.1.0';
+    assert.deepEqual(await newer(), { offerId: 'sample', version: '1.1.0' });
     assert.deepEqual([(await offer()).addedVersion, (await offer()).launch], ['1.0.0', null]);
     calls.length = 0;
     await addSample();
@@ -173,6 +176,9 @@ test('a newer version takes the place of the old one, also for new chats', async
     assert.notEqual(engines.getCurrentEngine(), old);
     assert.equal(engines.getCurrentEngineId(), 'public-sample');
     assert.deepEqual(await fs.readdir(path.join(programsFolder, 'sample')), ['1.1.0']);
+    assert.equal(await newer(), null);
+    store.agents['public-sample'].offer.version = '';
+    assert.equal(await newer(), null, 'the user installed it, and DRAM does not know the version');
 });
 
 test("the user's own command is found, tested and kept as a full path", async (t) => {
