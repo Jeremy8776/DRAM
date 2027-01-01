@@ -2,7 +2,8 @@
 
 .chat-list {
     display: flex;
-    flex: 0 0 232px;
+    /* Set by components/chat-list-width.ts. The chat keeps more than half of the window. */
+    flex: 0 0 min(var(--chat-list-width, 232px), 45vw);
     flex-direction: column;
     gap: 2px;
     padding: var(--space-4) var(--space-2);
@@ -17,6 +18,40 @@
 
 .chat-list.hidden,
 #app:has(#chat-view:not(.active)) .chat-list {
+    display: none;
+}
+
+/* It lies on the border of the list and takes no room of its own. */
+.chat-list-resize {
+    position: relative;
+    z-index: 10;
+    flex: 0 0 8px;
+    margin: 0 -4px;
+    touch-action: none;
+    cursor: col-resize;
+    -webkit-app-region: no-drag;
+}
+
+.chat-list-resize::after {
+    position: absolute;
+    inset: 0 3px;
+    content: '';
+    background: transparent;
+    transition: background 0.15s ease;
+}
+
+.chat-list-resize:hover::after,
+.chat-list-resize:focus-visible::after,
+.chat-list-resize.dragging::after {
+    background: var(--accent);
+}
+
+.chat-list-resize:focus-visible {
+    outline: none;
+}
+
+.chat-list.hidden + .chat-list-resize,
+#app:has(#chat-view:not(.active)) .chat-list-resize {
     display: none;
 }
 
@@ -239,9 +274,17 @@
         width: 232px;
         box-shadow: var(--shadow-tactile);
     }
+
+    .chat-list-resize {
+        display: none;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .chat-list-resize::after {
+        transition: none;
+    }
+
     .chat-mark.working::before {
         animation: none;
     }

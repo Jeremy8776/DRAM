@@ -56,6 +56,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] A question is a card above the message box of the chat that asked (`question-card.ts`, `questions.ts`). Other chats go on, and can be answered in any order (`keyed-queue.ts`).
    - [x] A system notification when a chat asks, fails or finishes while the user cannot see it (`notify.ts`). A press opens the chat. It holds the chat's name and no words of the agent. Sound is a setting, and silent at first.
    - [x] Open a chat that an agent keeps itself, such as one from its own terminal, when the agent supports `session/list` (`acp-session-list.ts`, `agent-chats.ts`). Only chats in the folder of the present chat are shown.
+   - [x] The list of chats can be made wider or narrower: drag its border, or use the arrow keys on it. A double-click resets it, and DRAM keeps the width (`chat-list-width.ts`).
+   - [x] Voice works with any agent, because DRAM turns speech into words itself (`speech.ts`). When no words come out, it says why. Tried in the real window with a spoken file on Windows.
    - [ ] "Finished and not seen" is forgotten when DRAM quits.
    - [ ] A second chat that needs the same folder check or the same tool server waits for the first answer, and shows as working until then.
    - [ ] Try the chat list, the notifications and the agent's own chats with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used them. Check that the portable build shows notifications.

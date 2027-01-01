@@ -20,6 +20,7 @@ import { loadChats } from './modules/chats.js';
 import { initChatWatch } from './modules/chat-watch.js';
 import { initChatBar } from './components/chat-bar.js';
 import { initChatList } from './components/chat-list.js';
+import { initChatListWidth } from './components/chat-list-width.js';
 import { initChangesPanel } from './components/changes-panel.js';
 import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
@@ -264,6 +265,7 @@ async function init() {
     initTabs();
     initChatWatch();
     initQuestionCard();
+    await initChatListWidth();
     await initChatList();
     initChatBar();
     initChanges();
