@@ -7,8 +7,8 @@
  * - Unknown update kinds produce nothing, so a newer agent cannot break the chat.
  */
 
-import { addText, addThought, addTool, cutReport, readLocations, readToolData, setPlan } from '../../../shared/message-parts.js';
-import type { MessagePart } from '../../../shared/types/message-parts.js';
+import { addText, addThought, addTool, cutReport, isRow, readLocations, readToolData, setPlan } from '../../../shared/message-parts.js';
+import type { MessagePart, PlanEntry } from '../../../shared/types/message-parts.js';
 
 /** One message on `socket:data`, as chat-handler.ts reads it. */
 export interface ChatFrame {
@@ -191,6 +191,9 @@ export function startTurn(runId: string, sessionKey: string): Translation {
   return { turn, frames: [frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'start' } })] };
 }
 
+export const readEntries = (entries: unknown): PlanEntry[] =>
+  list(entries).map((entry) => ({ content: String(entry?.content ?? ''), status: String(entry?.status ?? 'pending') }));
+
 export function translateUpdate(turn: TurnState, update: any): Translation {
   switch (update?.sessionUpdate) {
     case 'agent_message_chunk':
@@ -207,7 +210,7 @@ export function translateUpdate(turn: TurnState, update: any): Translation {
     case 'tool_call_update':
       return update.toolCallId ? translateTool(turn, update) : { turn, frames: [] };
     case 'plan': {
-      const entries = list(update.entries).map((entry) => ({ content: String(entry?.content ?? ''), status: String(entry?.status ?? 'pending') }));
+      const entries = readEntries(update.entries);
       const parts = setPlan(turn.parts, entries);
       return { turn: { ...turn, parts }, frames: parts === turn.parts ? [] : [frame(turn, 'agent', { stream: 'plan', data: { entries } })] };
     }
@@ -223,8 +226,8 @@ export function finishTurn(turn: TurnState, stopReason: string, extra: Record<st
   if (stopReason === 'cancelled') return [end, frame(turn, 'chat', { state: 'final' })];
   if (stopReason === 'refusal' && !turn.text) return failTurn(turn, 'This request was refused.');
 
-  // A command to make the memory shorter has its summary as its answer.
-  const hasAnswer = turn.text !== '' || turn.parts.some(({ type }) => type === 'summary');
+  // A summary or a written plan can be the whole answer.
+  const hasAnswer = turn.text !== '' || turn.parts.some(isRow);
   const note = STOP_NOTES[stopReason] || (hasAnswer ? '' : '_There was no reply._');
   const text = [turn.text, note].filter(Boolean).join('\n\n');
   return [end, chatText(turn, 'final', text, extra)];

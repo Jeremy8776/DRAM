@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { planBehaviours } from './fake-acp-plans.mjs';
 
 const options = JSON.parse(process.env.FAKE_ACP || '{}');
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -126,6 +127,7 @@ const rest = (prompt) => prompt[0].text.slice(prompt[0].text.indexOf(' ') + 1);
 const nextSteps = new Map();
 
 const behaviours = {
+    ...planBehaviours({ update, say, rest, getClient: () => client }),
     // Does the first of a JSON list of prompts now, and each next one when a check of DRAM fails.
     script(sessionId, prompt) {
         nextSteps.set(sessionId, JSON.parse(rest(prompt)));

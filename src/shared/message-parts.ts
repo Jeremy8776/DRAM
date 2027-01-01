@@ -7,7 +7,7 @@
  * - A part that did not change stays the same object, so that its drawing can be kept.
  * - Everything except the reply's own text has a size limit, and what was cut says so.
  */
-import type { DiffPart, FileLocation, LastingPart, MessagePart, PartChange, PlanEntry, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
+import type { DiffPart, FileLocation, LastingPart, MessagePart, PartChange, PlanEntry, SummaryPart, ToolPart, ToolReport, ToolStatus } from './types/message-parts.js';
 
 const MAX_LABEL = 500;
 const MAX_OUTPUT = 10_000;
@@ -79,7 +79,7 @@ export function cutReport(report: ToolReport): ToolReport {
 }
 
 function sizeOf(part: MessagePart): number {
-  if (part.type === 'thought' || part.type === 'summary') return part.text.length;
+  if (part.type === 'thought' || part.type === 'summary' || part.type === 'plan') return part.text?.length ?? 0;
   if (part.type === 'tool') return part.output?.length ?? 0;
   return part.type === 'diff' ? (part.oldText?.length ?? 0) + part.newText.length : 0;
 }
@@ -87,7 +87,7 @@ function sizeOf(part: MessagePart): number {
 function emptied(part: MessagePart): MessagePart {
   if (part.type === 'tool') return { ...part, output: undefined, shortened: true };
   if (part.type === 'diff') return { ...part, oldText: part.oldText === null ? null : '', newText: '', shortened: true };
-  return part.type === 'thought' || part.type === 'summary' ? { ...part, text: '', shortened: true } : part;
+  return part.type === 'text' ? part : { ...part, text: '', shortened: true };
 }
 
 function withinBudget(parts: MessagePart[]): MessagePart[] {
@@ -124,14 +124,13 @@ export function addThought(parts: MessagePart[], text: string): MessagePart[] {
   return withinBudget(last?.type === 'thought' ? replaceLast(parts, thought) : [...parts, thought]);
 }
 
-/** A newer plan takes the place of the one before. An empty one removes it. */
+const cutEntries = (entries: PlanEntry[]) => entries.slice(0, MAX_ENTRIES).map(({ content, status }) => ({ content: cutMiddle(content, MAX_LABEL), status: status.slice(0, 50) }));
+
+/** A newer list of steps takes the place of the one before. An empty one removes it. Plans with an id are left alone. */
 export function setPlan(parts: MessagePart[], entries: PlanEntry[]): MessagePart[] {
-  const at = parts.findIndex(({ type }) => type === 'plan');
-  if (entries.length === 0) return at < 0 ? parts : parts.filter(({ type }) => type !== 'plan');
-  const plan: MessagePart = {
-    type: 'plan',
-    entries: entries.slice(0, MAX_ENTRIES).map(({ content, status }) => ({ content: cutMiddle(content, MAX_LABEL), status: status.slice(0, 50) }))
-  };
+  const at = parts.findIndex((part) => part.type === 'plan' && part.id === undefined);
+  if (entries.length === 0) return at < 0 ? parts : parts.filter((_, i) => i !== at);
+  const plan: MessagePart = { type: 'plan', entries: cutEntries(entries) };
   return at < 0 ? [...parts, plan] : parts.map((part, i) => (i === at ? plan : part));
 }
 
@@ -165,12 +164,13 @@ export function addTool(parts: MessagePart[], report: ToolReport): MessagePart[]
 }
 
 /** The start stays, because a document says there what it is about. */
-function cutDocument<Part extends { text: string; shortened?: true }>(part: Part): Part {
-  return part.text.length > MAX_DOCUMENT ? { ...part, text: part.text.slice(0, MAX_DOCUMENT), shortened: true } : part;
+function cutDocument<Part extends LastingPart>(part: Part): Part {
+  return part.text && part.text.length > MAX_DOCUMENT ? { ...part, text: part.text.slice(0, MAX_DOCUMENT), shortened: true } : part;
 }
 
 function cutLasting(part: LastingPart): LastingPart {
-  return cutDocument({ ...part, ...(part.error ? { error: cutMiddle(part.error, MAX_LABEL) } : {}) });
+  return part.type === 'plan' ? cutDocument({ ...part, entries: cutEntries(part.entries) })
+    : cutDocument({ ...part, ...(part.error ? { error: cutMiddle(part.error, MAX_LABEL) } : {}) });
 }
 
 /** The newest part with this type and id. */
@@ -178,13 +178,17 @@ export const findPart = (parts: MessagePart[], type: LastingPart['type'], id: st
   parts.filter((part): part is LastingPart => part.type === type && 'id' in part && part.id === id).at(-1);
 
 /** Parts that can still change when their reply is over. */
-export const hasLasting = (parts: MessagePart[] | undefined): boolean => Boolean(parts?.some(({ type }) => type === 'summary'));
+export const hasLasting = (parts: MessagePart[] | undefined): boolean => Boolean(parts?.some((part) => part.type === 'summary' || (part.type === 'plan' && part.id !== undefined)));
+
+/** Parts that have a row of their own in the chat, so a reply with one is never empty. */
+export const isRow = (part: MessagePart): part is LastingPart => part.type === 'summary' || (part.type === 'plan' && part.id !== undefined && part.text !== undefined);
 
 export function changePart(parts: MessagePart[], change: PartChange): MessagePart[] {
   const { type, id } = 'put' in change ? change.put : change;
   const known = findPart(parts, type, id);
   if (!known && !('put' in change)) return parts;
-  const next = cutLasting('put' in change ? change.put : { ...known!, text: known!.text + change.add });
+  const next = cutLasting('put' in change ? change.put : { ...(known as SummaryPart), text: known!.text + change.add });
+  if (next.type === 'plan' && next.text === undefined && next.entries.length === 0) return known ? parts.filter((part) => part !== known) : parts;
   if (!known) return withinBudget([...parts, next]);
   return JSON.stringify(known) === JSON.stringify(next) ? parts : withinBudget(parts.map((part) => (part === known ? next : part)));
 }
@@ -259,7 +263,10 @@ function readPart(value: any): MessagePart | null {
       const entries = (Array.isArray(value.entries) ? value.entries : [])
         .filter((entry: any) => typeof entry?.content === 'string' && typeof entry.status === 'string')
         .map(({ content, status }: PlanEntry) => ({ content, status }));
-      return entries.length ? { type: 'plan', entries } : null;
+      const { id, text, path, isWithdrawn } = value;
+      const isWritten = typeof text === 'string' && isText(id);
+      if (!isWritten) return entries.length ? { type: 'plan', ...(isText(id) ? { id } : {}), entries } : null;
+      return { type: 'plan', id, entries, text, ...(isText(path) ? { path } : {}), ...(isWithdrawn === true ? { isWithdrawn } : {}), ...shortened(value) };
     }
     case 'summary': {
       const { id, status, text, error } = value;

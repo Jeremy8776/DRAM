@@ -90,6 +90,24 @@ button.work-row-head:hover {
     display: none;
 }
 
+.plan-line {
+    display: flex;
+    align-items: baseline;
+}
+
+.plan-line .changes-number {
+    flex-basis: 34px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+.plan-text {
+    flex: 1;
+    min-width: 0;
+    padding: 1px 0;
+    white-space: pre-wrap;
+}
+
 .message-rows:empty {
     display: none;
 }

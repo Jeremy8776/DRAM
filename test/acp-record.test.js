@@ -1,38 +1,14 @@
 /** What an ACP agent reports with an id of its own: where the news goes, in main and in the interface, also after the turn. */
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import test from 'node:test';
 
-import { Node } from './helpers/fake-page.mjs';
-import { setup, textOf } from './helpers/acp-chat.mjs';
+import { textOf } from './helpers/acp-chat.mjs';
+import { chatWith, page } from './helpers/acp-page.mjs';
 import { applyRecord } from '../runtime/main/engine/backends/acp-record.js';
 import { finishTurn, startTurn } from '../runtime/main/engine/backends/acp-translate.js';
-import { changePart, hasLasting, hasWork, readParts } from '../runtime/shared/message-parts.js';
+import { changePart, hasLasting, readParts } from '../runtime/shared/message-parts.js';
 
-register('./helpers/app-paths.mjs', import.meta.url);
-Object.assign(globalThis.window, { dram: { socket: { send() { } }, util: {}, storage: { get: async () => null } }, dispatchEvent() { } });
-globalThis.CustomEvent ??= class { };
-const { elements } = await import('../runtime/renderer/modules/elements.js');
-const { state } = await import('../runtime/renderer/modules/state.js');
-const { handleAgentEvent, handleChatEvent } = await import('../runtime/renderer/modules/chat-handler.js');
-const { expectHistory, showHistory } = await import('../runtime/renderer/modules/chat-history.js');
-const { rowBody, rowLabel } = await import('../runtime/renderer/modules/row-text.js');
-
-/** An agent with the interface behind it. The chat is `main`. */
-function chatWith(t, options) {
-    elements.messages = new Node();
-    Object.assign(state, { connected: true, sessions: [{ id: 'main', name: 'main', messages: [], localProviderRequests: {} }], currentSessionId: 'main', sessionKey: 'main' });
-    const agent = setup(t, {
-        ...options,
-        onSend: (channel, { event, payload }) => { if (event === 'chat') handleChatEvent(payload); else if (event === 'agent') handleAgentEvent(payload); }
-    });
-    const shown = () => state.sessions[0].messages;
-    const history = async () => (await agent.request('chat.history', { sessionKey: 'main' })).data.messages;
-    /** Both sides have the same record. */
-    const same = async () => assert.deepEqual(shown().filter(({ role }) => role === 'assistant').map(({ parts }) => (hasWork(parts) ? parts : undefined)),
-        (await history()).filter(({ role }) => role === 'assistant').map(({ parts }) => parts));
-    return { ...agent, shown, history, same };
-}
+const { expectHistory, handleAgentEvent, rowBody, rowLabel, showHistory, state } = page;
 
 const summary = (status, extra = {}) => ({ type: 'summary', id: 'c', status, text: '', ...extra });
 const text = (words) => [{ type: 'text', text: words }];
@@ -40,7 +16,7 @@ const text = (words) => [{ type: 'text', text: words }];
 /** Gives updates to one reply, as a session does. */
 function record(...updates) {
     const reply = startTurn('r', 'a').turn;
-    for (const update of updates) applyRecord({ compactionId: 'c', ...update }, { replies: [reply], current: () => reply });
+    for (const update of updates) applyRecord({ compactionId: 'c', ...update }, { replies: [reply], live: reply, begin: () => null });
     return reply.parts;
 }
 const update = (status, extra) => ({ sessionUpdate: 'compaction_update', status, ...extra });
@@ -60,7 +36,7 @@ test('broken news changes nothing', () => {
     for (const broken of [{ ...update('completed'), compactionId: null }, { ...update('completed'), compactionId: '' }, update(undefined), chunk(''), { sessionUpdate: 'compaction_summary_chunk' }]) {
         assert.deepEqual(record(broken), []);
     }
-    assert.equal(applyRecord({ compactionId: 'c', ...update('completed') }, { replies: [], current: () => null }), null, 'nowhere to show it');
+    assert.equal(applyRecord({ compactionId: 'c', ...update('completed') }, { replies: [], live: null, begin: () => null }), null, 'nowhere to show it');
 });
 
 test('a very long summary is cut and says so, and a file brings it back', () => {

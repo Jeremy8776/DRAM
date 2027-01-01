@@ -1,5 +1,5 @@
 /** Words the record of a reply for the activity drawer, and for the button that opens it. Pure. */
-import { changedLines } from '../../shared/message-parts.js';
+import { changedLines, isRow } from '../../shared/message-parts.js';
 import { rowLabel } from './row-text.js';
 import type { DiffPart, MessagePart, ToolPart } from '../../shared/types/message-parts.js';
 
@@ -40,8 +40,8 @@ function describe(part: MessagePart, isOver: boolean): string {
         case 'thought': return `${part.shortened ? '(earlier thoughts left out)\n' : ''}${part.text.trim()}`;
         case 'tool': return describeTool(part, isOver);
         case 'diff': return describeDiff(part);
-        case 'plan': return ['[PLAN]', ...part.entries.map(({ content, status }) => `  ${PLAN_MARKS[status] || '[ ]'} ${content}`)].join('\n');
-        // Its row in the chat has the rest.
+        // The row of a written plan in the chat has the rest, and so has the one of a summary.
+        case 'plan': return isRow(part) ? `[WRITTEN PLAN] ${rowLabel(part, !isOver)}` : ['[PLAN]', ...part.entries.map(({ content, status }) => `  ${PLAN_MARKS[status] || '[ ]'} ${content}`)].join('\n');
         case 'summary': return `[SUMMARY] ${rowLabel(part, !isOver)}`;
         // The chat itself shows the text.
         default: return '';
@@ -67,5 +67,5 @@ export function workLabel(parts: MessagePart[] = []): string {
     const steps = parts.filter(({ type }) => type === 'tool').length;
     const files = new Set(parts.map((part) => (part.type === 'diff' ? part.path : null)).filter(Boolean)).size;
     if (steps) return [count(steps, 'step', 'steps'), files ? `${count(files, 'file', 'files')} edited` : ''].filter(Boolean).join(', ');
-    return has('plan') ? 'plan' : has('thought') ? 'thoughts' : '';
+    return parts.some((part) => part.type === 'plan' && !isRow(part)) ? 'plan' : has('thought') ? 'thoughts' : '';
 }

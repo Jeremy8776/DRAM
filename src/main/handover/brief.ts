@@ -11,6 +11,7 @@
 import type { ChatMessage } from '../../shared/types/chat.js';
 import type { ChatCheck } from '../../shared/types/checks.js';
 import type { Brief, HandoverKind } from '../../shared/types/handover.js';
+import type { PlanPart } from '../../shared/types/message-parts.js';
 import { fenceFor } from '../checks/check-words.js';
 import { Budget, cutText, MAX_TOKENS, tokensOf } from './budget.js';
 
@@ -137,9 +138,11 @@ function requests(said: ChatMessage[], kind: HandoverKind, budget: Budget, leftO
 }
 
 function plan(said: ChatMessage[], budget: Budget, leftOut: string[]): string {
-  const entries = [...said].reverse().find(({ parts }) => parts?.some(({ type }) => type === 'plan'))?.parts?.flatMap((part) => (part.type === 'plan' ? part.entries : [])) ?? [];
-  if (entries.length === 0) return '';
-  const { text, isCut } = quoted("The agent's latest plan:", entries.map(({ content, status }) => `[${status}] ${content}`).join('\n'), ROOM.plan);
+  const plansOf = ({ parts }: ChatMessage) => (parts ?? []).filter((part): part is PlanPart => part.type === 'plan' && !part.isWithdrawn);
+  const latest = plansOf([...said].reverse().find((message) => plansOf(message).length > 0) ?? { role: 'assistant', content: '' });
+  const words = latest.map(({ entries, text }) => text ?? entries.map(({ content, status }) => `[${status}] ${content}`).join('\n')).filter(Boolean);
+  if (words.length === 0) return '';
+  const { text, isCut } = quoted("The agent's latest plan:", words.join('\n\n'), ROOM.plan);
   if (!budget.take(text)) return '';
   if (isCut) leftOut.push('The end of the plan');
   return text;

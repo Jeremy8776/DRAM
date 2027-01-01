@@ -460,8 +460,9 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private onRecord(session: Session, update: any): void {
-    const current = () => session.replay?.reply ?? session.turn ?? (session.isMuted ? null : (session.late ??= this.startLateTurn(session)).turn);
-    const news = applyRecord(update, { replies: repliesOf(session), current });
+    const live = session.replay?.reply ?? session.turn ?? session.late?.turn ?? null;
+    const begin = () => (session.isMuted ? null : (session.late = this.startLateTurn(session)).turn);
+    const news = applyRecord(update, { replies: repliesOf(session), live, begin });
     session.late?.goOn();
     if (!news || session.replay) return;
     const isOver = news.reply !== session.turn && news.reply !== session.late?.turn;

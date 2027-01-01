@@ -3,14 +3,17 @@
  * a thing can change long after the turn in which it began, so its news cannot simply go to the turn that runs now.
  *
  * Invariants:
- * - Something keeps its place in the chat, whatever comes later.
+ * - Something keeps its place in the chat, whatever comes later. Only a plan goes along: a reply shows the plan as it
+ *   was when that reply ended, and a newer version is in the reply that brought it.
  * - News that is broken, or about something unknown that it does not start, changes nothing.
  * https://agentclientprotocol.com/protocol/v1/prompt-turn#session-compaction
+ * https://agentclientprotocol.com/protocol/v1/agent-plan#plan-operations
  */
+import path from 'path';
 import { changePart, findPart } from '../../../shared/message-parts.js';
 import type { LastingPart, MessagePart, PartChange, SummaryPart } from '../../../shared/types/message-parts.js';
 import { shownText } from './acp-registry-format.js';
-import { blockText } from './acp-translate.js';
+import { blockText, readEntries } from './acp-translate.js';
 import type { ChatFrame } from './acp-translate.js';
 
 /** One reply of a chat. Its parts are changed in place. */
@@ -23,8 +26,10 @@ export interface Reply {
 export interface ReplySource {
   /** The oldest first. */
   replies: Reply[];
-  /** The reply that grows now. Null when nothing new may be shown. */
-  current(): Reply | null;
+  /** The reply that grows now, if there is one. */
+  live: Reply | null;
+  /** Begins a reply for something that has no place yet. Null when nothing new may be shown. */
+  begin(): Reply | null;
 }
 
 const MAX_ERROR = 500;
@@ -55,7 +60,36 @@ const readSummaryChunk: Reader = ({ compactionId: id, content }, known) => {
   return known ? { type: 'summary', id, add } : { put: { type: 'summary', id, status: 'in_progress', text: add } };
 };
 
-const READERS: Record<string, { type: LastingPart['type']; idOf(update: any): unknown; read: Reader }> = {
+const MAX_PATH = 1000;
+type KnownPlan = Extract<LastingPart, { type: 'plan' }>;
+const isWritten = (part: LastingPart | undefined) => part?.type === 'plan' && part.text !== undefined;
+
+/** Each update is the whole plan, also when it turns from a list of steps into a written one. */
+const readPlan: Reader = ({ plan }, known: KnownPlan | undefined) => {
+  const { type, planId: id, entries, content, path: file } = plan;
+  if (type === 'items') return Array.isArray(entries) ? { put: { type: 'plan', id, entries: readEntries(entries) } } : null;
+  if (type !== 'markdown' || typeof content !== 'string') return null;
+  const where = typeof file === 'string' && path.isAbsolute(file) ? shownText(file, MAX_PATH) : '';
+  // Some agents send the same plan with each turn. One row for it is enough.
+  if (known?.text === content && (known.path ?? '') === where && !known.isWithdrawn) return null;
+  return { put: { type: 'plan', id, entries: [], text: content, ...(where ? { path: where } : {}) } };
+};
+
+/** A written plan stays as a record, and says that it no longer counts. */
+const removePlan: Reader = (_update, known: KnownPlan | undefined) =>
+  known ? { put: isWritten(known) ? { ...known, isWithdrawn: true } : { type: 'plan', id: known.id, entries: [] } } : null;
+
+interface Kind {
+  type: LastingPart['type'];
+  idOf(update: any): unknown;
+  read: Reader;
+  /** A newer version goes to the reply that grows now. */
+  follows?: true;
+}
+
+const READERS: Record<string, Kind> = {
+  plan_update: { type: 'plan', idOf: ({ plan }) => plan?.planId, read: readPlan, follows: true },
+  plan_removed: { type: 'plan', idOf: ({ planId }) => planId, read: removePlan },
   compaction_update: { type: 'summary', idOf: ({ compactionId }) => compactionId, read: readSummary },
   compaction_summary_chunk: { type: 'summary', idOf: ({ compactionId }) => compactionId, read: readSummaryChunk }
 };
@@ -63,14 +97,18 @@ const READERS: Record<string, { type: LastingPart['type']; idOf(update: any): un
 export const isRecordUpdate = (update: any): boolean => Object.hasOwn(READERS, String(update?.sessionUpdate));
 
 /** Changes the reply that the news is about. Returns that reply with the change, or null when nothing changed. */
-export function applyRecord(update: any, { replies, current }: ReplySource): { reply: Reply; change: PartChange } | null {
-  const { type, idOf, read } = READERS[update.sessionUpdate];
+export function applyRecord(update: any, { replies, live, begin }: ReplySource): { reply: Reply; change: PartChange } | null {
+  const { type, idOf, read, follows } = READERS[update.sessionUpdate];
   const id = idOf(update);
   if (typeof id !== 'string' || !id) return null;
   const home = replies.filter(({ parts }) => parts && findPart(parts, type, id)).at(-1);
   const change = read(update, home && findPart(home.parts!, type, id));
-  const reply = change && (home ?? current());
-  if (!change || !reply) return null;
+  if (!change) return null;
+  // Steps alone are not worth a message.
+  const isWorthy = !('put' in change) || change.put.type !== 'plan' || isWritten(change.put);
+  const isPassed = follows && isWorthy && home !== replies.at(-1);
+  const reply = (follows && live) || (isPassed ? null : home) || live || (isWorthy ? begin() : null);
+  if (!reply) return null;
   const before = reply.parts ?? [];
   reply.parts = changePart(before, change);
   return reply.parts === before ? null : { reply, change };

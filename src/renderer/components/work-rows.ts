@@ -1,17 +1,21 @@
 /**
- * Rows in a reply for what the agent did beside its words, and that the user can open: a summary of older messages.
+ * Rows in a reply for what the agent did beside its words, and that the user can open: a summary of older messages, and
+ * a written plan.
  * Everything else that it did is in the activity drawer (modules/work-drawer.ts).
  *
  * Invariants:
- * - A row that the user opened stays open while its content grows.
+ * - A row that the user opened stays open while its content grows, and a note that the user writes in it stays too.
  * - Text from an agent is written as plain text, or goes through `renderMarkdown`, which makes it safe.
  * - A row is a button only when there is something to open.
  */
-import type { LastingPart, MessagePart } from '../../shared/types/message-parts.js';
+import { isRow } from '../../shared/message-parts.js';
+import type { LastingPart, MessagePart, PlanPart } from '../../shared/types/message-parts.js';
 import { renderMarkdown } from '../modules/markdown.js';
+import { planLines, planNote } from '../modules/plan-text.js';
 import { rowBody, rowHint, rowLabel } from '../modules/row-text.js';
 import { escapeHtml } from '../modules/utils.js';
 import { add } from './dialog-utils.js';
+import { addNumber, hasOpenNote, moveAlong, openNote } from './note-form.js';
 
 interface Row {
     element: HTMLElement;
@@ -22,7 +26,6 @@ interface Row {
 /** By the element of the message, and then by the part. */
 const drawn = new WeakMap<HTMLElement, Map<string, Row>>();
 
-const isLasting = (part: MessagePart): part is LastingPart => part.type === 'summary';
 const codeBlock = (_language: string, code: string) => `<pre class="row-code"><code>${escapeHtml(code)}</code></pre>`;
 
 /** What came before the first word is shown above the words, once there are any. */
@@ -57,17 +60,35 @@ function drawHead(row: Row, part: LastingPart, isLive: boolean): void {
     if (label.textContent !== words) label.textContent = words;
 }
 
+/** Each line with its number, which opens a note. A plan that the agent took back has no numbers. */
+function addPlan(content: HTMLElement, plan: PlanPart, onNoteClosed: () => void): void {
+    const list = add(content, 'div', 'work-row-text plan-lines');
+    list.addEventListener('keydown', (event) => moveAlong(list, event));
+    planLines(plan.text ?? '').forEach((line, i) => {
+        const row = add(list, 'div', 'plan-line');
+        if (!plan.isWithdrawn) {
+            addNumber(row, line.number, `Line ${line.number}, write a note`, i === 0, (button) => openNote(row, button, {
+                label: `Note on line ${line.number}`, write: (note) => planNote(plan, line, note), onClose: onNoteClosed
+            }));
+        }
+        add(row, 'div', 'plan-text').innerHTML = renderMarkdown(line.text, codeBlock);
+    });
+}
+
 /** Only an open row is drawn, because a long text can come in thousands of pieces. */
-function drawBody({ element, part, isOpen }: Row): void {
+function drawBody(row: Row): void {
+    const { element, part, isOpen } = row;
     const content = element.querySelector<HTMLElement>('.work-row-body');
     if (!content || !part) return;
     element.querySelector('.work-row-head')!.setAttribute('aria-expanded', String(isOpen));
     content.hidden = !isOpen;
-    if (!isOpen) return;
+    if (!isOpen || hasOpenNote(content)) return;
     content.replaceChildren();
     const hint = rowHint(part);
     if (hint) add(content, 'p', 'work-row-hint', hint);
-    add(content, 'div', 'work-row-text').innerHTML = renderMarkdown(rowBody(part).trim(), codeBlock);
+    // A newer version can have come while the user wrote.
+    if (part.type === 'plan') addPlan(content, part, () => { if (row.part !== part) drawBody(row); });
+    else add(content, 'div', 'work-row-text').innerHTML = renderMarkdown(rowBody(part).trim(), codeBlock);
     if (part.shortened) add(content, 'p', 'work-row-hint', 'The rest is too long to keep here.');
 }
 
@@ -76,7 +97,14 @@ export function drawRows(message: HTMLElement, { parts, streaming }: { parts: Me
     const rows = drawn.get(message) ?? new Map<string, Row>();
     const before = rows.size;
     drawn.set(message, rows);
-    for (const part of parts.filter(isLasting)) {
+    const shown = parts.filter(isRow);
+    // A written plan can turn into a list of steps, which has no row.
+    for (const [key, { element }] of rows) {
+        if (shown.some((part) => key === `${part.type}:${part.id}`)) continue;
+        element.remove();
+        rows.delete(key);
+    }
+    for (const part of shown) {
         const key = `${part.type}:${part.id}`;
         let row = rows.get(key);
         const place = placeFor(message, parts, part);

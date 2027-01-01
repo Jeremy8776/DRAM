@@ -10,5 +10,6 @@
 export const CLIENT_CAPABILITIES = {
   fs: { readTextFile: false, writeTextFile: false },
   terminal: false,
+  plan: {},
   session: { configOptions: { boolean: {} }, tokenUsage: {}, notices: {}, compaction: {} }
 };

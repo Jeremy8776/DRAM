@@ -59,9 +59,20 @@ export interface PlanEntry {
   status: string;
 }
 
+/** A list of steps, or a written plan. */
 export interface PlanPart {
   type: 'plan';
+  /** The agent's own id. Left out by an agent that has one list of steps and replaces it. */
+  id?: string;
+  /** Empty for a written plan. */
   entries: PlanEntry[];
+  /** The written plan, as Markdown. Left out for a list of steps. */
+  text?: string;
+  /** The file that holds the written plan, as the agent says. DRAM does not open it. */
+  path?: string;
+  /** The agent took it back. */
+  isWithdrawn?: true;
+  shortened?: true;
 }
 
 /** The agent made its memory of older messages shorter. DRAM still has every message. */
@@ -80,10 +91,10 @@ export interface SummaryPart {
 export type MessagePart = TextPart | ThoughtPart | ToolPart | DiffPart | PlanPart | SummaryPart;
 
 /** A part with an id, which can still change after its reply has ended. */
-export type LastingPart = SummaryPart;
+export type LastingPart = SummaryPart | (PlanPart & { id: string });
 
 export type PartChange =
-  /** Takes the place of the part with the same type and id, or is added. */
+  /** Takes the place of the part with the same type and id, or is added. A plan with nothing in it goes away. */
   | { put: LastingPart }
   /** More text for a part that is there. */
   | { type: 'summary'; id: string; add: string };

@@ -45,6 +45,13 @@ test('a review has all requests, the changes and the check, and never what the a
     for (const not of ['perfect', 'I looked', 'Oil the lock']) assert.ok(!text.includes(not), not);
 });
 
+test('a written plan goes along, and one that the agent took back does not', () => {
+    const plan = { type: 'plan', id: 'p', entries: [], text: '# The way\n\n1. Oil it' };
+    const brief = (last) => makeBrief('continue', source({ messages: [user('Mend it'), agent('Yes.', { parts: [plan] }), user('Well?'), agent('So.', { parts: [last] })] })).text;
+    assert.ok(brief({ type: 'text', text: 'So.' }).includes("The agent's latest plan:\n> # The way\n>\n> 1. Oil it"));
+    assert.ok(!brief({ ...plan, text: 'Gone', isWithdrawn: true }).includes('Gone'));
+});
+
 test('the output of tools is in no brief', () => {
     for (const kind of KINDS) assert.doesNotMatch(makeBrief(kind, source({ messages: talk })).text, /abc123|print-secrets/);
 });

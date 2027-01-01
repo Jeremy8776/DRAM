@@ -6,6 +6,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AgentChat, ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { ChatIndex } from '../chats/chat-index.js';
+import { isRow } from '../../shared/message-parts.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry, GatewayEngine } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
@@ -33,9 +34,9 @@ const isFolder = async (folder: string) => Boolean((await fs.stat(folder).catch(
 
 const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: engine.name, ...capabilitiesOf(engine) });
 
-/** Work without a word counts too: the agent may have changed something in the folder. */
+/** Work without a word counts too: the agent may have changed something in the folder, or written a plan. */
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
-  && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool'))));
+  && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool' || (part && isRow(part))))));
 
 export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
   const find = (id: unknown): ChatRecord => {
