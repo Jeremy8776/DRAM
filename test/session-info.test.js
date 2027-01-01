@@ -20,7 +20,7 @@ const { agentLabel, infoOf, initSessionInfo, setOption, usesDramModel } = await 
 const { getActiveModelUploadPolicy } = await import('../runtime/renderer/modules/model-capabilities.js');
 const { handleMessage } = await import('../runtime/renderer/modules/socket.js');
 
-const info = (extra = {}) => ({ title: null, model: null, mode: null, options: [], commands: [], context: null, images: null, ...extra });
+const info = (extra = {}) => ({ title: null, model: null, mode: null, options: [], commands: [], context: null, totalTokens: null, images: null, ...extra });
 const tell = (sessionKey, engineId, said) => handleMessage({ type: 'event', event: 'session', payload: { sessionKey, engineId, info: said } });
 setEngines([{ id: 'a', name: 'Agent A', sendsInfo: true }, { id: 'b', name: 'Engine B', usesDramModel: true }, { id: 'c', name: 'Engine C' }], 'a');
 state.sessions = ['a', 'b', 'c'].map((engineId) => ({ id: `with-${engineId}`, engineId, messages: [] }));

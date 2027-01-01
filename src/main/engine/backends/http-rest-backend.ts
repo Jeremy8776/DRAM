@@ -135,7 +135,7 @@ export class HttpRestBackend implements GatewayEngine {
       }
       case 'chat.info': {
         const info: SessionInfo = {
-          title: null, model: { id: this.server.model, name: this.server.model }, mode: null, options: [], commands: [], context: null, images: null
+          title: null, model: { id: this.server.model, name: this.server.model }, mode: null, options: [], commands: [], context: null, totalTokens: null, images: null
         };
         respond(true, { sessionKey, engineId: this.id, info });
         return;

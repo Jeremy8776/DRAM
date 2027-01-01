@@ -5,7 +5,7 @@
  * has the focus at first, so that a stray Enter picks nothing.
  */
 import { closeDialog, setActiveDialog } from './dialog-state.js';
-import { createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
+import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
 
 interface Choice {
     id: string;
@@ -25,15 +25,6 @@ interface ChoiceQuestion {
     /** Which chat asks, when it is not the one on screen. */
     from?: string;
     choices: Choice[];
-}
-
-function add(parent: HTMLElement, tag: string, className: string, text = ''): HTMLElement {
-    const element = document.createElement(tag);
-    element.className = className;
-    // Text only: these words come from an agent.
-    if (text) element.textContent = text;
-    parent.appendChild(element);
-    return element;
 }
 
 export function showChoiceDialog({ title, message, detail = '', raw = '', rawLabel = 'Show exactly what was sent', from = '', choices }: ChoiceQuestion): Promise<string | null> {

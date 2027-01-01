@@ -90,6 +90,13 @@ export async function loadChats(wanted: string | null = null): Promise<void> {
 
 const announceChange = () => window.dispatchEvent(new CustomEvent('dram:chat:changed'));
 
+/** After an agent was added or removed. */
+export async function refreshEngines(): Promise<void> {
+    const { engines, defaultEngineId } = await api().list();
+    setEngines(engines, defaultEngineId);
+    announceChange();
+}
+
 export const listChats = async () => (await api().list()).chats;
 
 /** Brings a saved chat back as a tab. Returns false when it is gone. */

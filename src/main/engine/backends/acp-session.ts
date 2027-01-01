@@ -3,7 +3,9 @@ import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
 import type { AgentInfo, AskedOption } from './acp-session-info.js';
 import { Replay, toMessage } from './acp-replay.js';
-import type { ToolCall, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
+import type { ToolCall, TranscriptMessage, TurnState } from './acp-translate.js';
+import { newUsage } from './acp-usage.js';
+import type { UsageLog } from './acp-usage.js';
 import { readImages } from './chat-images.js';
 
 export const MAX_TRANSCRIPT = 200;
@@ -33,15 +35,13 @@ export interface Session {
   info: AgentInfo;
   /** The option that the user is changing now, so that the agent's own changes can be told apart. */
   asked: AskedOption | null;
-  /** Running totals. Null until known, so that old usage is never counted as new. */
-  usage: TurnUsage | null;
-  cost: number | null;
+  usage: UsageLog;
 }
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
     id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, replay: null,
-    late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: null, cost: null, ...known
+    late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false), ...known
   };
 }
 

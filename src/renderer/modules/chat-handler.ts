@@ -296,7 +296,9 @@ export function handleChatEvent(payload) {
         endRun();
 
         const usage = payload?.meta?.usage || payload?.usage;
-        if (usage) {
+        if (usage === null && reply) {
+            import('./renderer.js').then(m => m.updateMessageCost(reply, { cost: null, inputTokens: null, outputTokens: null }));
+        } else if (usage) {
             const model = payload?.meta?.model || state.currentActiveModelId || state.models.primary.id || 'unknown';
             const gatewayCost = Number(usage.cost);
             const cost = !isNaN(gatewayCost) ? gatewayCost : calculateCost(model, usage.inputTokens || 0, usage.outputTokens || 0);

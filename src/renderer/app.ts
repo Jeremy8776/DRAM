@@ -108,7 +108,7 @@ async function init() {
     // Set initial model state from storage
     loadingScreen.setProgress(85, 'Checking AI engine...');
 
-    // OpenClaw discovery/installation is handled by wizard flow in ui-loader.
+    // Finding and installing the engine is handled by wizard flow in ui-loader.
     loadingScreen.setProgress(90, 'Preparing onboarding...');
 
     loadingScreen.setProgress(92, 'Loading state...');

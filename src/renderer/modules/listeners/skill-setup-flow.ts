@@ -182,7 +182,7 @@ async function handleSkillInstallAttempt(skill: any, installAttempt: any, {
         return { stop: false };
     }
     if (reason === 'unsupported') {
-        showToast({ message: 'Your OpenClaw runtime does not support skill installers. Using setup actions.', type: 'info' });
+        showToast({ message: 'This engine does not support skill installers. Using setup actions.', type: 'info' });
         return { stop: false };
     }
     if (reason === 'tool_missing') {

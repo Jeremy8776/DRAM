@@ -1,0 +1,145 @@
+/* The Agents window (components/agents-window.ts, components/agent-details.ts). Rows come from tabs.css. */
+
+.dialog-choice.agents-window {
+    max-width: 680px;
+    min-height: 320px;
+}
+
+/* The window gets the focus when a page opens, only so that the keyboard starts there. */
+.dialog-choice.agents-window:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+.agents-window :is(dl, dd, h4) {
+    margin: 0;
+}
+
+.agents-heading {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.agents-note,
+.agents-state {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.agents-state {
+    flex-shrink: 0;
+    padding: 0 6px;
+}
+
+.agents-status {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+}
+
+.agents-status:empty {
+    display: none;
+}
+
+.agents-status[data-tone='good'],
+.agents-status[data-tone='bad'],
+.agents-warning {
+    padding-left: 10px;
+    border-left: 2px solid var(--accent);
+}
+
+.agents-status[data-tone='bad'] {
+    border-left-color: #f87171;
+}
+
+.agents-warning {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+.agents-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.agents-tools .mono-input {
+    flex: 1;
+    min-width: 160px;
+}
+
+.agents-window .saved-chat .dialog-choice-button {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+}
+
+.agents-links {
+    display: flex;
+    gap: 14px;
+}
+
+.agents-links:empty {
+    display: none;
+}
+
+.agents-link {
+    align-self: flex-start;
+    padding: 0;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-decoration: underline;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+}
+
+.agents-link:is(:hover, :focus-visible) {
+    color: var(--text-primary);
+}
+
+.agents-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.agents-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.agents-facts dt {
+    color: var(--text-secondary);
+}
+
+.agents-facts dd {
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.agents-form,
+.agents-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.agents-form {
+    gap: 12px;
+}
+
+.agents-field textarea.mono-input {
+    height: 88px;
+    padding-block: 8px;
+    resize: vertical;
+}

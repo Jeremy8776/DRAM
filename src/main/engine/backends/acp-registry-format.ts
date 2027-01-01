@@ -58,7 +58,7 @@ const MAX_ARGS = 50;
 
 const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function shownText(value: unknown, max: number): string {
+export function shownText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.replace(HIDDEN, ' ').trim().slice(0, max) : '';
 }
 

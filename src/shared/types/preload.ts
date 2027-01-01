@@ -1,3 +1,4 @@
+import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChatEngine, ChatMessage, ChatRecord } from './chat.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
@@ -18,6 +19,22 @@ export interface SocketApi {
   send(payload: Dict): void;
   onStatus(callback: (status: SocketStatus, engineId?: string) => void): Unsubscribe;
   onData(callback: (data: string) => void): Unsubscribe;
+}
+
+export interface AgentsApi {
+  list(): Promise<AgentsView>;
+  /** What a test would start. It starts nothing. */
+  resolve(target: AgentTarget): Promise<AgentLaunch>;
+  /** Starts the agent, reads what it says about itself, and stops it. Sends no prompt. */
+  test(target: AgentTarget): Promise<AgentReport>;
+  /** Adds the agent that was just tested. */
+  add(): Promise<string>;
+  downloadSize(offerId: string): Promise<number | null>;
+  install(offerId: string): Promise<void>;
+  /** Stops the test or the download that is running. */
+  stop(): Promise<void>;
+  remove(engineId: string): Promise<void>;
+  onProgress(callback: (progress: InstallProgress) => void): Unsubscribe;
 }
 
 export interface ChatsApi {
@@ -65,6 +82,7 @@ export interface DramBridgeApi {
   storage: StorageApi;
   gateway: BridgeNamespace;
   chats: ChatsApi;
+  agents: AgentsApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

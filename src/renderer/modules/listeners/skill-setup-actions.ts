@@ -182,7 +182,7 @@ export async function applyRequirementAction(actionable: any, context: { skillId
         if (!command) {
             showToast({
                 message: installId
-                    ? `No local command for installer "${installId}". Use OpenClaw setup for this skill.`
+                    ? `No local command for installer "${installId}". Set this skill up in the engine itself.`
                     : 'No executable setup command for this requirement',
                 type: 'warning'
             });

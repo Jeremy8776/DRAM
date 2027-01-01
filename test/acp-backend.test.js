@@ -15,11 +15,11 @@ import { NO_TOOL_SERVERS } from './helpers/no-tool-servers.mjs';
 const AGENT = fileURLToPath(new URL('./helpers/fake-acp-agent.mjs', import.meta.url));
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-function setup(t, { options = {}, saved = {}, askUser = async () => null, ...deps } = {}) {
+function setup(t, { options = {}, saved = {}, askUser = async () => null, usageField = 'total', agent = {}, ...deps } = {}) {
     const bus = new EventEmitter();
     const sent = [];
     const titles = [];
-    const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT] }, {
+    const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT], usageField, ...agent }, {
         send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); },
         askUser,
         getStartFolder: async () => tmpdir(),
@@ -69,6 +69,24 @@ test('a prompt starts the agent, streams the reply and reports usage once', asyn
     assert.match(saved.main, /^s/);
 });
 
+test('tokens that are reported call by call are added up, and the older field is never added to them', async (t) => {
+    const { chat, infos } = setup(t);
+    const usage = { inputTokens: 300, outputTokens: 15, cost: 0.5 };
+    assert.deepEqual((await chat('calls old', 'r1')).usage, usage);
+    assert.deepEqual((await chat('calls', 'r2')).usage, { ...usage, cost: 0 }, 'the cost is a running total');
+    assert.equal(infos().at(-1).totalTokens, 9000);
+});
+
+test('the older field is left alone when nobody checked what it means for this agent', async (t) => {
+    const { chat } = setup(t, { usageField: null });
+    assert.equal((await chat('hello')).usage, null);
+});
+
+test('an agent gets its own variables', async (t) => {
+    const { backend } = setup(t, { agent: { env: { FAKE_ACP: JSON.stringify({ protocolVersion: 7 }) } } });
+    await assert.rejects(backend.initialize(), /uses ACP version 7/);
+});
+
 test('each chat has its own session, and the transcript is kept for the interface', async (t) => {
     const { saved, chat, request } = setup(t);
     await Promise.all([chat('hello', 'a', 'main'), chat('hello', 'b', 'other')]);
@@ -83,7 +101,7 @@ test('a saved chat is reopened with its history, which is not streamed as a new 
     const { data } = await request('chat.history', { sessionKey: 'main' });
     assert.deepEqual(data.messages, [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }]);
     assert.deepEqual(sent.filter(([, { event }]) => event !== 'session'), []);
-    assert.equal((await chat('hello')).usage, undefined);
+    assert.equal((await chat('hello')).usage, null, 'not known, which is not the same as nothing');
     assert.equal(saved.main, 'old');
 });
 

@@ -63,7 +63,7 @@ export function renderPluginsGrid(plugins, configMap = {}) {
                     ? 'trusted'
                     : (trustStatus === 'untrusted' ? 'trusted' : 'blocked');
                 const issueText = isError
-                    ? (pl.loadError || 'Plugin failed to load in the current OpenClaw runtime')
+                    ? (pl.loadError || 'Plugin failed to load in the current engine')
                     : (!canControl && !isMissing && !isUnavailable ? 'Plugin cannot be controlled in the current runtime state' : '');
 
                 return `

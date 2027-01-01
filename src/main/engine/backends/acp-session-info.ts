@@ -24,6 +24,8 @@ export interface AgentInfo {
   title: string | null;
   commands: SessionCommand[];
   context: SessionInfo['context'];
+  /** The agent's own count for the whole chat. */
+  totalTokens: number | null;
   /** From `configOptions`. */
   options: SessionOption[];
   /** From `modes`, written as an option. */
@@ -32,7 +34,7 @@ export interface AgentInfo {
   model: SessionInfo['model'];
 }
 
-export const NO_INFO: AgentInfo = { title: null, commands: [], context: null, options: [], modes: null, model: null };
+export const NO_INFO: AgentInfo = { title: null, commands: [], context: null, totalTokens: null, options: [], modes: null, model: null };
 
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
@@ -108,8 +110,13 @@ export function reduceInfo(info: AgentInfo, update: any): AgentInfo {
       // A field that is left out did not change. Null clears it.
       return update.title === undefined ? info : { ...info, title: line(update.title) || null };
     case 'usage_update': {
-      const { used, size } = update;
-      return Number.isFinite(used) && Number.isFinite(size) && used >= 0 && size > 0 ? { ...info, context: { used, size } } : info;
+      const { used, size, cumulativeUsage } = update;
+      const context = Number.isFinite(used) && Number.isFinite(size) && used >= 0 && size > 0 ? { used, size } : info.context;
+      const isSame = context?.used === info.context?.used && context?.size === info.context?.size;
+      // Left out means that it did not change, and null that the agent no longer counts.
+      const count = cumulativeUsage === undefined ? info.totalTokens : cumulativeUsage?.totalTokens;
+      const totalTokens = Number.isFinite(count) && count >= 0 ? count : null;
+      return isSame && totalTokens === info.totalTokens ? info : { ...info, context, totalTokens };
     }
     default:
       return info;
@@ -129,7 +136,7 @@ function valueOf(option: SessionOption | undefined): { id: string; name: string 
 export function describeInfo(info: AgentInfo, images: boolean | null): SessionInfo {
   const options = shownOptions(info);
   return {
-    title: info.title, commands: info.commands, context: info.context, options, images,
+    title: info.title, commands: info.commands, context: info.context, totalTokens: info.totalTokens, options, images,
     model: valueOf(findOption(options, 'model')) ?? info.model,
     mode: valueOf(findOption(options, 'mode'))?.name ?? null
   };

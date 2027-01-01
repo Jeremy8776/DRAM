@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    blockText, failTurn, finishTurn, readUsage, startTurn, translateUpdate, turnUsage
+    blockText, failTurn, finishTurn, startTurn, translateUpdate
 } from '../runtime/main/engine/backends/acp-translate.js';
 import { Replay } from '../runtime/main/engine/backends/acp-replay.js';
 import { permissionOutcome, permissionQuestion } from '../runtime/main/engine/backends/acp-permission.js';
@@ -131,27 +131,6 @@ test('a replayed conversation is rebuilt turn by turn, as a live one would be', 
     assert.deepEqual(new Replay().messages, []);
     assert.equal(blockText({ type: 'resource_link', uri: 'https://x', name: 'Page' }), 'Page');
     assert.equal(blockText({ type: 'image', data: 'AAAA' }), '[image]');
-});
-
-test('input tokens include cached input, however the agent reports it', () => {
-    const read = (usage) => { const { inputTokens, outputTokens } = readUsage(usage, null); return [inputTokens, outputTokens]; };
-    // Cache writes are left out of every part and appear only in the total. Thinking is part of the output.
-    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, thoughtTokens: 30, totalTokens: 22034 }), [21934, 100]);
-    // Every part is reported, and input leaves the cached parts out.
-    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, cachedReadTokens: 500, cachedWriteTokens: 20, totalTokens: 624 }), [524, 100]);
-    // Input already includes the cached part.
-    assert.deepEqual(read({ inputTokens: 504, outputTokens: 100, cachedReadTokens: 500, totalTokens: 604 }), [504, 100]);
-    // Thinking is counted apart from the output.
-    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, thoughtTokens: 30, cachedReadTokens: 500, totalTokens: 634 }), [504, 130]);
-    // No usable total.
-    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100 }), [4, 100]);
-});
-
-test('usage is what this turn added, and is unknown without an earlier total', () => {
-    const total = (inputTokens, outputTokens, cost) => ({ inputTokens, outputTokens, cost });
-    assert.deepEqual(turnUsage(total(10, 2, null), total(25, 5, null)), total(15, 3, null));
-    assert.deepEqual(turnUsage(total(10, 2, 1), total(25, 5, 1.5)), total(15, 3, 0.5));
-    assert.equal(turnUsage(null, total(25, 5, 1)), null);
 });
 
 const once = { optionId: 'once', name: 'Yes', kind: 'allow_once' };

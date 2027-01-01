@@ -37,19 +37,25 @@ function commandOf(manifest: any, packageName: string): string | null {
   return name && PLAIN_NAME.test(name) ? name : null;
 }
 
+/** The program of an npm package. `commands` is the folder where npm put the command for it. */
+export async function findPackageProgram(modules: string, packageName: string, commands: string): Promise<string | null> {
+  try {
+    const manifest = JSON.parse(await fs.readFile(path.join(modules, packageName, 'package.json'), 'utf8'));
+    const command = commandOf(manifest, packageName);
+    // Looked up in this folder only, so that the program is the one this package installed.
+    return command && await findProgram(command, { PATH: commands });
+  } catch {
+    // Not installed here, or its package.json cannot be read.
+    return null;
+  }
+}
+
 async function findNpmProgram(packageName: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   for (const folder of pathFolders(env)) {
     // npm puts commands beside `node_modules` on Windows, and in `bin` beside `lib` elsewhere.
     const modules = process.platform === 'win32' ? path.join(folder, 'node_modules') : path.join(folder, '..', 'lib', 'node_modules');
-    try {
-      const manifest = JSON.parse(await fs.readFile(path.join(modules, packageName, 'package.json'), 'utf8'));
-      const command = commandOf(manifest, packageName);
-      // Looked up in this folder only, so that the program is the one this package installed.
-      const program = command && await findProgram(command, { PATH: folder });
-      if (program) return program;
-    } catch {
-      // Not installed here, or its package.json cannot be read.
-    }
+    const program = await findPackageProgram(modules, packageName, folder);
+    if (program) return program;
   }
   return null;
 }

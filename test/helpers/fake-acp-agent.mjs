@@ -3,6 +3,7 @@
  * The prompt's first word picks what it does. FAKE_ACP (JSON) changes how it starts.
  */
 import { spawn } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const options = JSON.parse(process.env.FAKE_ACP || '{}');
@@ -22,6 +23,7 @@ const levels = { small: ['off'], large: ['off', 'deep'] };
 const config = { model: 'small', level: 'off', ask: true, mode: 'careful' };
 /** From `initialize`. An agent may send on/off options only to a client that can show them. */
 let hasSwitches = false;
+let takesTokens = false;
 const modes = [
     { value: 'careful', name: 'Careful', description: 'Asks before every change.' },
     { value: 'free', name: 'Free', description: 'Changes files and runs commands without asking.' }
@@ -106,6 +108,16 @@ const behaviours = {
         // Running totals. As with a real agent, 90 more tokens per turn are cache writes, which only the total shows.
         prompts++;
         return { stopReason: 'end_turn', usage: { inputTokens: 10 * prompts, outputTokens: 2 * prompts, totalTokens: 102 * prompts } };
+    },
+    // Reports each model call, as ACP asks since 1.26. `calls old` also sends the older field.
+    async calls(sessionId, [{ text }]) {
+        if (!takesTokens) throw new Error('DRAM did not ask for token_usage');
+        for (const [inputTokens, outputTokens] of [[100, 5], [200, 10]]) {
+            update(sessionId, { sessionUpdate: 'token_usage', usage: { totalTokens: inputTokens + outputTokens, inputTokens, outputTokens, cachedReadTokens: 90 } });
+        }
+        update(sessionId, { sessionUpdate: 'usage_update', used: 200, size: 1000, cost: { amount: 0.5, currency: 'USD' }, cumulativeUsage: { totalTokens: 9000 } });
+        say(sessionId, 'counted');
+        return { stopReason: 'end_turn', ...(text.endsWith('old') ? { usage: { inputTokens: 7000, outputTokens: 7000, totalTokens: 14000 } } : {}) };
     },
     // Changes its mode by itself, as an agent does when it leaves a planning mode.
     async switch(sessionId, [{ text }]) {
@@ -205,12 +217,20 @@ const behaviours = {
 const methods = {
     initialize: ({ clientCapabilities }) => {
         hasSwitches = Boolean(clientCapabilities.session?.configOptions?.boolean);
+        takesTokens = Boolean(clientCapabilities.session?.tokenUsage);
+        if (options.silent) return new Promise(() => { });
+        if (options.crash) {
+            process.stderr.write('loading\nno licence file\n');
+            process.exit(3);
+        }
         return {
             protocolVersion: options.protocolVersion ?? 1,
             agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
-            authMethods: []
+            ...(options.agentInfo ? { agentInfo: options.agentInfo } : {}),
+            authMethods: options.authMethods ?? []
         };
     },
+    'auth/status': () => ({ state: options.authState, accounts: [{ label: 'Plan', email: 'someone@example.com' }] }),
     'session/new': ({ cwd, mcpServers }) => {
         opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
@@ -252,6 +272,7 @@ const methods = {
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
     const { id, method, params, result, error } = JSON.parse(line);
+    if (options.log) appendFileSync(options.log, `${process.pid} ${method}\n`);
     if (!method) return waiting.get(id)?.(result ?? { error });
     if (method === 'session/cancel') return cancels.get(params.sessionId)?.();
     try {

@@ -143,7 +143,7 @@ export function buildInstallerFailureMessage(result: any, fallbackMessage = 'Ski
         return installer ? `${installer} is required for this skill setup` : 'A required installer tool is missing';
     }
     if (reason === 'installer_missing') {
-        return 'No compatible installer is exposed by this OpenClaw skill';
+        return 'No compatible installer is offered by this skill';
     }
     if (reason === 'unsupported_platform') {
         if (installer === 'brew' && platform.includes('win')) {
@@ -169,7 +169,7 @@ export function buildInstallerFailureMessage(result: any, fallbackMessage = 'Ski
         return error || 'Windows runtime setup failed. Please retry setup.';
     }
     if (reason === 'unsupported') {
-        return 'This OpenClaw runtime does not support skill installers';
+        return 'This engine does not support skill installers';
     }
     if (error) return normalizeSkillSetupMessage(error);
     return fallbackMessage;

@@ -45,14 +45,6 @@ export interface TurnState {
   parts: MessagePart[];
 }
 
-/** Tokens and cost of one turn. `cost` is null when the agent did not report it. */
-export interface TurnUsage {
-  /** Everything the model read, including what came from or went into the provider's cache. */
-  inputTokens: number;
-  outputTokens: number;
-  cost: number | null;
-}
-
 export interface TranscriptMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -242,39 +234,4 @@ export function failTurn(turn: TurnState, errorMessage: string): ChatFrame[] {
     frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'error', error: errorMessage } }),
     frame(turn, 'chat', { state: 'error', errorMessage })
   ];
-}
-
-/**
- * Reads the running totals in ACP's `usage`.
- *
- * ACP does not say whether `inputTokens` includes cached input, and agents differ. Some also leave
- * cache writes out, so the parts cannot simply be added up. `totalTokens` is the sum of every kind,
- * so whatever it holds beyond input and output is cached input, or thinking that the agent counts
- * apart from its output.
- */
-export function readUsage(tokens: any, cost: number | null): TurnUsage {
-  const count = (key: string) => Math.max(0, Number(tokens?.[key]) || 0);
-  const inputTokens = count('inputTokens');
-  const outputTokens = count('outputTokens');
-  const thoughtTokens = count('thoughtTokens');
-  const cached = count('cachedReadTokens') + count('cachedWriteTokens');
-  const rest = Math.max(0, count('totalTokens') - inputTokens - outputTokens);
-  const thoughtIsApart = thoughtTokens > 0 && rest === thoughtTokens + cached;
-  return thoughtIsApart
-    ? { inputTokens: inputTokens + cached, outputTokens: outputTokens + thoughtTokens, cost }
-    : { inputTokens: inputTokens + rest, outputTokens, cost };
-}
-
-/**
- * ACP reports usage as a running total for the session. Returns what this turn added, or null when
- * the earlier total is unknown (a session that was just loaded) or the agent reports no tokens.
- */
-export function turnUsage(before: TurnUsage | null, after: TurnUsage | null): TurnUsage | null {
-  if (!before || !after) return null;
-  const added = (key: 'inputTokens' | 'outputTokens') => Math.max(0, after[key] - before[key]);
-  return {
-    inputTokens: added('inputTokens'),
-    outputTokens: added('outputTokens'),
-    cost: after.cost === null ? null : Math.max(0, after.cost - (before.cost ?? 0))
-  };
 }

@@ -165,7 +165,10 @@ export function updateMessageCost(msg, usage) {
             const costStr = usage.cost === null ? 'cost not reported' : formatCost(usage.cost);
             const tokensStr = `${(usage.inputTokens || 0).toLocaleString()}+${(usage.outputTokens || 0).toLocaleString()} tokens`;
             metaEl.querySelectorAll('.cost-badge, .tokens-badge').forEach((badge) => badge.remove());
-            metaEl.insertAdjacentHTML('beforeend', `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`);
+            // Null is not the same as none: the agent did not say.
+            metaEl.insertAdjacentHTML('beforeend', usage.inputTokens === null
+                ? '<span class="tokens-badge">usage not reported</span>'
+                : `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`);
         }
     }
 }
@@ -388,9 +391,3 @@ export function updateHeroCapabilities(skills) {
         </div>
     `).join('');
 }
-
-
-
-
-
-

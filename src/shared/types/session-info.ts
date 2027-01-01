@@ -39,6 +39,8 @@ export interface SessionInfo {
   commands: SessionCommand[];
   /** Tokens in the model's context now, and how many fit. */
   context: { used: number; size: number } | null;
+  /** Everything the chat used so far, as the agent counts it. Null when it does not say. */
+  totalTokens: number | null;
   /** Whether the agent can read images. Null when it does not say. */
   images: boolean | null;
 }

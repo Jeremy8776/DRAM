@@ -6,19 +6,11 @@ import { humanizeError } from '../modules/errors.js';
 import { deleteTab, switchTab } from '../modules/tabs.js';
 import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { showToast } from './dialog-toast.js';
-import { createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
+import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
 import { showConfirmDialog } from './dialog.js';
 
 const time = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const report = (err: unknown) => { showToast({ message: humanizeError(err), type: 'error' }); };
-
-function add(parent: HTMLElement, tag: string, className: string, text = ''): HTMLElement {
-    const element = document.createElement(tag);
-    element.className = className;
-    if (text) element.textContent = text;
-    parent.appendChild(element);
-    return element;
-}
 
 async function openChat(id: string) {
     closeDialog();

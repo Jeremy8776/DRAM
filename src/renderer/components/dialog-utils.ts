@@ -19,6 +19,15 @@ export function createDialogOverlay() {
     return overlay;
 }
 
+/** Adds an element with this text. Text only, because many of these words come from an agent or a file. */
+export function add(parent: HTMLElement, tag: string, className: string, text = ''): HTMLElement {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text) element.textContent = text;
+    parent.appendChild(element);
+    return element;
+}
+
 export function ensureDialogAnimations() {
     if (document.getElementById('dialog-animations')) {
         return;
@@ -52,8 +61,3 @@ export function ensureDialogAnimations() {
 }
 
 export { escapeHtml } from '../modules/utils.js';
-
-
-
-
-

@@ -13,9 +13,11 @@ import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
 import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
-import { ACP_AGENTS } from './acp-agents.js';
+import { ACP_AGENTS, readAddedAgents } from './acp-agents.js';
+import type { AcpAgent } from './acp-agents.js';
 import { AcpBackend } from './acp-backend.js';
 import { findProgram } from './acp-process.js';
+import { AgentLibrary } from './agent-library.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
@@ -25,6 +27,8 @@ import { OpenClawBackend } from './openclaw-backend.js';
 import { createSavedSessions } from './saved-sessions.js';
 
 const DEFAULT_ENGINE_ID = 'openclaw';
+/** Kept out of `settings.` and `gateway.`, because a change there rewrites an engine's config file. */
+const ADDED_AGENTS_KEY = 'addedAgents';
 
 /** The workspace from Settings, or the folder the setup wizard suggests. */
 async function getWorkingFolder(stateManager): Promise<string> {
@@ -72,7 +76,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): ChatDeps {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -94,24 +98,36 @@ export function registerBackends(stateManager, windowManager, debugLog): ChatDep
       ask: (name, serverName, signal) => askSecret(stateManager, windowManager, name, serverName, signal)
     }
   });
-  for (const agent of ACP_AGENTS) {
-    backendRegistry.registerEngine(new AcpBackend(agent, {
-      send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
-      askUser: async (question, signal) => {
-        const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
-        return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
-      },
-      getStartFolder: () => getStartFolder(agent.id),
-      folderGuard,
-      toolServers,
-      getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
-      nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
-      savedSessions: createSavedSessions(stateManager, agent.id),
-      env,
-      version: app.getVersion(),
-      debugLog
-    }));
-  }
+  const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
+    send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
+    askUser: async (question, signal) => {
+      const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
+      return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
+    },
+    getStartFolder: () => getStartFolder(agent.id),
+    folderGuard,
+    toolServers,
+    getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
+    savedSessions: createSavedSessions(stateManager, agent.id),
+    env,
+    version: app.getVersion(),
+    debugLog
+  });
+  const getAddedAgents = () => readAddedAgents(stateManager.get(ADDED_AGENTS_KEY));
+  for (const agent of [...ACP_AGENTS, ...getAddedAgents()]) backendRegistry.registerEngine(createEngine(agent));
+  const library = new AgentLibrary({
+    engines: backendRegistry,
+    createEngine,
+    saved: { get: getAddedAgents, set: (agents) => stateManager.set(ADDED_AGENTS_KEY, agents) },
+    programsFolder: path.join(app.getPath('userData'), 'agent-programs'),
+    cacheFile: path.join(app.getPath('userData'), 'agent-registry.json'),
+    getStartFolder,
+    onProgress: (progress) => windowManager.sendToRenderer('agents:progress', progress),
+    env,
+    version: app.getVersion(),
+    debugLog
+  });
 
   for (const server of readModelServers(stateManager.get('modelServers'))) {
     backendRegistry.registerEngine(new HttpRestBackend(server, {
@@ -133,10 +149,11 @@ export function registerBackends(stateManager, windowManager, debugLog): ChatDep
     enginesInUse: () => index.tabs.open.flatMap((id) => index.get(id)?.engineId ?? []),
     settle: (chatId, id) => { if (index.get(chatId)?.engineId === null) index.change(chatId, { engineId: id }); }
   });
-  return {
+  const chats = {
     index,
     messages: createChatFiles<ChatMessage>(path.join(chatFolder, 'messages')),
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager)
   };
+  return { chats, library };
 }

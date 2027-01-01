@@ -17,6 +17,9 @@ export class RpcError extends Error {
   }
 }
 
+/** The other side said nothing in time. */
+export class RpcTimeout extends Error { }
+
 export const METHOD_NOT_FOUND = -32601;
 const INTERNAL_ERROR = -32603;
 
@@ -58,7 +61,7 @@ export class RpcConnection {
       if (timeoutMs) {
         entry.timer = setTimeout(() => {
           this.open.delete(id);
-          reject(new Error(`No answer to ${method} after ${Math.round(timeoutMs / 1000)} seconds`));
+          reject(new RpcTimeout(`No answer to ${method} after ${Math.round(timeoutMs / 1000)} seconds`));
         }, timeoutMs);
       }
       this.open.set(id, entry);

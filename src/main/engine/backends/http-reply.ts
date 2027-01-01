@@ -3,7 +3,7 @@
  *
  * Invariant: a stream that ends without a finish reason or `[DONE]` is a broken reply, not a short one.
  */
-import type { TurnUsage } from './acp-translate.js';
+import type { TurnUsage } from './acp-usage.js';
 import { streamLines } from './stream-lines.js';
 
 export interface Reply {

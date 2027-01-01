@@ -1,0 +1,58 @@
+/** The words of the Agents window. Pure, so that they can be tested without a page. */
+import type { AgentLaunch, AgentReport, AgentsView, KnownAgent, PublicAgent } from '../../shared/types/agents.js';
+
+const date = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const showDate = (iso: string) => date.format(new Date(iso));
+
+/** What main said, without what Electron puts around it. */
+export const plainError = (err: any) => String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+
+/** The full command. Quotes only show where an argument ends: DRAM passes each one on as it is. */
+export function commandText({ program, args, env }: AgentLaunch): string {
+    const quote = (value: string) => (value === '' || /\s/.test(value) ? `"${value}"` : value);
+    return [...Object.entries(env).map(([name, value]) => `${name}=${quote(value)}`), [program, ...args].map(quote).join(' ')].join('\n');
+}
+
+export const sizeText = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
+
+const REOPENS = { whole: 'Yes', silent: 'Yes, but it does not show again what was said', no: 'No. After a restart it starts again from nothing' };
+
+/** What the test found out, as names and values. */
+export function reportRows(report: AgentReport): [string, string][] {
+    const ways = report.signIn.map(({ name, description }) => (description ? `${name}: ${description}` : name)).join('\n');
+    const needs = report.needsSignIn === null ? 'It does not say' : report.needsSignIn ? 'Yes, before the first chat' : 'No, it is ready';
+    const rows: [string, string][] = [
+        ['Calls itself', [report.name, report.version].filter(Boolean).join(' ') || 'It gives no name'],
+        ['Needs a sign-in', needs],
+        ['Ways to sign in', ways || 'None listed'],
+        ['Reads images', report.images ? 'Yes' : 'No'],
+        ['Goes on with old chats', REOPENS[report.reopens]],
+        ['Web tool servers', report.webTools ? 'Yes' : 'No, only ones on this computer'],
+        ['Tested', showDate(report.testedAt)]
+    ];
+    return rows;
+}
+
+export function knownText({ added, isAvailable }: KnownAgent): string {
+    const origin = added && `Added by you, not checked by DRAM${added.version ? ` · version ${added.version}` : ''}`;
+    return [origin, !isAvailable && 'Not found on this computer', added?.report.needsSignIn && 'Needed a sign-in when it was tested'].filter(Boolean).join(' · ') || 'Ready';
+}
+
+/** One or two words on where an agent from the public list stands. */
+export function offerState({ addedVersion, version, launch, source }: PublicAgent): string {
+    if (addedVersion !== null) return !addedVersion || addedVersion === version ? 'Added' : `Added, ${version} is out`;
+    if (launch) return 'On this computer';
+    return source ? '' : 'Not for this computer';
+}
+
+export function listText({ source, updatedAt, error, offers, skipped }: AgentsView): string {
+    if (source === 'none') return `${error} You can still use your own command.`;
+    const left = skipped ? ` ${skipped} more could not be read and ${skipped === 1 ? 'is' : 'are'} left out.` : '';
+    return `${offers.length} ${offers.length === 1 ? 'agent' : 'agents'} from the public ACP registry. DRAM has not checked them.${left}`
+        + (source === 'saved' && updatedAt ? ` This list is from ${showDate(updatedAt)}. ${error}` : '');
+}
+
+export function findOffers(offers: PublicAgent[], query: string): PublicAgent[] {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return offers.filter(({ id, name, description }) => words.every((word) => `${id} ${name} ${description}`.toLowerCase().includes(word)));
+}

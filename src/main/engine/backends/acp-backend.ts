@@ -9,33 +9,32 @@
  *   which ACP says an agent must use, and only after the folder was checked.
  * - DRAM offers the agent no file or terminal access of its own. Every such request is refused.
  * - What an agent says after its turn is shown, but it gets no permission outside a turn.
- *
- * ACP v2 ends a turn with a `state_update` instead of the prompt's reply, and replaces
- * `session/load` with `session/resume`. This asks for v1 and refuses anything else.
  */
 import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
+import { connectAgent } from './acp-connect.js';
 import { isLateWork, LateTurn } from './acp-late-turn.js';
 import { Openings } from './acp-opening.js';
 import type { OpeningDeps } from './acp-opening.js';
 import { permissionOutcome, permissionQuestion } from './acp-permission.js';
-import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
-import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
+import { readSignInWays, signInText } from './acp-report.js';
+import { findProgram, killTree, stopProgram } from './acp-process.js';
+import { METHOD_NOT_FOUND, RpcError } from './acp-rpc.js';
+import type { RpcConnection } from './acp-rpc.js';
 import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
 import { changeRemark, describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
-import { failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
+import { failTurn, finishTurn, mergeToolCall, noteFrame, startTurn, translateUpdate } from './acp-translate.js';
 import type { ChatFrame } from './acp-translate.js';
+import { endUsage, newUsage, reduceUsage, startUsage } from './acp-usage.js';
 import { TurnQueue } from './turn-queue.js';
 
-const PROTOCOL_VERSION = 1;
 const AUTH_REQUIRED = -32000;
 const NOT_FOUND = -32002;
-const START_TIMEOUT_MS = 60_000;
 const SESSION_TIMEOUT_MS = 120_000;
 /** An agent that ignores a cancel must not block the chat for good. */
 const CANCEL_TIMEOUT_MS = 10_000;
@@ -60,6 +59,8 @@ interface Running {
   child: ChildProcessWithoutNullStreams;
   rpc: RpcConnection;
   capabilities: any;
+  /** How to sign in, in the agent's own words. */
+  signIn: string;
 }
 
 export class AcpBackend implements GatewayEngine {
@@ -166,43 +167,23 @@ export class AcpBackend implements GatewayEngine {
 
     const folder = await this.deps.getStartFolder();
     if (this.stops !== stops) throw new Error(`${this.name} was stopped.`);
-    const child = startProgram(program, this.agent.args, folder, this.deps.env);
-    this.child = child;
-    let lastError = '';
-    child.stderr.on('data', (chunk) => { lastError = `${lastError}${chunk}`.slice(-2000); });
-
-    const rpc = new RpcConnection(child.stdout, child.stdin, {
+    const { name, args } = this.agent;
+    const { child, rpc, hello } = connectAgent({ name, args, file: program, folder, env: { ...this.deps.env, ...this.agent.env } }, {
       onRequest: (method, params, signal) => this.onAgentRequest(method, params, signal),
       onNotification: (method, params) => { if (method === 'session/update') this.onUpdate(params); },
+      onEnd: (error) => this.detach(child, error),
       hide: (text) => this.deps.toolServers.hide(text),
+      version: this.deps.version,
       debugLog: this.deps.debugLog
     });
-    const onEnd = (reason: string) => {
-      const detail = this.deps.toolServers.hide(lastError).trim().split('\n').pop()?.trim().slice(0, 300);
-      const error = new Error(`${this.name} ${reason}${detail ? `: ${detail}` : '.'}`);
-      rpc.close(error);
-      this.detach(child, error);
-    };
-    child.on('error', (err) => onEnd(`could not start (${err.message})`));
-    // `close` comes after all output is read, so a last reply is not lost.
-    child.on('close', (code) => onEnd(`stopped unexpectedly (code ${code})`));
-
+    this.child = child;
     try {
-      const hello = await rpc.request('initialize', {
-        protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { configOptions: { boolean: {} } } },
-        clientInfo: { name: 'dram-desktop', title: 'DRAM', version: this.deps.version }
-      }, START_TIMEOUT_MS);
-      if (hello?.protocolVersion !== PROTOCOL_VERSION) {
-        throw new Error(`${this.name} uses ACP version ${hello?.protocolVersion}. DRAM supports version ${PROTOCOL_VERSION}.`);
-      }
+      const { agentCapabilities, authMethods } = await hello;
       if (this.child !== child) throw new Error(`${this.name} was stopped.`);
-      this.running = { child, rpc, capabilities: hello.agentCapabilities || {} };
+      this.running = { child, rpc, capabilities: agentCapabilities || {}, signIn: signInText(readSignInWays(authMethods)) };
       this.deps.debugLog(`[ACP] ${this.id} is ready`);
     } catch (err) {
       if (this.child === child) this.child = null;
-      rpc.close(err);
-      await stopProgram(child);
       throw err;
     }
   }
@@ -275,7 +256,7 @@ export class AcpBackend implements GatewayEngine {
 
     const result = await rpc.request('session/new', where, SESSION_TIMEOUT_MS);
     if (!result?.sessionId) throw new Error(`${this.name} did not start a session.`);
-    const session = this.trackSession(result.sessionId, sessionKey, { transcript: [], usage: { inputTokens: 0, outputTokens: 0, cost: null } });
+    const session = this.trackSession(result.sessionId, sessionKey, { transcript: [], usage: newUsage(true) });
     this.setInfo(session, readSetup(session.info, result));
     await this.deps.savedSessions.set(sessionKey, session.id);
     if (savedId) tell(`${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`);
@@ -372,6 +353,7 @@ export class AcpBackend implements GatewayEngine {
       const active = session;
       active.late?.end();
       active.turn = started.turn;
+      active.usage = startUsage(active.usage);
       active.isMuted = false;
       const cancelled = new Promise<any>((resolve) => { active.cancelTurn = () => resolve({ stopReason: 'cancelled' }); });
       const result = await Promise.race([rpc.request('session/prompt', { sessionId: active.id, prompt }), cancelled]);
@@ -407,17 +389,16 @@ export class AcpBackend implements GatewayEngine {
     setTimeout(stopWaiting, this.deps.cancelTimeoutMs ?? CANCEL_TIMEOUT_MS).unref();
   }
 
+  /** `usage` is null when the agent does not say what the turn used, so that nobody reads it as nothing. */
   private usageFields(session: Session, result: any): Record<string, any> {
-    if (!result?.usage) return {};
-    const total = readUsage(result.usage, session.cost);
-    const usage = turnUsage(session.usage, total);
-    session.usage = total;
-    return usage ? { usage, meta: { model: this.describe(session).model?.id || this.name } } : {};
+    const { log, usage } = endUsage(session.usage, result, this.agent.usageField);
+    session.usage = log;
+    return usage ? { usage, meta: { model: this.describe(session).model?.id || this.name } } : { usage };
   }
 
   private explain(err: any): string {
     return err.code === AUTH_REQUIRED
-      ? `${this.name} needs you to sign in. Set it up in its own app or terminal, then try again. (${err.message})`
+      ? `${this.name} needs you to sign in. ${this.running?.signIn || 'Set it up in its own app or terminal, then try again.'} (${err.message})`
       : err.message;
   }
 
@@ -431,7 +412,7 @@ export class AcpBackend implements GatewayEngine {
     const session = this.sessionsById.get(params?.sessionId);
     const update = params?.update;
     if (!session || !update) return;
-    if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD') session.cost = Number(update.cost.amount) || 0;
+    session.usage = reduceUsage(session.usage, update, session.turn !== null);
     const info = reduceInfo(session.info, update);
     if (info !== session.info) {
       this.setInfo(session, info);

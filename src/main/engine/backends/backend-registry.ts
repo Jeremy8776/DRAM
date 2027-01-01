@@ -137,6 +137,26 @@ export class BackendRegistry extends EventEmitter {
     this.emit('engineRegistered', engine.id);
   }
 
+  /** Adds an engine, in place of one with the same id. The old one is stopped first. */
+  putEngine(engine: GatewayEngine): Promise<void> {
+    return this.inTurn(async () => {
+      const old = this.engines.get(engine.id);
+      if (old) await this.retire(old);
+      this.registerEngine(engine);
+      if (old && old === this.currentEngine) this.currentEngine = engine;
+    });
+  }
+
+  /** Stops an engine and forgets it. The one for new chats has to stay. */
+  removeEngine(engineId: string): Promise<void> {
+    return this.inTurn(async () => {
+      const engine = this.requireEngine(engineId);
+      if (engine === this.currentEngine) throw new Error(`New chats use ${engine.name}. Choose another agent for them first.`);
+      await this.retire(engine);
+      this.engines.delete(engineId);
+    });
+  }
+
   useChats(chats: ChatDirectory): void {
     this.chats = chats;
   }
@@ -161,9 +181,7 @@ export class BackendRegistry extends EventEmitter {
    * Rejects if the engine is unknown or does not start.
    */
   async switchEngine(engineId: string): Promise<void> {
-    const run = this.lastSwitch.then(() => this.performSwitch(engineId));
-    this.lastSwitch = run.catch(() => undefined);
-    return run;
+    return this.inTurn(() => this.performSwitch(engineId));
   }
 
   getCurrentEngine(): GatewayEngine | null {
@@ -199,9 +217,7 @@ export class BackendRegistry extends EventEmitter {
 
   /** Stops the engines that no open chat uses. */
   releaseUnused(): Promise<void> {
-    const run = this.lastSwitch.then(() => this.stopUnused());
-    this.lastSwitch = run.catch(() => undefined);
-    return run;
+    return this.inTurn(() => this.stopUnused());
   }
 
   /**
@@ -214,6 +230,17 @@ export class BackendRegistry extends EventEmitter {
     this.used.add(engine);
     if (method === 'chat.send' && typeof chatId === 'string') this.chats.settle(chatId, engine.id);
     return engine.executeRequest(request, onUpdate);
+  }
+
+  private inTurn(change: () => Promise<void>): Promise<void> {
+    const run = this.lastSwitch.then(change);
+    this.lastSwitch = run.catch(() => undefined);
+    return run;
+  }
+
+  private async retire(engine: GatewayEngine): Promise<void> {
+    this.used.delete(engine);
+    await engine.shutdown();
   }
 
   private requireEngine(engineId: string): GatewayEngine {

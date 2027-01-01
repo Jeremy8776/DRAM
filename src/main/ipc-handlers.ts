@@ -20,6 +20,7 @@ import { registerUtilHandlers } from './ipc/util.js';
 import { registerFsHandlers } from './ipc/fs.js';
 import { registerWindowHandlers } from './ipc/window.js';
 import { registerMigrationHandlers } from './ipc/migration.js';
+import { registerAgentHandlers } from './ipc/agents.js';
 import { registerChatHandlers } from './ipc/chats.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
@@ -62,7 +63,9 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  registerChatHandlers(ipc, windowManager, debugLog, registerBackends(stateManager, windowManager, debugLog));
+  const { chats, library } = registerBackends(stateManager, windowManager, debugLog);
+  registerChatHandlers(ipc, windowManager, debugLog, chats);
+  registerAgentHandlers(ipc, library);
 
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);

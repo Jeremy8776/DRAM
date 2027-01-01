@@ -104,6 +104,21 @@ const dramApi = {
             return () => ipcRenderer.removeListener('chats:changed', handler);
         }
     },
+    agents: {
+        list: () => safeInvoke('agents:list'),
+        resolve: (target) => safeInvoke('agents:resolve', target),
+        test: (target) => safeInvoke('agents:test', target),
+        add: () => safeInvoke('agents:add'),
+        downloadSize: (offerId) => safeInvoke('agents:downloadSize', offerId),
+        install: (offerId) => safeInvoke('agents:install', offerId),
+        stop: () => safeInvoke('agents:stop'),
+        remove: (engineId) => safeInvoke('agents:remove', engineId),
+        onProgress: (callback) => {
+            const handler = (event, progress) => callback(progress);
+            ipcRenderer.on('agents:progress', handler);
+            return () => ipcRenderer.removeListener('agents:progress', handler);
+        }
+    },
     window: {
         minimize: () => safeInvoke('window:minimize'),
         toggleFullscreen: () => safeInvoke('window:toggleFullscreen')

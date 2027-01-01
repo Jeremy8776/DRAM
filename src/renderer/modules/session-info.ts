@@ -64,6 +64,9 @@ export function contextText({ used, size }: NonNullable<SessionInfo['context']>)
     return `Context: ${count(used)} of ${count(size)} tokens (${Math.round((used / size) * 100)}%)`;
 }
 
+/** What the whole chat used, in the agent's own count. It can hold more than the replies on screen add up to. */
+export const totalText = (tokens: number) => `This chat so far: ${tokens.toLocaleString('en-GB')} tokens`;
+
 /** What to show in place of DRAM's own model, or null when that one is right. */
 export function agentLabel(chatId: string): { name: string; details: string } | null {
     if (usesDramModel(chatId)) return null;
@@ -74,7 +77,8 @@ export function agentLabel(chatId: string): { name: string; details: string } | 
         details: [
             info?.model ? `Model: ${info.model.name} (${name})` : `${name} has not said which model it uses.`,
             info?.mode && `Mode: ${info.mode}`,
-            info?.context && contextText(info.context)
+            info?.context && contextText(info.context),
+            typeof info?.totalTokens === 'number' && totalText(info.totalTokens)
         ].filter(Boolean).join('\n')
     };
 }

@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. Next: the first open lines of stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test but has not had a chat yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -25,7 +25,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Count cached input in the token figures. Agents report it in different ways, so `readUsage` in `acp-translate.ts` works it out from the total.
    - [x] Keep the stop button in view while a reply streams, keep a message sent while the chat's history loads (`chat-history.ts`), and do not show a reply twice when the agent sends it again with notes (`withoutRepeat` in `acp-translate.ts`).
    - [x] Find and start `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). A path or argument with `"`, `%`, `!` or a line break is refused, because cmd.exe cannot quote it safely.
-   - [x] List agents from the public ACP registry (46 on 01/01/2027) and say which are installed (`listAgentOffers` in `acp-registry.ts`). Every entry is checked as untrusted, and the last good list is used offline. Nothing calls it yet: the picker in stage 2 will.
+   - [x] List agents from the public ACP registry (46 on 01/01/2027) and say which are installed (`listAgentOffers` in `acp-registry.ts`). Every entry is checked as untrusted, and the last good list is used offline. The Agents window shows it (stage 2).
    - [x] Keep `http-rest-backend.ts` for plain model servers, which are not agents. It streams, stops, reports errors and token counts, and keeps the conversation in one file per chat (`chat-files.ts`), because the server forgets it.
    - [x] Try a real chat through it. On 01/01/2027 a reply, a stop, a restart and a follow-up worked in the DRAM window with a local Ollama model, and the app left no process of its own behind. Servers saved under `modelServers.<id>` are registered at launch (`model-servers.ts`).
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
@@ -43,15 +43,24 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] One list of tool servers (MCP) for every agent: `~/.dram/mcp.json` (`src/main/brain/`, `acp-opening.ts`, example in `README.md`). Each entry is shown and approved before its first use and after any change. `${secret:NAME}` is filled from encrypted storage when a chat opens. An open chat keeps its servers, and a mistake in the file keeps the last good list.
    - [ ] A place in Settings for the list of tool servers and its secrets. Until then a saved secret can only be replaced by using a new name, and nothing removes the old one.
    - [ ] Try the list with a live agent and a real tool server. So far only a fake agent and a fake server have used it.
-   - [ ] The `usage` field that DRAM reads has left ACP's draft schema. Read its replacement before a second agent is registered.
+   - [x] Read ACP's new token counts (`acp-usage.ts`). `token_usage` updates win over the old `usage` field, and the two are never added together. The agent's running total is shown only as the chat's own total, because ACP says not to subtract it to get one turn. What an agent does not report is shown as not reported, not as zero.
+   - [ ] The old `usage` field means the whole chat for some agents and one turn for others, and ACP does not say which. An added agent that sends only that field shows no count for a turn.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
-   - [ ] A stopped turn shows no token count, and neither does the first turn after a chat is reopened.
-   - [ ] Backend picker in the sidebar, with availability.
+   - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.
+   - [x] Agents window, opened from the Agent button above a chat (`agents-window.ts`, `agent-details.ts`, `agent-library.ts`). It shows the agents DRAM has and if they are ready, sets the one for new chats, and adds or removes others.
+   - [x] Test an agent before it is added (`acp-probe.ts`): start it, ask what it supports, stop it. No prompt is sent. Only an agent that has just passed can be added, and it is marked as not checked by DRAM.
+   - [x] Download an agent only after its own yes (`acp-install.ts`), with the address, size and folder shown. A wrong checksum stops it. Packages from npm may run no scripts while they install.
+   - [x] Tried with a second real agent on 01/01/2027: OpenCode 2.7.0 was downloaded, matched its checksum and passed the test on Windows, in a separate profile.
+   - [ ] One live chat with the second agent. No prompt has been sent to it.
+   - [ ] Sign in to an agent from inside DRAM. Until then the window shows the agent's own instructions, and the user follows them in a terminal.
+   - [ ] DRAM does not install agents that need `uvx`, or downloads that have no checksum in the registry. The user installs those.
+   - [ ] Try the npm route with a real agent, and the whole window on macOS and Linux. So far only a fake npm has been used.
+   - [ ] Tell the user when an added agent has a newer version in the registry.
    - [ ] A place in Settings to add a model server: address, model (list it with `getModels`) and key. Until then `modelServers.<id>` can only be set by hand.
-   - [ ] Show the registry's agents in the picker. Ask before installing or running one, and show the full command. An agent with `match: 'name'` was found only by its program's name, so show its path too.
+   - [x] Show the registry's agents in the window, with the full command and path before anything runs. One found only by its program's name says so.
    - [ ] Agents installed with pnpm, bun, yarn or volta show as not installed (`acp-installed.ts`), and so do downloads whose program name includes the platform, such as `tool-windows-x64.exe`.
    - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
-   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. Target: 0.
+   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 174 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
    - [ ] Themes first: one file of tokens, live preview, reload on save, contrast check, reset.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
@@ -131,10 +140,9 @@ Each stage is usable on its own. Finish one before starting the next.
 
 ### UI - Engine settings
 
-The engine picker is in stage 2. There are no hand-made forms per backend: the picker and the options that each agent sends replace them (ETHOS rule 2).
+The Agents window (stage 2) is the engine picker. There are no hand-made forms per backend: the window and the options that each agent sends replace them (ETHOS rule 2).
 
 - [ ] Rename the Gateway tab to "Engine", and show the settings that the active engine reports.
-- [ ] Use `window.dram.gateway.getEngines()`, `switchEngine()` and `onEngineChanged()` for the picker. The preload API is ready.
 - [ ] Add "Connection Quality" metric to the gateway popover (latency, last ping).
 
 ## P1 - Reliability and UX

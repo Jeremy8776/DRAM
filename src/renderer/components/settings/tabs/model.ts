@@ -48,7 +48,7 @@ export function renderModelTab(cloudModelOptionsHtml, localModelOptionsHtml) {
     })}
             <div id="ollama-test-results" class="setting-status-indicator" style="margin-top: 4px;"></div>
             <div class="label-description" style="margin-top: 6px;">
-                DRAM only lists tool-capable Ollama models exposed by OpenClaw.
+                DRAM only lists tool-capable Ollama models that the engine offers.
             </div>
             
             <div class="settings-control" style="margin-top: 12px; border-bottom: none;">
