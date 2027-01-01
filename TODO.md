@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. Hermes opened, reopened and closed a session, but no prompt has been sent yet. Next: a first real chat, then the rest of stage 1.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. Next: the rest of stage 1.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -16,7 +16,8 @@ Each stage is usable on its own. Finish one before starting the next.
 
 1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
    - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
-   - [ ] Prove it with Hermes first. On 01/01/2027 `hermes acp` opened, reopened and closed a session through DRAM's adapter. No prompt has been sent yet.
+   - [x] Prove it with Hermes first. On 01/01/2027 one prompt streamed into the DRAM window, with token counts, and quitting left no process behind.
+   - [ ] Test with a live agent: a permission request on screen, stopping a reply, and a chat reopened after a restart. So far only the fake agent covers a permission request and a stop.
    - [ ] Find `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). Needed before the registry list.
    - [ ] List agents from the public ACP registry (46 on 01/01/2027). Ask before installing or running one.
    - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
@@ -24,6 +25,7 @@ Each stage is usable on its own. Finish one before starting the next.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] DRAM's thinking level is not passed to ACP agents. Map it to the agent's `thought_level` option.
+   - [ ] The message box shows DRAM's own model setting, not the model the agent uses.
    - [ ] Backend picker in the sidebar, with availability.
    - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
    - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. Target: 0.
