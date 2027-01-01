@@ -11,8 +11,9 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import { inReadingOrder } from '../../shared/changed-files.js';
 import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from '../../shared/types/changes.js';
-import { CopyStore, folderSize } from './copy-store.js';
+import { CopyStore, folderSize, inBatches } from './copy-store.js';
 import type { Copy } from './copy-store.js';
 import { createGit, findGit } from './git-run.js';
 import { folderKey, MAX_AGE_MS, MAX_STORE_BYTES, NoCopies, overlaps, refusal, TAKE_TIMEOUT_MS } from './limits.js';
@@ -41,6 +42,19 @@ export interface RecorderDeps {
   now?: () => number;
   timeoutMs?: number;
 }
+
+/** What is different now in the files that the turns of some chats changed. */
+export interface Work {
+  /** The turns that DRAM has copies of. */
+  turnIds: string[];
+  files: { path: string; kind: 'added' | 'deleted' | 'changed'; added: number | null; removed: number | null; patch: string | null }[];
+  /** How many files have a change that was not read, because there are too many. */
+  unread: number;
+  notCopied: string[];
+}
+
+/** Nobody reads more, and each one is a run of git. */
+const MAX_PATCHES = 200;
 
 interface Running {
   chatId: string;
@@ -219,6 +233,30 @@ export class TurnRecorder {
     const store = await this.storeOf(chatId);
     const { before, after } = await this.find(store, chatId, turnId);
     return store.lines(before.tree, after.tree, file);
+  }
+
+  /**
+   * From before the first turn of these chats until now, so that an undo and later edits count too. All of them work in
+   * the folder of the last one. Files that no turn changed are left out.
+   */
+  async workOf(chatIds: string[]): Promise<Work> {
+    if (!this.deps.isOn()) throw new NoCopies(OFF);
+    const store = await this.storeOf(chatIds.at(-1)!);
+    const now = await this.take(store);
+    return store.inTurn(async () => {
+      const turns = (await readTurns(store.place)).filter(({ chatId }) => chatIds.includes(chatId));
+      if (turns.length === 0) return { turnIds: [], files: [], unread: 0, notCopied: [] };
+      const touched = new Set<string>();
+      for (const { before, after } of turns) for (const { path: file } of await store.changes(before, after)) touched.add(file);
+      const [{ before: start }] = turns;
+      const changes = inReadingOrder(await store.changes(start, now)).filter((change) => touched.has(change.path));
+      const files = await inBatches(changes.map((change, at) => ({ ...change, at })), async ({ path: file, before, after, added, removed, at }) => {
+        const patch = added === null || at >= MAX_PATCHES ? '' : (await store.patch(start.tree, now.tree, file)).text;
+        const from = patch.indexOf('\n@@');
+        return { path: file, kind: before === null ? 'added' as const : after === null ? 'deleted' as const : 'changed' as const, added, removed, patch: from < 0 ? null : patch.slice(from + 1) };
+      });
+      return { turnIds: turns.map(({ id }) => id), files, unread: Math.max(0, changes.length - MAX_PATCHES), notCopied: [...new Set([...start.notCopied, ...now.notCopied])] };
+    });
   }
 
   /** `paths` is null for the whole turn. `overwrite` holds the `seen` of each later change that the user agreed to lose. */

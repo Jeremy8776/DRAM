@@ -30,9 +30,9 @@ export const getDefaultFolder = () => defaultFolder;
 
 // ---- Opening ---------------------------------------------------------------
 
-function toSession({ id, title, engineId, folder, started }: ChatRecord) {
+function toSession({ id, title, engineId, folder, started, from }: ChatRecord) {
     return {
-        id, name: title, engineId, folder, started, messages: [] as any[], isUnreadable: false,
+        id, name: title, engineId, folder, started, from, messages: [] as any[], isUnreadable: false,
         sessionCost: 0, sessionInputTokens: 0, sessionOutputTokens: 0, localRequestCount: 0,
         localProviderRequests: {}, localModelUsage: {}, sessionStartedAt: Date.now()
     };
@@ -42,7 +42,7 @@ async function open(chat: ChatRecord) {
     const session = toSession(chat);
     try {
         session.messages = (await api().getMessages(chat.id))
-            .map(({ role, content, failed, parts, changes }) => ({ id: crypto.randomUUID(), role, content, parts, changes, streaming: false, meta: failed ? { failed } : {} }));
+            .map(({ role, content, failed, parts, changes, byDram, images }) => ({ id: crypto.randomUUID(), role, content, parts, changes, streaming: false, meta: { failed, byDram, savedImages: images } }));
     } catch (err) {
         report('read a chat')(err);
         session.isUnreadable = true;
@@ -73,7 +73,7 @@ export async function loadChats(wanted: string | null = null): Promise<void> {
 
     api().onChanged((chat) => {
         const session = find(chat.id);
-        if (session) Object.assign(session, { name: chat.title, engineId: chat.engineId, folder: chat.folder, started: chat.started });
+        if (session) Object.assign(session, { name: chat.title, engineId: chat.engineId, folder: chat.folder, started: chat.started, from: chat.from });
         announceChange();
     });
     window.dram.gateway.onEngineChanged(({ engineId }) => {
@@ -132,10 +132,14 @@ export function saveTabs(): void {
     api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
 }
 
+const countImages = (meta: any): number => meta?.images?.length || meta?.savedImages || 0;
+
 const toSaved = ({ role, content, meta, parts, changes }: any): ChatMessage => ({
     role: role === 'user' || role === 'assistant' ? role : 'note',
     // shortcut: images are not kept, only the fact that there was one. Save them as files beside the chat.
-    content: String(content || '') || (meta?.images?.length ? '[image]' : ''),
+    content: String(content || '') || (countImages(meta) ? '[image]' : ''),
+    ...(countImages(meta) ? { images: countImages(meta) } : {}),
+    ...(meta?.byDram ? { byDram: meta.byDram } : {}),
     ...(meta?.failed ? { failed: true } : {}),
     ...(hasWork(parts) ? { parts } : {}),
     ...(changes ? { changes } : {})

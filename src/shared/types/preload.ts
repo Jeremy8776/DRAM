@@ -2,6 +2,7 @@ import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress
 import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } from './chat.js';
+import type { Brief, HandoverKind } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
 
@@ -96,6 +97,14 @@ export interface ChecksApi {
   onMessage(callback: (message: CheckMessage) => void): Unsubscribe;
 }
 
+/** Moves the work of a chat to a new one. */
+export interface HandoverApi {
+  /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. */
+  build(chatId: string, kind: HandoverKind): Promise<Brief>;
+  /** Starts the agent and adds the new chat, which is empty. Returns its id. */
+  start(chatId: string, kind: HandoverKind, engineId: string): Promise<string>;
+}
+
 export interface CanvasApi {
   getStatus(): Promise<any>;
   sendA2UIAction(action: Dict): Promise<any>;
@@ -124,6 +133,7 @@ export interface DramBridgeApi {
   agents: AgentsApi;
   changes: ChangesApi;
   checks: ChecksApi;
+  handover: HandoverApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

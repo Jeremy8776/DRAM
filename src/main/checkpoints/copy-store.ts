@@ -100,8 +100,14 @@ export class CopyStore {
   }
 
   async lines(before: string, after: string, file: string) {
+    const { text, isCut } = await this.patch(before, after, file);
+    return readLines(text, isCut);
+  }
+
+  /** What changed in one file, as git writes it. */
+  async patch(before: string, after: string, file: string): Promise<{ text: string; isCut: boolean }> {
     const patch = await this.git(['diff-tree', '-p', '-U3', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', before, after, '--', file], { cutAt: MAX_PATCH_BYTES });
-    return readLines(patch.toString('utf8'), patch.length >= MAX_PATCH_BYTES);
+    return { text: patch.toString('utf8'), isCut: patch.length >= MAX_PATCH_BYTES };
   }
 
   read({ oid }: Entry): Promise<Buffer> {

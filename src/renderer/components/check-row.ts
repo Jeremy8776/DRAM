@@ -7,6 +7,7 @@ import { state } from '../modules/state.js';
 import { openChanges } from './changes-panel.js';
 import { showToast } from './dialog-toast.js';
 import { add } from './dialog-utils.js';
+import { showHandover } from './handover-dialog.js';
 
 /** What the row shows now. An agent's news must not close an output that the user opened. */
 let drawn = '';
@@ -34,6 +35,7 @@ function addActions(row: HTMLElement, chatId: string, { phase, canSend }: CheckR
         return;
     }
     if (canSend) addAction('Send to the agent', () => window.dram.checks.send(chatId), 'yes');
+    if (phase === 'failed' && canSend) addAction('Ask another agent', () => showHandover(chatId, 'fresh'));
     if (phase === 'refused') addAction('Show changes', () => openChanges(chatId));
     if (phase !== 'passed') addAction(phase === 'refused' ? 'Run anyway' : 'Run again', () => window.dram.checks.run(chatId));
     addAction('Close', () => stopCheck(chatId));

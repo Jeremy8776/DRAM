@@ -1,5 +1,6 @@
 /** A chat that DRAM keeps: who it is with, where it works, and what was said. */
 import type { ReplyChanges } from './changes.js';
+import type { ChatOrigin } from './handover.js';
 import type { MessagePart } from './message-parts.js';
 
 export interface ChatRecord {
@@ -12,6 +13,8 @@ export interface ChatRecord {
   folder: string | null;
   /** True once the agent has answered. From then on its engine and folder stay as they are. */
   started: boolean;
+  /** Set when the work came here from another chat. */
+  from?: ChatOrigin;
   createdAt: number;
   updatedAt: number;
 }
@@ -26,6 +29,10 @@ export interface ChatMessage {
   parts?: MessagePart[];
   /** What its turn changed in the chat's folder. */
   changes?: ReplyChanges;
+  /** DRAM made this message of the user: the failure of a check, or what a new agent is told at a hand-over. */
+  byDram?: 'check' | 'brief';
+  /** How many images went with it. DRAM does not keep the images. */
+  images?: number;
 }
 
 /** What the interface needs to know about an engine, in place of its name. */
@@ -42,6 +49,8 @@ export interface EngineCapabilities {
   tools: 'shared' | 'own' | 'none';
   /** Can list the chats that it keeps itself, and open one in DRAM. Known only while it runs. */
   listsChats: boolean;
+  /** It can be held to reading: DRAM answers each of its requests to change a file, or it has no tools at all. */
+  canReview: boolean;
 }
 
 export interface ChatEngine extends EngineCapabilities {

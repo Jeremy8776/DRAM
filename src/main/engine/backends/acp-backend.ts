@@ -120,7 +120,7 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, listsChats: canListSessions(this.running?.capabilities) };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, listsChats: canListSessions(this.running?.capabilities) };
   }
 
   /** Names the folder to the agent, but opens nothing in it. */

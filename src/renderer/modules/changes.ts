@@ -1,7 +1,9 @@
 /** Puts what a turn changed under its reply, when main has looked at the folder. */
 import type { TurnNews } from '../../shared/types/changes.js';
-import { filesText, reportedFiles } from './changes-text.js';
+import { reportedFiles } from '../../shared/changed-files.js';
+import { filesText } from './changes-text.js';
 import { rememberChat } from './chats.js';
+import { reviewRemark } from './handover-text.js';
 import { addMessageTo, updateChangesButton } from './renderer.js';
 import { state } from './state.js';
 
@@ -11,6 +13,14 @@ export function noteChanges({ chatId, id, files, problem }: TurnNews): void {
     const session = state.sessions.find((each) => each.id === chatId);
     // Its tab was closed. The list of turns in the panel still has it.
     if (!session) return;
+    showChanges(session, { chatId, id, files, problem });
+    if (session.from?.kind !== 'review') return;
+    const remark = reviewRemark({ files, problem });
+    // The same reason after each turn says nothing new.
+    if (remark && !(problem && session.messages.some(({ content }) => content === remark))) addMessageTo(chatId, 'note', remark);
+}
+
+function showChanges(session: any, { chatId, id, files, problem }: TurnNews): void {
     const reply = session.messages.findLast((msg) => msg.runId === id);
     // Without copies, only the agent's own report says how many there are.
     const count = problem ? reportedFiles(reply?.parts).length : files;

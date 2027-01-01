@@ -106,7 +106,7 @@ export class HttpRestBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { sendsInfo: true };
+    return { sendsInfo: true, canReview: true };
   }
 
   async getModels(): Promise<ModelInfo[]> {

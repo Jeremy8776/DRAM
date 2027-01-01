@@ -7,21 +7,12 @@
  */
 import type { DiffLine, FileLines } from '../../shared/types/changes.js';
 import { noteText } from '../modules/changes-text.js';
-import { elements } from '../modules/elements.js';
 import { add } from './dialog-utils.js';
-import { showToast } from './dialog-toast.js';
+import { putInMessage } from './message-box.js';
 
 const AT_ONCE = 1000;
 const SIGNS = { added: '+', removed: '-', same: ' ', gap: '' };
 const WORDS = { added: 'added, ', removed: 'removed, ', same: '', gap: '' };
-
-function putInMessage(text: string): void {
-    const input = elements.messageInput as HTMLTextAreaElement;
-    input.value = [input.value.trimEnd(), text].filter(Boolean).join('\n\n');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.scrollTop = input.scrollHeight;
-    showToast({ message: 'Your note is in the message box. Send it when you are ready.', type: 'success' });
-}
 
 function openNote(row: HTMLElement, path: string, line: DiffLine, back: HTMLElement): void {
     const open = row.nextElementSibling;
@@ -44,7 +35,7 @@ function openNote(row: HTMLElement, path: string, line: DiffLine, back: HTMLElem
     box.addEventListener('submit', (event) => {
         event.preventDefault();
         if (!input.value.trim()) return input.focus();
-        putInMessage(noteText(path, line, input.value));
+        putInMessage(noteText(path, line, input.value), 'Your note is in the message box. Send it when you are ready.');
         close();
     });
     input.addEventListener('keydown', (event) => {

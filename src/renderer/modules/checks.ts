@@ -5,11 +5,8 @@
  */
 import type { ChatCheck, CheckMessage } from '../../shared/types/checks.js';
 import { announceActivity } from './chat-activity.js';
-import { trackRun } from './chat-handler.js';
-import { engineOf } from './chat-engines.js';
-import { addMessageTo } from './renderer.js';
+import { sendText } from './send-text.js';
 import { state } from './state.js';
-import { beginTurn } from './turns.js';
 
 export const CHECK_EVENT = 'dram:check:changed';
 
@@ -41,11 +38,7 @@ export function sendFailure({ chatId, runId, text }: CheckMessage): void {
         void stopCheck(chatId);
         return;
     }
-    const requestId = `send-${crypto.randomUUID()}`;
-    addMessageTo(chatId, 'user', text);
-    trackRun(runId, chatId);
-    beginTurn({ requestId, runId, sessionId: chatId, agentName: engineOf(chatId)?.name || 'The agent' });
-    window.dram.socket.send({ type: 'req', id: requestId, method: 'chat.send', params: { sessionKey: chatId, message: text, idempotencyKey: runId } });
+    sendText(chatId, text, 'check', runId);
 }
 
 export async function initChecks(): Promise<void> {

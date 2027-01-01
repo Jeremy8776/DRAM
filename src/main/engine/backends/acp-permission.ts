@@ -13,6 +13,11 @@ export interface PermissionQuestion {
   detail: string;
   /** The tool's input, word for word. Empty when the agent sent none. */
   raw: string;
+  /**
+   * What a "yes" can do to the user's files, as far as the agent says: change them, maybe change them, or only read.
+   * Left out for a question that is not about one action of an agent.
+   */
+  effect?: 'edits' | 'unsure' | 'reads';
   /** What to call `raw`, when it is not something that the agent sent. */
   rawLabel?: string;
   choices: PermissionChoice[];
@@ -66,6 +71,15 @@ function readChoices(options: PermissionOption[]): PermissionChoice[] {
     }));
 }
 
+/** Another mode of the agent counts as an edit, because it may stop asking in there. */
+const EDITS = ['edit', 'delete', 'move', 'switch_mode'];
+const READS = ['read', 'search', 'think', 'fetch'];
+
+function effectOf({ kind, content }: ToolCall): PermissionQuestion['effect'] {
+  if (EDITS.includes(kind || '') || (content || []).some((item: any) => item?.type === 'diff')) return 'edits';
+  return READS.includes(kind || '') ? 'reads' : 'unsure';
+}
+
 /** Returns null when the agent gave no way to say yes, so there is nothing to ask. */
 export function permissionQuestion(agentName: string, call: ToolCall, options: PermissionOption[]): PermissionQuestion | null {
   const choices = readChoices(options);
@@ -88,6 +102,7 @@ export function permissionQuestion(agentName: string, call: ToolCall, options: P
     message: isQuestion ? subject : `${agentName} wants to: ${subject}`,
     detail: shorten(visible([...new Set(parts)].join('\n\n'))),
     // The lines above leave out some arguments, and join a list into one line.
+    effect: effectOf(call),
     raw: call.rawInput === undefined ? '' : shorten(visible(JSON.stringify(call.rawInput, null, 2))),
     choices
   };

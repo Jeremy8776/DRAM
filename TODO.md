@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test but has not had a chat yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. The user can see what each turn changed in the chat's folder, and undo it. A command of the user's own can say when the work is done. Next: the first open lines of stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test but has not had a chat yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. The user can see what each turn changed in the chat's folder, and undo it. A command of the user's own can say when the work is done. Work can be handed over to a new chat with any agent, also for a review. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -65,6 +65,13 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] An agent that asks before each edit gets one message from the check, and the user sends the next one with a button. Count an answer of "yes" as permission to go on, if that turns out to be a nuisance.
    - [ ] The result of a check is forgotten when DRAM quits. The command is kept.
    - [ ] Try the check with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used it.
+   - [x] Hand work over to a new chat in the same folder, with another agent or the same one (`src/main/handover/`, `handover-dialog.ts`). DRAM writes what the new agent is told from its own record, with no model: "Continue", "Fresh eyes" or "Review". It is about 16,000 tokens at most. The user reads and changes the text first, and sees a list of what was left out. Old messages are quoted, so an old slash command cannot run again.
+   - [x] A review chat refuses every edit that its agent asks for, and asks the user about commands (`review-rules.ts`). When the folder changed all the same, the chat says so. "Use findings" puts the review in the message box of the first chat, and the user cuts it down and sends it.
+   - [ ] An agent that does not ask first can still change files in a review. DRAM only says so afterwards, and not for files that it does not copy. Plan item 17, a separate copy of the project for each chat, would prevent it.
+   - [ ] An engine that keeps its own tools cannot review, because DRAM does not answer its requests.
+   - [ ] The size of a hand-over is a guess from the number of letters, and images are only counted.
+   - [ ] The "Done when" command does not go along to the new chat.
+   - [ ] Try a hand-over and a review with live agents, and on macOS and Linux. So far only fake agents on Windows have used them.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.
    - [x] Agents window, opened from the Agent button above a chat (`agents-window.ts`, `agent-details.ts`, `agent-library.ts`). It shows the agents DRAM has and if they are ready, sets the one for new chats, and adds or removes others.
@@ -86,7 +93,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
    - [ ] Safe mode that starts without user files.
 4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).
-5. [ ] **The highlights.** Hand over a conversation between agents, compare two agents, session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.
+5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents, session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.
 
 ## P0 - Critical Bug Fixes (Blockers)
 

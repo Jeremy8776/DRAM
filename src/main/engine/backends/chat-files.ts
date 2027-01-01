@@ -29,10 +29,13 @@ function readChanges(value: any): ReplyChanges | null {
 }
 
 /** Only what belongs in the file. */
-function keep({ role, content, failed, parts, changes }: ChatMessage): ChatMessage {
+function keep({ role, content, failed, parts, changes, byDram, images }: ChatMessage): ChatMessage {
   const known = readParts(parts);
   const changed = readChanges(changes);
-  return { role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}) };
+  return {
+    role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}),
+    ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(Number.isInteger(images) && images! > 0 ? { images } : {})
+  };
 }
 
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */

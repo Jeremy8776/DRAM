@@ -15,6 +15,8 @@ import { DoneChecks } from '../../checks/done-check.js';
 import { readPrints } from '../../checks/protected-files.js';
 import { runCommand } from '../../checks/run-command.js';
 import { withChecks } from '../../checks/turn-hooks.js';
+import { Handovers } from '../../handover/handover.js';
+import { withReviewRules } from '../../handover/review-rules.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
@@ -22,6 +24,7 @@ import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
 import { ACP_AGENTS, readAddedAgents } from './acp-agents.js';
 import type { AcpAgent } from './acp-agents.js';
 import { AcpBackend } from './acp-backend.js';
+import { noteFrame } from './acp-translate.js';
 import { findProgram } from './acp-process.js';
 import { AgentLibrary } from './agent-library.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
@@ -89,7 +92,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -138,11 +141,14 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   setTimeout(() => { void turnRecorder.cleanUp(); }, CLEAN_UP_AFTER_MS).unref();
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
     send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
-    askUser: async (question, signal) => {
+    askUser: withReviewRules(async (question, signal) => {
       doneChecks.noteQuestion(question.sessionKey);
       const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
       return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
-    },
+    }, {
+      isReview: (chatId) => index.get(chatId)?.from?.kind === 'review',
+      tell: (chatId, text) => windowManager.sendToRenderer('socket:data', noteFrame(chatId, text), agent.id)
+    }),
     getStartFolder: () => getStartFolder(agent.id),
     folderGuard,
     toolServers,
@@ -195,5 +201,6 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager)
   };
-  return { chats, library, turnRecorder, doneChecks };
+  const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
+  return { chats, library, turnRecorder, doneChecks, handovers };
 }

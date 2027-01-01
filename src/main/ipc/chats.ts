@@ -72,6 +72,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     const changes: Partial<ChatRecord> = {};
     if (place?.engineId !== undefined) {
       if (!registry.hasEngine(validateString(place.engineId, 100))) throw new Error(`Unknown engine: ${place.engineId}`);
+      if (chat.from?.kind === 'review' && !capabilitiesOf(registry.getEngine(place.engineId)).canReview) throw new Error('DRAM cannot keep this agent from changing files, so it cannot review.');
       changes.engineId = place.engineId;
     }
     if (place?.folder !== undefined) {
@@ -142,5 +143,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     if (!Array.isArray(list)) throw new Error('Invalid messages');
     await messages.save(chat.id, list);
     index.touch(chat.id, hasAnswer(list));
+    // The user cleared it, so nothing of the work that was handed over is left.
+    if (list.length === 0 && chat.from) index.change(chat.id, { from: undefined });
   });
 }

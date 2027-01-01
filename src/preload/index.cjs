@@ -144,6 +144,10 @@ const dramApi = {
             return () => ipcRenderer.removeListener('checks:message', handler);
         }
     },
+    handover: {
+        build: (chatId, kind) => safeInvoke('handover:build', chatId, kind),
+        start: (chatId, kind, engineId) => safeInvoke('handover:start', chatId, kind, engineId)
+    },
     agents: {
         list: () => safeInvoke('agents:list'),
         resolve: (target) => safeInvoke('agents:resolve', target),

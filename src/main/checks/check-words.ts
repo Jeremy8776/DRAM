@@ -41,7 +41,7 @@ export const howItFailed = ({ code, isTooSlow }: CommandEnd) => (isTooSlow
   : code === null ? 'It was stopped from outside.' : `Exit code ${code}.`);
 
 /** Longer than any run of backticks in the text, so that the text cannot end it. */
-const fenceFor = (text: string) => '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length + 1)));
+export const fenceFor = (text: string) => '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length + 1)));
 
 export function failureText({ command, protect }: DoneCheck, end: CommandEnd): string {
   const fence = fenceFor(`${command}\n${end.output}`);

@@ -67,9 +67,9 @@ const callTool = ({ command, args, env }) => new Promise((resolve, reject) => {
     write({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-agent', version: '0' } } });
 });
 
-const askPermission = (sessionId) => ask('session/request_permission', {
+const askPermission = (sessionId, toolCall = { toolCallId: 't1', title: 'Delete files', kind: 'execute', rawInput: { command: 'rm -rf build' } }) => ask('session/request_permission', {
     sessionId,
-    toolCall: { toolCallId: 't1', title: 'Delete files', kind: 'execute', rawInput: { command: 'rm -rf build' } },
+    toolCall,
     options: [
         { optionId: 'always', name: 'Always', kind: 'allow_always' },
         { optionId: 'once', name: 'Once', kind: 'allow_once' },
@@ -187,6 +187,16 @@ const behaviours = {
     },
     async permission(sessionId) {
         say(sessionId, JSON.stringify(await askPermission(sessionId)));
+        return { stopReason: 'end_turn' };
+    },
+    // Asks before it writes a file, as JSON of names and content, and obeys.
+    async 'ask-change'(sessionId, prompt) {
+        const files = JSON.parse(rest(prompt));
+        const { outcome } = await askPermission(sessionId, {
+            toolCallId: 'e1', title: `Edit ${Object.keys(files)}`, kind: 'edit', content: Object.entries(files).map(([path, newText]) => ({ type: 'diff', path, oldText: null, newText }))
+        });
+        if (outcome.optionId && outcome.optionId !== 'no') change(sessionId, rest(prompt));
+        say(sessionId, JSON.stringify(outcome));
         return { stopReason: 'end_turn' };
     },
     async file(sessionId) {
@@ -318,7 +328,7 @@ const methods = {
         return { configOptions: configOptions() };
     },
     'session/set_mode': () => ({}),
-    'session/prompt': ({ sessionId, prompt }) => behaviours[prompt[0].text.split(' ')[0]](sessionId, prompt)
+    'session/prompt': ({ sessionId, prompt }) => (behaviours[prompt[0].text.split(' ')[0]] ?? behaviours.echo)(sessionId, prompt)
 };
 
 createInterface({ input: process.stdin }).on('line', async (line) => {

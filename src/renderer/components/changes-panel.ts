@@ -7,10 +7,11 @@
  *   looked at just before it asked.
  * - Everything is written as plain text, never as HTML, because it comes from files and agents.
  */
+import { inReadingOrder, reportedFiles } from '../../shared/changed-files.js';
 import type { ChangedFile, TurnChanges, UndoResult } from '../../shared/types/changes.js';
 import { plainError } from '../modules/agent-text.js';
 import { CHANGES_EVENT } from '../modules/changes.js';
-import { filesText, inReadingOrder, reportedFiles, resultText, turnText, undoPlan } from '../modules/changes-text.js';
+import { filesText, resultText, turnText, undoPlan } from '../modules/changes-text.js';
 import { engineOf } from '../modules/chat-engines.js';
 import { state } from '../modules/state.js';
 import { showLines } from './changes-lines.js';
