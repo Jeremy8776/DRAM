@@ -3,6 +3,7 @@
  */
 import { spawn } from 'child_process';
 import { dialog } from 'electron';
+import { transcribe, type Speech } from '../speech.js';
 
 /**
  * Register voice-related IPC handlers
@@ -10,8 +11,18 @@ import { dialog } from 'electron';
  * @param {Object} secureStorage - The secure storage instance
  * @param {Object} windowManager - The window manager instance
  * @param {Function} debugLog - Debug logging function
+ * @param {Speech} speech - Never the agent of the chat: most agents cannot listen
  */
-export function registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog) {
+export function registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog, speech: Speech) {
+    ipc.handle('util:transcribeAudio', async (_event, audio, options) => {
+        try {
+            return { success: true, transcript: await transcribe(speech, audio, options) };
+        } catch (err) {
+            debugLog('[Voice] Could not transcribe:', err.message);
+            return { success: false, error: err.message };
+        }
+    });
+
     /**
      * Setup local voice transcription (Whisper)
      */

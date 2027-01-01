@@ -72,43 +72,6 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
         return requestPromise;
     }
 
-    ipc.handle('util:transcribeAudio', async (_event, audioBase64, options: any = {}) => {
-        try {
-            const audio = typeof audioBase64 === 'string' ? audioBase64.trim() : '';
-            if (!audio) {
-                return { success: false, error: 'Missing audio payload' };
-            }
-
-            const provider = typeof options?.provider === 'string'
-                ? options.provider.trim().toLowerCase()
-                : '';
-            const model = typeof options?.model === 'string'
-                ? options.model.trim()
-                : '';
-            const mimeType = typeof options?.mimeType === 'string'
-                ? options.mimeType.trim().toLowerCase()
-                : '';
-            const timeoutMsRaw = Number(options?.timeoutMs);
-            const timeoutMs = Number.isFinite(timeoutMsRaw)
-                ? Math.max(2000, Math.min(120000, timeoutMsRaw))
-                : 120000;
-
-            const params: any = { audio };
-            if (provider) params.provider = provider;
-            if (model) params.model = model;
-            if (mimeType) params.mimeType = mimeType;
-
-            const response = await internalRequest('voice.transcribe', params, timeoutMs, { dedupe: false });
-            if (!response.ok) {
-                return { success: false, error: response.error?.message || 'Transcription failed' };
-            }
-
-            return { success: true, transcript: String(response.data?.transcript || '').trim() };
-        } catch (err) {
-            return { success: false, error: err.message };
-        }
-    });
-
     // Register feature-specific handlers
     registerConfigHandlers(ipc, windowManager);
     registerModelHandlers(ipc, internalRequest);
@@ -119,7 +82,7 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
     registerScheduleHandlers(ipc, internalRequest, () => backendRegistry.getCurrentEngine()?.name ?? null);
     registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog);
     registerTtsHandlers(ipc, internalRequest);
-    registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog);
+    registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog, dramEngine);
 }
 
 

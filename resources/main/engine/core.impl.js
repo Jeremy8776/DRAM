@@ -1608,37 +1608,6 @@ class DramEngine {
       return this._handleMgmtRequest(req, respond);
     }
 
-    // Intercept voice methods for local handling
-    if (req.method === 'voice.transcribe') {
-      try {
-        const { audio } = req.params;
-        const buffer = Buffer.from(audio, 'base64');
-        const config = this.loadConfig();
-        const configuredStt = config?.agents?.defaults?.voice?.stt;
-        const sttConfig = {
-          ...(configuredStt && typeof configuredStt === 'object' ? configuredStt : {})
-        };
-        const requestedProvider = typeof req.params?.provider === 'string'
-          ? req.params.provider.trim().toLowerCase()
-          : '';
-        const requestedModel = typeof req.params?.model === 'string'
-          ? req.params.model.trim()
-          : '';
-        const requestedMimeType = typeof req.params?.mimeType === 'string'
-          ? req.params.mimeType.trim().toLowerCase()
-          : '';
-        if (requestedProvider) sttConfig.provider = requestedProvider;
-        if (requestedModel) sttConfig.model = requestedModel;
-        if (requestedMimeType) sttConfig.inputMimeType = requestedMimeType;
-        const envVars = config?.env?.vars;
-        const text = await this.transcribeAudio(buffer, sttConfig, envVars);
-        respond(true, { transcript: text });
-      } catch (err) {
-        respond(false, null, { message: err.message });
-      }
-      return;
-    }
-
     // In config-only mode, reject requests that strictly require WebSocket (like chat)
     if (this.configOnlyMode) {
       respond(false, null, { message: 'Neural Link: Secure WebSocket disconnected. Mode: Config Only.' });

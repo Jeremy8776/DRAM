@@ -8,6 +8,7 @@ import { chatsToTell } from './pairs.js';
 import { convertToWav } from './voice-utils.js';
 import { buildOutboundMessageWithContext } from './socket.js';
 import { getActiveModelInfo } from './rate-limits.js';
+import { showToast } from '../components/dialog.js';
 
 function mapReasoningSettingToThinkingLevel(rawValue: unknown) {
     const value = String(rawValue || '').trim().toLowerCase();
@@ -88,7 +89,8 @@ export async function handleRecorderStopped(params) {
                     : '';
 
                 if (!messageText) {
-                    console.warn('Voice Mode: Empty transcript; skipping chat.send');
+                    const why = transcription?.success ? 'No words were heard.' : `Your voice could not be turned into words: ${transcription?.error || 'unknown reason'}`;
+                    showToast({ message: `${why} Nothing was sent.`, type: transcription?.success ? 'info' : 'error' });
                     if (isVoiceActive) startRecording();
                     return;
                 }
