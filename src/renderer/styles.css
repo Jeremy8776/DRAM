@@ -13,6 +13,9 @@
 @import './css/tabs.css';
 @import './css/chat-list.css';
 @import './css/input.css';
+@import './css/work-drawer.css';
+@import './css/buttons.css';
+@import './css/rate-limits.css';
 @import './css/agent-controls.css';
 @import './css/overlays.css';
 @import './css/dialog-choice.css';
