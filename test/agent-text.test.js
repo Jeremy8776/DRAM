@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { commandText, findOffers, knownText, listText, offerState, plainError, reportRows, sizeText } from '../runtime/renderer/modules/agent-text.js';
+import { commandText, findOffers, knownText, listText, notFoundText, offerState, plainError, reportRows, sizeText } from '../runtime/renderer/modules/agent-text.js';
 
 const report = { testedAt: '2027-01-01T12:00:00.000Z', name: '', version: '', images: false, reopens: 'no', webTools: false, needsSignIn: null, signIn: [] };
 const offer = { id: 'a', name: 'Alpha', version: '2.0.0', description: 'Writes code', launch: null, source: { kind: 'npm' }, addedVersion: null };
@@ -27,6 +27,13 @@ test('each agent says where it stands', () => {
     assert.equal(knownText({ ...known, added: { version: '1.0', report: { ...report, needsSignIn: true } } }), 'Added by you, not checked by DRAM · version 1.0 · Needed a sign-in when it was tested');
     const states = [{}, { addedVersion: '2.0.0' }, { addedVersion: '1.0.0' }, { addedVersion: '' }, { launch: {} }, { source: null }].map((each) => offerState({ ...offer, ...each }));
     assert.deepEqual(states, ['', 'Added', 'Added, 2.0.0 is out', 'Added', 'On this computer', 'Not for this computer']);
+});
+
+test('a missing program is not the same as a missing app', () => {
+    const text = notFoundText('Alpha');
+    assert.match(text, /command-line program of Alpha/);
+    assert.match(text, /desktop app with the same name does not count/);
+    assert.doesNotMatch(text, /on this computer/);
 });
 
 test('an old list says how old it is, and no list says what still works', () => {

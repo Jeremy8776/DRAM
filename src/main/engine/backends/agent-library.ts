@@ -116,7 +116,7 @@ export class AgentLibrary {
     if ('offerId' in target) {
       const offer = this.offer(target.offerId);
       const found = await this.launchOfOffer(offer);
-      if (!found) throw new Error(`${offer.name} is not on this computer.`);
+      if (!found) throw new Error(`DRAM did not find the program of ${offer.name}.`);
       const { program, args, env: own } = found.launch;
       return { id: publicAgentId(offer.id), name: offer.name, command: program, args, env: own, offer: { id: offer.id, version: found.version } };
     }

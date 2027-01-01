@@ -6,7 +6,7 @@
  * - A download has its own question, with the address and the size. A test never downloads.
  */
 import type { AgentLaunch, AgentReport, AgentSourceInfo, AgentTarget, KnownAgent, PublicAgent } from '../../shared/types/agents.js';
-import { commandText, plainError, reportRows, sizeText } from '../modules/agent-text.js';
+import { commandText, notFoundText, plainError, reportRows, SHARED_DATA_TEXT, sizeText, TEST_TEXT } from '../modules/agent-text.js';
 import { add } from './dialog-utils.js';
 
 /** What a page of the window may ask of the window itself. */
@@ -104,7 +104,7 @@ function offerTest(page: AgentsPage, steps: Steps, name: string, target: AgentTa
             }
         }).focus();
     };
-    steps.say('The test starts this program, reads what it says about itself, and stops it. It sends no prompt and costs nothing. The program runs with your rights, so test only what you trust.');
+    steps.say(`${TEST_TEXT}\n\n${SHARED_DATA_TEXT}`);
     steps.button('Test it', 'yes', test);
 }
 
@@ -146,7 +146,7 @@ function offerDownload(page: AgentsPage, steps: Steps, offer: PublicAgent, sourc
     };
     const show = () => {
         steps.clear();
-        steps.say(`${offer.name} is not on this computer. DRAM can get it from ${from}.`);
+        steps.say(`${notFoundText(offer.name)} DRAM can get the program from ${from}.`);
         steps.button('Download...', 'yes', ask);
     };
     show();

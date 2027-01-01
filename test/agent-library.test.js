@@ -76,7 +76,7 @@ test('an agent is downloaded, checked, tested, added and removed', async (t) => 
     const folder = path.join(programsFolder, 'sample', '1.0.0');
     assert.deepEqual([before.launch, before.source.kind, before.source.folder, before.addedVersion], [null, 'download', folder, null]);
     assert.equal(await library.downloadSize('sample'), site.bytes.length);
-    await assert.rejects(library.test({ offerId: 'sample' }), /is not on this computer/);
+    await assert.rejects(library.test({ offerId: 'sample' }), /did not find the program of/);
     await assert.rejects(library.add(), /Test the agent first/);
 
     await library.install('sample');

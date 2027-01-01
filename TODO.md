@@ -111,7 +111,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Test an agent before it is added (`acp-probe.ts`): start it, ask what it supports, stop it. No prompt is sent. Only an agent that has just passed can be added, and it is marked as not checked by DRAM.
    - [x] Download an agent only after its own yes (`acp-install.ts`), with the address, size and folder shown. A wrong checksum stops it. Packages from npm may run no scripts while they install.
    - [x] Tried with a second real agent on 01/01/2027: OpenCode 2.7.0 was downloaded, matched its checksum and passed the test on Windows, in a separate profile.
-   - [ ] One live reply from the second agent. On 01/01/2027 OpenCode 2.7.0 was added, opened a chat and took a prompt, but the keys it had saved were no longer accepted, so it gave no answer. It needs a new sign-in.
+   - [ ] One live reply from the second agent. On 01/01/2027 OpenCode 2.7.0 was added, opened a chat and took a prompt, but the keys it had saved were no longer accepted, so it gave no answer. It needs a new sign-in. This computer has version 1 of its desktop app, and version 2 upgrades the same chats in place, so copy its data folder before the test.
+   - [x] When DRAM finds no command-line program for an agent, it says that a desktop app with the same name does not count. Before a test, it warns that the agent can upgrade chats it shares with another app (`agent-text.ts`).
    - [x] When an agent or a model server says why it failed, the chat shows that reason as it is (`failTurn`). Before, a word such as "authentication" in it became advice about DRAM's own settings.
    - [ ] Sign in to an agent from inside DRAM. Until then the window shows the agent's own instructions, and the user follows them in a terminal.
    - [ ] DRAM does not install agents that need `uvx`, or downloads that have no checksum in the registry. The user installs those.

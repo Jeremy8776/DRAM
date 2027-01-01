@@ -45,6 +45,15 @@ export function offerState({ addedVersion, version, launch, source }: PublicAgen
     return source ? '' : 'Not for this computer';
 }
 
+/** An app with a window can have the agent's name without being the agent, so this does not say that the user has nothing. */
+export const notFoundText = (name: string) =>
+    `DRAM did not find the command-line program of ${name}. A desktop app with the same name does not count, because DRAM cannot talk to it.`;
+
+export const TEST_TEXT = 'The test starts this program, reads what it says about itself, and stops it. It sends no prompt and costs nothing. The program runs with your rights, so test only what you trust.';
+
+/** The program can share its data with an app the user has, and upgrade that data as soon as it starts. */
+export const SHARED_DATA_TEXT = 'If you already use this agent in another app, both may keep their chats and settings in the same place. A newer version can change them when it first starts, and the older app may not read them after that. Make a copy first if they matter to you.';
+
 export function listText({ source, updatedAt, error, offers, skipped }: AgentsView): string {
     if (source === 'none') return `${error} You can still use your own command.`;
     const left = skipped ? ` ${skipped} more could not be read and ${skipped === 1 ? 'is' : 'are'} left out.` : '';
