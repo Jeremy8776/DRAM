@@ -3,8 +3,8 @@
     --bg-deep: #000000;
     --bg-base: #000000;
     --bg-surface: #000000;
-    --bg-elevated: #000000;
-    --bg-hover: #000000;
+    --bg-elevated: #0a0a0b;
+    --bg-hover: #0a0a0b;
 
     /* Deep Royal Purple - Premium & Deep */
     --accent: #7c3aed;
@@ -48,8 +48,8 @@
     --text-tertiary: #48484a;
 
     /* Structure & Precision */
-    --border: #1c1c1e;
-    --border-subtle: #141416;
+    --border: rgba(255, 255, 255, 0.15);
+    --border-subtle: rgba(255, 255, 255, 0.08);
     --shadow-tactile: 0 4px 12px rgba(0, 0, 0, 0.6);
 
     /* ═══════════════════════════════════════════
@@ -61,7 +61,9 @@
     --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
 
     /* System Typography */
-    --radius: 2px;
+    --radius: 12px;
+    --radius-row: 14px;
+    --radius-panel: 18px;
     --font-sans: 'Inter Variable',
         -apple-system,
         BlinkMacSystemFont,
