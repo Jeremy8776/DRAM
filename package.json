@@ -1,6 +1,6 @@
 {
   "name": "dram-desktop",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Secure local-first desktop layer for OpenClaw featuring voice, canvas, and hardened security guardrails.",
   "type": "module",
   "main": "runtime/main/index-wrapper.cjs",
@@ -94,7 +94,8 @@
       "resources/**/*",
       "!resources/engine/**",
       "!resources/engine.broken*/**",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "asar": true,
     "publish": [
