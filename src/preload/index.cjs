@@ -159,7 +159,7 @@ const dramApi = {
     },
     handover: {
         build: (chatId, kind) => safeInvoke('handover:build', chatId, kind),
-        start: (chatId, kind, engineId, inNewWorktree, withImages) => safeInvoke('handover:start', chatId, kind, engineId, inNewWorktree, withImages)
+        start: (chatId, kind, engineId, options) => safeInvoke('handover:start', chatId, kind, engineId, options)
     },
 
     compare: {

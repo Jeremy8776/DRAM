@@ -29,7 +29,7 @@ test('Continue has the requests, the messages, the plan, the files and the check
     for (const part of ['The user, first request:\n> Mend the door', 'The agent:\n> I looked at the door.', 'The user, last request:\n> Paint it too',
         "The agent's latest plan:\n> [completed] Find the key\n> [pending] Oil the lock", '- door.txt (new, +1 -1)', '> $ npm test\n> 1 test failed', 'It failed. Exit code 1.']) assert.ok(text.includes(part), part);
     assert.ok(text.indexOf('first request') < text.indexOf('I looked') && text.indexOf('I looked') < text.indexOf('> Paint'));
-    assert.ok(leftOut.some((each) => each.includes('"Done when" command')));
+    assert.ok(!leftOut.some((each) => each.includes('"Done when"')), 'the user decides about it in the dialog');
 });
 
 test('Fresh eyes has the task and the changes, and nothing else that was said', () => {

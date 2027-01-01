@@ -50,8 +50,9 @@ async function setUp(t, files = { 'a.txt': '1\n' }) {
     place.stops.push(() => Promise.all(registry.getRegisteredEngines().map((engine) => engine.shutdown())));
     registry.registerEngine({ id: 'own', name: 'Own tools', getCapabilities: () => ({ tools: 'own' }), initialize: async () => { }, shutdown: async () => { }, isConnected: () => true });
     let checks = [];
+    const set = { done: [], problem: '' };
     const handovers = new Handovers({
-        index, messages, images, registry, recorder: place.recorder, checks: { list: () => checks }, getDefaultFolder: async () => place.folder, hide: (text) => text.replaceAll('s3cret', '(secret)')
+        index, messages, images, registry, recorder: place.recorder, checks: { list: () => checks, set: async (...args) => { if (set.problem) throw new Error(set.problem); set.done.push(args); } }, getDefaultFolder: async () => place.folder, hide: (text) => text.replaceAll('s3cret', '(secret)')
     });
     const addChat = async (id, said, more = {}) => {
         index.add({ id, title: 'Doors', engineId: 'one', folder: place.folder, started: true, ...more });
@@ -65,7 +66,7 @@ async function setUp(t, files = { 'a.txt': '1\n' }) {
             await once(bus, 'frame', { signal: AbortSignal.timeout(20_000) });
         }
     };
-    return { ...place, index, messages, images, registry, handovers, frames, asked, answer, addChat, send, setChecks: (all) => { checks = all; } };
+    return { ...place, index, messages, images, registry, handovers, frames, asked, answer, addChat, send, set, setChecks: (all) => { checks = all; } };
 }
 
 test('a brief has what differs now from before the work, and not what the user changed elsewhere', async (t) => {
@@ -129,6 +130,24 @@ test('the result of the check goes along', async (t) => {
     await addChat('a', [user('Mend it')]);
     setChecks([{ chatId: 'a', check: { command: 'npm test', isOn: true }, result: { phase: 'passed', command: 'npm test', output: 'all 3 pass', why: '' } }]);
     assert.ok((await handovers.build('a', 'review')).text.includes('> $ npm test\n> all 3 pass'));
+});
+
+test('the "Done when" check goes along when the user says so, and never to a review', async (t) => {
+    const { handovers, addChat, index, setChecks, set } = await setUp(t);
+    await addChat('a', [user('Mend it')]);
+    const check = { command: 'npm test', isOn: true };
+    setChecks([{ chatId: 'a', check, result: null }]);
+    await handovers.start('a', 'continue', 'two');
+    await handovers.start('a', 'review', 'two', { withCheck: true });
+    assert.deepEqual(set.done, []);
+    const id = await handovers.start('a', 'fresh', 'two', { withCheck: true });
+    assert.deepEqual(set.done, [[id, check]]);
+    const before = index.list().length;
+    set.problem = 'This is not there: test.';
+    await assert.rejects(handovers.start('a', 'continue', 'two', { withCheck: true }), /cannot go along\. This is not there: test\. Untick it/);
+    assert.equal(index.list().length, before);
+    setChecks([{ chatId: 'a', check: { ...check, isOn: false }, result: null }]);
+    await handovers.start('a', 'continue', 'two', { withCheck: true });
 });
 
 test('a new chat works in the same folder, and its agent gets the text word for word', async (t) => {

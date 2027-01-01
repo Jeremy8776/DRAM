@@ -8,6 +8,7 @@ import type { Brief, HandoverKind } from '../../shared/types/handover.js';
 import { plainError } from '../modules/agent-text.js';
 import { engineIdOf, getEngines } from '../modules/chat-engines.js';
 import { getDefaultFolder, listChats, reopen } from '../modules/chats.js';
+import { checkOf } from '../modules/checks.js';
 import { agentRemark, findingsText, imageRemark, KINDS, suggestAgent } from '../modules/handover-text.js';
 import type { OfferedAgent } from '../modules/handover-text.js';
 import { getActiveModelUploadPolicy } from '../modules/model-capabilities.js';
@@ -76,6 +77,13 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     add(copyWords, 'span', 'handover-kind-name', 'Work in a separate copy of the project');
     add(copyWords, 'span', 'agents-note', whyNoCopy ? `${whyNoCopy} The reviewer works in your own folder.`
         : `So an agent that edits without asking does not change your own folder. Files that git ignores, such as installed packages, are not in the copy, so the reviewer may not be able to run the tests. ${NO_SANDBOX}`);
+    const check = checkOf(chatId);
+    const checkField = add(form, 'label', 'handover-kind');
+    const takeCheck = add(checkField, 'input', '') as HTMLInputElement;
+    Object.assign(takeCheck, { type: 'checkbox', checked: true });
+    const checkWords = add(checkField, 'span', 'handover-kind-words');
+    add(checkWords, 'span', 'handover-kind-name', 'Take the "Done when" check along');
+    add(checkWords, 'span', 'agents-note', `In the new chat too, DRAM then runs this after each turn that changes a file: ${check?.command}`);
     const textField = add(form, 'label', 'agents-field');
     add(textField, 'span', 'agents-heading', 'What it is told');
     const text = add(textField, 'textarea', 'mono-input handover-text') as HTMLTextAreaElement;
@@ -103,7 +111,9 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     let kind = first;
     const isInCopy = () => kind === 'review' && copy.checked && Boolean(agents.find(({ id }) => id === agent.value)?.usesFolder);
     const showPlace = () => {
-        copyField.hidden = kind !== 'review' || !agents.find(({ id }) => id === agent.value)?.usesFolder;
+        const usesFolder = Boolean(agents.find(({ id }) => id === agent.value)?.usesFolder);
+        copyField.hidden = kind !== 'review' || !usesFolder;
+        checkField.hidden = !check?.isOn || kind === 'review' || !usesFolder;
         intro.textContent = `A new chat opens in ${isInCopy() ? 'a separate copy of' : 'the same folder,'} ${sessionOf(chatId)?.folder || getDefaultFolder()}. This one stays as it is.`;
     };
     /** Only when the text of this kind is on screen. */
@@ -184,7 +194,9 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         for (const field of fields) field.disabled = true;
         say(`${inCopy ? 'Making the separate copy, and starting' : 'Starting'} ${agents.find(({ id }) => id === agent.value)?.name}.`);
         try {
-            const id = await window.dram.handover.start(chatId, kind, agent.value, inCopy, pictures.length > 0);
+            const id = await window.dram.handover.start(chatId, kind, agent.value, {
+                inNewWorktree: inCopy, withImages: pictures.length > 0, withCheck: !checkField.hidden && takeCheck.checked
+            });
             // Closed in the meantime, so the user does not want it any more.
             if (!box.isConnected) return void window.dram.chats.remove(id);
             await reopen(id);

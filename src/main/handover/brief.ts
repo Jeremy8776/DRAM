@@ -259,7 +259,6 @@ export function makeBrief(kind: HandoverKind, source: BriefSource): BriefDraft {
     if (kind === 'fresh' && source.check.result) leftOut.push('The result of the check');
   }
   if (source.files.length === 0) parts.push('DRAM knows of no file that changed during the work.');
-  if (kind !== 'review' && source.check.check?.isOn) leftOut.push('The "Done when" command. Set it again in the new chat if you want it there');
   const about = told.some(({ images }) => images) ? imageWords(0) : '';
   return {
     text: [INTRO[kind], about, ...parts].filter(Boolean).join('\n\n'), leftOut: [...leftOut, ...source.leftOut],

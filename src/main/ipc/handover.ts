@@ -14,5 +14,7 @@ function readKind(value: unknown): HandoverKind {
 
 export function registerHandoverHandlers(ipc, handovers: Handovers) {
   ipc.handle('handover:build', async (_event, chatId, kind) => handovers.build(validateString(chatId, MAX_ID), readKind(kind)));
-  ipc.handle('handover:start', async (_event, chatId, kind, engineId, inNewWorktree, withImages) => handovers.start(validateString(chatId, MAX_ID), readKind(kind), validateString(engineId, MAX_ID), { inNewWorktree: inNewWorktree === true, withImages: withImages === true }));
+  ipc.handle('handover:start', async (_event, chatId, kind, engineId, options) => handovers.start(validateString(chatId, MAX_ID), readKind(kind), validateString(engineId, MAX_ID), {
+    inNewWorktree: options?.inNewWorktree === true, withImages: options?.withImages === true, withCheck: options?.withCheck === true
+  }));
 }

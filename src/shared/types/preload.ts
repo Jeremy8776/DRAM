@@ -2,7 +2,7 @@ import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress
 import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
-import type { Brief, HandoverKind } from './handover.js';
+import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
 import type { ToolOverview } from './tools.js';
@@ -122,7 +122,7 @@ export interface HandoverApi {
   /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. */
   build(chatId: string, kind: HandoverKind): Promise<Brief>;
   /** Starts the agent and adds the new chat, which is empty. Returns its id. */
-  start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree: boolean, withImages: boolean): Promise<string>;
+  start(chatId: string, kind: HandoverKind, engineId: string, options: HandoverOptions): Promise<string>;
 }
 
 export interface CompareApi {

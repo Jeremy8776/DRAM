@@ -117,7 +117,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Scheduled Tasks was tried with a real OpenClaw on 01/01/2027, in the real window on Windows, with a test task and data of its own. The list was right, and turning the task on, off and on again reached OpenClaw each time. No other agent shares its tasks with DRAM yet.
    - [ ] An engine that keeps its own tools cannot review, because DRAM does not answer its requests.
    - [ ] The size of a hand-over is a guess from the number of letters, and images are only counted.
-   - [ ] The "Done when" command does not go along to the new chat.
+   - [x] The "Done when" check goes along to the new chat, unless the user unticks it. It does not go along to a review, or to an agent without a folder.
    - [ ] Try a hand-over and a review with live agents, and on macOS and Linux. So far only fake agents on Windows have used them.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.

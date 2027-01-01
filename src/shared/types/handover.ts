@@ -8,6 +8,14 @@
 export type HandoverKind = 'continue' | 'fresh' | 'review';
 export const HANDOVER_KINDS: HandoverKind[] = ['continue', 'fresh', 'review'];
 
+export interface HandoverOptions {
+  /** In a separate copy of the project. */
+  inNewWorktree: boolean;
+  withImages: boolean;
+  /** The "Done when" check of the first chat is on in the new one too. Never for a review. */
+  withCheck: boolean;
+}
+
 /** Where a chat came from. */
 export interface ChatOrigin {
   /** That chat may be deleted by now. */

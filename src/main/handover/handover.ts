@@ -11,7 +11,7 @@ import fs from 'fs/promises';
 import { withImageWords } from '../../shared/image-words.js';
 import { inReadingOrder, reportedFiles } from '../../shared/changed-files.js';
 import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
-import type { Brief, HandoverKind } from '../../shared/types/handover.js';
+import type { Brief, HandoverKind, HandoverOptions } from '../../shared/types/handover.js';
 import type { ChatIndex } from '../chats/chat-index.js';
 import type { Work } from '../checkpoints/turn-recorder.js';
 import type { DoneChecks } from '../checks/done-check.js';
@@ -36,7 +36,7 @@ export interface HandoverDeps {
   images: Pick<ImageStore, 'read'>;
   registry: BackendRegistry;
   recorder: { workOf(chatIds: string[]): Promise<Work> };
-  checks: Pick<DoneChecks, 'list'>;
+  checks: Pick<DoneChecks, 'list' | 'set'>;
   getDefaultFolder(): Promise<string>;
   worktrees: Pick<Worktrees, 'make'>;
   /** Takes the secrets of tool servers out of a text. */
@@ -73,7 +73,7 @@ export class Handovers {
   }
 
   /** The agent runs before the chat is there, so that a failure leaves nothing behind. */
-  async start(chatId: string, kind: HandoverKind, engineId: string, { inNewWorktree = false, withImages = false } = {}): Promise<string> {
+  async start(chatId: string, kind: HandoverKind, engineId: string, { inNewWorktree = false, withImages = false, withCheck = false }: Partial<HandoverOptions> = {}): Promise<string> {
     const chat = this.find(chatId);
     const { index, registry } = this.deps;
     const engine = registry.getEngine(engineId);
@@ -86,7 +86,17 @@ export class Handovers {
     const title = Object.values(TITLES).reduce((text, prefix) => (prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text), chat.title);
     const made = inNewWorktree ? await this.deps.worktrees.make(folder) : null;
     const place = made ? { folder: made.folder, worktree: { id: made.id, folder } } : { folder, ...(chat.worktree ? { worktree: chat.worktree } : {}) };
-    return index.add({ id: `chat-${randomUUID()}`, title: `${TITLES[kind]}${title}`.slice(0, MAX_TITLE), engineId, ...place, from: { chatId, kind } }).id;
+    const { id } = index.add({ id: `chat-${randomUUID()}`, title: `${TITLES[kind]}${title}`.slice(0, MAX_TITLE), engineId, ...place, from: { chatId, kind } });
+    const check = withCheck && kind !== 'review' ? this.deps.checks.list().find((each) => each.chatId === chatId)?.check : null;
+    if (check?.isOn) {
+      try {
+        await this.deps.checks.set(id, check);
+      } catch (err) {
+        index.remove(id);
+        throw new Error(`The check cannot go along. ${err.message} Untick it, and send again.`);
+      }
+    }
+    return id;
   }
 
   private find(chatId: string): ChatRecord {
