@@ -294,9 +294,9 @@ test('what the agent says about itself reaches the interface, before the first p
     assert.deepEqual(info, infos().at(-1));
     assert.deepEqual([info.model, info.images, info.commands[0].name], [{ id: 'small', name: 'SMALL' }, true, 'plan']);
     assert.deepEqual(info.options.map(({ id }) => id), ['model', 'level', 'ask']);
-    assert.deepEqual((await request('chat.info', { sessionKey: 'other' })).data.info, null);
+    assert.equal(info.isOpen, true);
     await request('sessions.reset', { key: 'main' });
-    assert.equal(infos().at(-1), null);
+    assert.deepEqual([infos().at(-1).isOpen, infos().at(-1).context], [false, null], 'the chat starts again, and has the controls of a new one');
 });
 
 test('setting an option brings back every option, and a value that is not offered never reaches the agent', async (t) => {

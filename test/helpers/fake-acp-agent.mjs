@@ -37,7 +37,7 @@ const given = new Map();
 const folders = new Map();
 /** What a real agent offers: changing the model also changes the thinking levels. */
 const levels = { small: ['off'], large: ['off', 'deep'] };
-const config = { model: 'small', level: 'off', ask: true, mode: 'careful' };
+const config = { model: 'small', level: 'off', ask: true, mode: 'careful', ...options.config };
 /** From `initialize`. An agent may send on/off options only to a client that can show them. */
 let hasSwitches = false;
 let takesTokens = false;

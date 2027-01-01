@@ -1,4 +1,4 @@
-/** What DRAM keeps about one open ACP session, and what it sends in one. Only `acp-backend.ts` uses it. */
+/** What DRAM keeps about one open ACP session, and what it sends in one. `acp-backend.ts` owns it. */
 import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
 import type { AgentInfo, AskedOption } from './acp-session-info.js';
@@ -41,12 +41,19 @@ export interface Session {
   /** The option that the user is changing now, so that the agent's own changes can be told apart. */
   asked: AskedOption | null;
   usage: UsageLog;
+  /** The options that the user set, in that order. */
+  chosen: string[];
+  /** False until the user's choices are set. The interface does not hear of the chat before that. */
+  isReady: boolean;
+  /** Why the next message must not go out, or empty. */
+  problem: string;
 }
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
     id, key, folder: '', turn: null, isPreparing: false, cancelTurn: null, cancelling: false, questions: new Set(), transcript: [], isWhole: false, replay: null,
-    late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false), ...known
+    late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false),
+    chosen: [], isReady: false, problem: '', ...known
   };
 }
 

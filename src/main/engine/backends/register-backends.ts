@@ -30,6 +30,7 @@ import { AcpBackend } from './acp-backend.js';
 import { noteFrame } from './acp-translate.js';
 import { findProgram } from './acp-process.js';
 import { AgentLibrary } from './agent-library.js';
+import { AgentMemory } from './agent-memory.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
 import { createImageFiles } from './image-files.js';
@@ -175,6 +176,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getWorkingFolder: getFolder,
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
+    memory: new AgentMemory(path.join(app.getPath('userData'), 'agent-memory', `${agent.id}.json`), debugLog),
     turnRecorder: worktrees.watch(withChecks(turnRecorder, doneChecks)),
     env,
     version: app.getVersion(),

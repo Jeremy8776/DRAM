@@ -43,9 +43,11 @@ export interface SessionInfo {
   totalTokens: number | null;
   /** Whether the agent can read images. Null when it does not say. */
   images: boolean | null;
+  /** False while the agent has not opened the chat. Then this is what it said last time, with the user's own picks. */
+  isOpen: boolean;
 }
 
-/** The payload of a `session` event, and the answer to `chat.info`. `info` is null while the agent has not opened the chat. */
+/** The payload of a `session` event, and the answer to `chat.info`. `info` is null while nothing is known. */
 export interface SessionInfoMessage {
   sessionKey: string;
   engineId: string;

@@ -6,7 +6,7 @@ import { changeRemark, describeInfo, NO_INFO, optionRequest, optionWasSet, readS
 
 const select = (id, currentValue, values, extra = {}) => ({ id, name: id, type: 'select', currentValue, options: values.map((value) => ({ value, name: value.toUpperCase() })), ...extra });
 const modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
-const shown = (info) => describeInfo(info, null);
+const shown = (info) => describeInfo(info, { images: null, isOpen: true });
 
 test('commands, title and context are kept, and each update changes only its own part', () => {
     const updates = [

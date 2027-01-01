@@ -123,7 +123,7 @@ export function reduceInfo(info: AgentInfo, update: any): AgentInfo {
   }
 }
 
-const shownOptions = ({ options, modes }: AgentInfo) => (options.length > 0 || !modes ? options : [modes]);
+export const shownOptions = ({ options, modes }: AgentInfo) => (options.length > 0 || !modes ? options : [modes]);
 
 /** ACP says that the category is only a hint, so the usual id counts too. */
 const findOption = (options: SessionOption[], kind: string) => options.find(({ category }) => category === kind) ?? options.find(({ id }) => id === kind);
@@ -133,10 +133,13 @@ function valueOf(option: SessionOption | undefined): { id: string; name: string 
   return { id: option.value, name: option.choices.find(({ value }) => value === option.value)?.name ?? option.value };
 }
 
-export function describeInfo(info: AgentInfo, images: boolean | null): SessionInfo {
+/** What the agent calls the option's value. */
+export const nameOfValue = (option: SessionOption): string => (typeof option.value === 'boolean' ? (option.value ? 'on' : 'off') : valueOf(option)?.name ?? '');
+
+export function describeInfo(info: AgentInfo, { images, isOpen }: Pick<SessionInfo, 'images' | 'isOpen'>): SessionInfo {
   const options = shownOptions(info);
   return {
-    title: info.title, commands: info.commands, context: info.context, totalTokens: info.totalTokens, options, images,
+    title: info.title, commands: info.commands, context: info.context, totalTokens: info.totalTokens, options, images, isOpen,
     model: valueOf(findOption(options, 'model')) ?? info.model,
     mode: valueOf(findOption(options, 'mode'))?.name ?? null
   };
@@ -168,12 +171,11 @@ export function optionWasSet(info: AgentInfo, optionId: string, value: string | 
  */
 export function changeRemark(agentName: string, before: AgentInfo, after: AgentInfo, asked: AskedOption | null): string {
   const old = shownOptions(before);
-  const nameOf = (option: SessionOption) => (typeof option.value === 'boolean' ? (option.value ? 'on' : 'off') : valueOf(option)?.name ?? '');
   return shownOptions(after).flatMap((option) => {
     const was = old.find(({ id }) => id === option.id);
     const isOwn = asked?.optionId === option.id && asked.value === option.value;
     const isUnasked = actsUnasked(option);
     if (!was || was.value === option.value || isOwn || (kindOf(option) !== 'mode' && !isUnasked)) return [];
-    return [`${agentName} changed "${option.name}" by itself, from "${nameOf(was)}" to "${nameOf(option)}".${isUnasked ? ' It may now act without asking you.' : ''}`];
+    return [`${agentName} changed "${option.name}" by itself, from "${nameOfValue(was)}" to "${nameOfValue(option)}".${isUnasked ? ' It may now act without asking you.' : ''}`];
   }).join(' ');
 }

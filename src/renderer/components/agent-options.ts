@@ -2,6 +2,8 @@
  * The agent's own options as small menus beside the message box. What does not fit goes behind "More".
  *
  * Invariants:
+ * - Before the agent opens the chat, it shows what the agent said last time, and the title of each option says so.
+ *   What the user picks then is set before the first message goes out (`acp-chat-info.ts`).
  * - It shows what the agent reported, and a new value only while the agent is being asked for it. A refusal
  *   puts the old value back and says why.
  * - An engine that works with DRAM's own model keeps DRAM's own controls.
@@ -18,6 +20,7 @@ import { PopupList } from './popup-list.js';
 
 const MORE = 'more';
 const GAP = 4;
+const NOT_OPEN = 'From the last time. The agent opens this chat with your next message.';
 
 /** What each chat's agent is being asked for. One change at a time, because one can change another. */
 const asking = new Map<string, Pick<OptionRow, 'optionId' | 'value'>>();
@@ -102,14 +105,14 @@ function openMenu(button: HTMLElement, options: SessionOption[]): void {
 
 // ---- The bar -----------------------------------------------------------------
 
-function makeItem(option: SessionOption, isBusy: boolean): HTMLElement {
+function makeItem(option: SessionOption, isBusy: boolean, isOpen: boolean): HTMLElement {
     const isSwitch = typeof option.value === 'boolean';
     const { name, value } = labelOf(option);
     const item = document.createElement(canChange(option) ? 'button' : 'span');
     const isUnasked = actsUnasked(option);
     item.className = `agent-option${isUnasked ? ' unasked' : ''}`;
     item.dataset.option = option.id;
-    item.title = [`${option.name}: ${valueName(option)}`, isUnasked && `${UNASKED_WARNING}.`, option.description].filter(Boolean).join('\n');
+    item.title = [`${option.name}: ${valueName(option)}`, isUnasked && `${UNASKED_WARNING}.`, option.description, !isOpen && NOT_OPEN].filter(Boolean).join('\n');
     if (name) {
         const label = document.createElement('span');
         label.className = 'agent-option-name';
@@ -189,15 +192,16 @@ export function renderAgentOptions(): void {
     const chatId = state.currentSessionId;
     const options = currentOptions(chatId);
     const isBusy = asking.has(chatId);
+    const isOpen = infoOf(chatId)?.isOpen !== false;
     // An agent reports often while it works. An open menu must survive that.
-    const wanted = JSON.stringify([chatId, options, isBusy]);
+    const wanted = JSON.stringify([chatId, options, isBusy, isOpen]);
     if (wanted === drawn) return;
     drawn = wanted;
     shown = options;
 
     const focused = menu?.button.dataset.option ?? (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('#agent-options [data-option]')?.dataset.option;
     closeMenu();
-    bar.replaceChildren(...(options.length ? [...options.map((option) => makeItem(option, isBusy)), makeMore(isBusy)] : []));
+    bar.replaceChildren(...(options.length ? [...options.map((option) => makeItem(option, isBusy, isOpen)), makeMore(isBusy)] : []));
     bar.classList.toggle('hidden', options.length === 0);
     // The model's own menu says what this label says.
     document.getElementById('model-info-trigger')?.classList.toggle('hidden', options.some((option) => kindOf(option) === 'model'));
