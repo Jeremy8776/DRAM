@@ -63,7 +63,7 @@ const TOOL_STATUS = { pending: 'pending', in_progress: 'running', completed: 'co
 const STOP_NOTES = {
   max_tokens: '_Stopped: the reply reached the token limit._',
   max_turn_requests: '_Stopped: the agent reached its step limit for one turn._',
-  refusal: '_The agent refused to continue._'
+  refusal: '_Stopped: the rest of the reply was refused._'
 };
 
 function frame(turn: TurnState, event: 'chat' | 'agent', payload: Record<string, any>): ChatFrame {
@@ -195,9 +195,9 @@ export function finishTurn(turn: TurnState, stopReason: string, extra: Record<st
   const end = frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'end' } });
   // The user stopped it. What was said is already on screen, and repeating it would show it twice.
   if (stopReason === 'cancelled') return [end, frame(turn, 'chat', { state: 'final' })];
-  if (stopReason === 'refusal' && !turn.text) return failTurn(turn, 'The agent refused this request.');
+  if (stopReason === 'refusal' && !turn.text) return failTurn(turn, 'This request was refused.');
 
-  const note = STOP_NOTES[stopReason] || (turn.text ? '' : '_The agent finished without a reply._');
+  const note = STOP_NOTES[stopReason] || (turn.text ? '' : '_There was no reply._');
   const text = [turn.text, note].filter(Boolean).join('\n\n');
   return [end, chatText(turn, 'final', text, extra)];
 }

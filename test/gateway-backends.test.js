@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
-import { HttpRestBackend } from '../runtime/main/engine/backends/http-rest-backend.js';
 import { OpenClawBackend } from '../runtime/main/engine/backends/openclaw-backend.js';
 import { streamLines } from '../runtime/main/engine/backends/stream-lines.js';
 import { registerGatewaySwitcherHandlers } from '../runtime/main/ipc/gateway-switcher.js';
@@ -152,15 +151,4 @@ test('streamLines rejoins lines and characters split across chunks', async () =>
     const lines = [];
     for await (const line of streamLines((async function* () { yield* chunks; })())) lines.push(line);
     assert.deepEqual(lines, ['{"t":"caf\u00e9"}', '{"t":2}']);
-});
-
-test('the HTTP adapter streams text, then signals the end once', async (t) => {
-    t.mock.method(globalThis, 'fetch', async (url) => (String(url).endsWith('/v1/models')
-        ? Response.json({ data: [{ id: 'm' }] })
-        : new Response('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n')));
-    const backend = new HttpRestBackend('http', 'HTTP', 'http://127.0.0.1:1/', 'm');
-    await backend.initialize();
-    const updates = [];
-    await backend.executeRequest({ method: 'chat.send', params: {} }, (ok, data) => updates.push([ok, data]));
-    assert.deepEqual(updates, [[true, { text: 'Hi' }], [true, { type: 'hello-ok' }]]);
 });

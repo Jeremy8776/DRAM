@@ -104,7 +104,7 @@ test('a turn ends with one final or error event, whatever the stop reason', () =
     const last = (...args) => finishTurn(...args).filter((frame) => frame.event === 'chat');
     assert.equal(textOf(last(turn, 'end_turn')[0]), 'Half');
     assert.match(textOf(last(turn, 'max_tokens')[0]), /^Half\n\n_Stopped: .*token limit/);
-    assert.match(textOf(last(startTurn('r', 'm').turn, 'end_turn')[0]), /without a reply/);
+    assert.match(textOf(last(startTurn('r', 'm').turn, 'end_turn')[0]), /There was no reply/);
     assert.deepEqual(last(turn, 'cancelled')[0].payload, { runId: 'run', sessionKey: 'main', state: 'final' });
     assert.equal(last(startTurn('r', 'm').turn, 'refusal')[0].payload.state, 'error');
     assert.equal(failTurn(turn, 'Broken').find((frame) => frame.event === 'chat').payload.errorMessage, 'Broken');

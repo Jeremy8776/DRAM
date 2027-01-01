@@ -1,129 +1,291 @@
 /**
- * Talks to OpenAI-compatible HTTP daemons (Hermes, LocalAI) over REST and SSE.
+ * Chats with a plain model server that speaks the OpenAI chat API (Ollama, LM Studio, llama.cpp,
+ * vLLM, LocalAI). The server is not an agent: it has no tools and forgets every request, so DRAM
+ * keeps the conversation and sends it again with each message.
  *
- * shortcut: not registered yet. DRAM's renderer sends `chat.send` with `sessionKey` and `message`
- * and expects gateway chat events back, but this reads `params.messages` and returns plain
- * `{ text }` updates. Add it to register-backends.ts once that translation exists.
+ * Invariants:
+ * - One turn at a time in each chat. Every message ends with one `final` or `error` chat event.
+ * - A failed message is not added to the conversation, so it cannot break the messages after it.
+ * - DRAM does not start or stop the server. It only connects.
+ *
+ * shortcut: not in register-backends.ts yet. Add it there after a real chat has worked through it, with
+ * a place in Settings for the address, the model and the key.
  */
+import { randomUUID } from 'crypto';
+import { failTurn, finishTurn, startTurn, translateUpdate } from './acp-translate.js';
+import type { ChatFrame, TranscriptMessage } from './acp-translate.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
-import { streamLines } from './stream-lines.js';
+import type { ChatStore } from './chat-files.js';
+import { readImages } from './chat-images.js';
+import type { ChatImage } from './chat-images.js';
+import { readReply } from './http-reply.js';
+import type { Reply } from './http-reply.js';
+import { TurnQueue } from './turn-queue.js';
+
+/** Long enough for a busy server, short enough for a list of engines on screen. */
+const PROBE_TIMEOUT_MS = 5_000;
+const MAX_TRANSCRIPT = 200;
+
+export interface ModelServer {
+  id: string;
+  name: string;
+  /** With or without `/v1` at the end. */
+  baseUrl: string;
+  model: string;
+  apiKey?: string | null;
+  tier?: BackendTier;
+}
+
+export interface HttpRestDeps {
+  send(channel: 'socket:data' | 'socket:status', data: unknown): void;
+  chats: ChatStore;
+  debugLog(...args: any[]): void;
+}
+
+/**
+ * shortcut: images are kept only while DRAM is open, so after a restart the model no longer sees the
+ * earlier ones. Save them beside the chat when the interface can show them again too.
+ */
+interface Message extends TranscriptMessage {
+  images?: ChatImage[];
+}
+
+/** The server is gone, as opposed to an answer that says no. */
+class Unreachable extends Error { }
 
 export class HttpRestBackend implements GatewayEngine {
   id: string;
   name: string;
-  tier: BackendTier = 'standalone-daemon';
-  
-  private baseUrl: string;
-  private apiKey: string | null;
-  private primaryModel: string;
-  private connected = false;
+  tier: BackendTier;
 
-  constructor(id: string, name: string, baseUrl: string, primaryModel: string, apiKey: string | null = null) {
-    this.id = id;
-    this.name = name;
-    this.baseUrl = baseUrl.replace(/\/+$/, ''); // Remove trailing slashes
-    this.primaryModel = primaryModel;
-    this.apiKey = apiKey;
+  private server: ModelServer;
+  private deps: HttpRestDeps;
+  private baseUrl: string;
+  private connected = false;
+  private chats = new Map<string, Promise<Message[]>>();
+  private turns = new TurnQueue();
+  /** The reply that is running in each chat. */
+  private replies = new Map<string, AbortController>();
+
+  constructor(server: ModelServer, deps: HttpRestDeps) {
+    this.server = server;
+    this.id = server.id;
+    this.name = server.name;
+    this.tier = server.tier ?? 'standalone-daemon';
+    this.deps = deps;
+    this.baseUrl = `${server.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')}/v1`;
   }
 
+  /** True when something answers, even if it refuses the key. Connecting then says what is wrong. */
   async isAvailable(): Promise<boolean> {
     try {
-      // Check if the daemon is reachable
-      const res = await fetch(`${this.baseUrl}/v1/models`, {
-        headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}
-      });
-      return res.ok;
+      const response = await this.fetch('/models', { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+      await response.body?.cancel();
+      return true;
     } catch {
       return false;
     }
   }
 
   async initialize(): Promise<void> {
-    const available = await this.isAvailable();
-    if (!available) {
-      throw new Error(`HTTP Daemon at ${this.baseUrl} is unreachable.`);
-    }
+    if (this.connected) return;
+    await this.listModels();
     this.connected = true;
   }
 
   async shutdown(): Promise<void> {
-    // Standalone daemons are managed externally, so we just drop the connection state
     this.connected = false;
+    this.forceStop();
+  }
+
+  forceStop(): void {
+    this.turns.cancelAll();
+    for (const reply of this.replies.values()) reply.abort();
   }
 
   isConnected(): boolean {
     return this.connected;
   }
 
-  async executeRequest(request: any, onUpdate: EngineResponder): Promise<void> {
-    if (!this.isConnected()) {
-      onUpdate(false, undefined, new Error(`Backend ${this.id} is not connected`));
-      return;
-    }
+  async getModels(): Promise<ModelInfo[]> {
+    const ids = await this.listModels().catch(() => [this.server.model]);
+    return ids.map((id) => ({ id, name: id, capabilities: ['chat'] }));
+  }
 
-    try {
-      if (request.method !== 'chat.send') {
-        onUpdate(false, undefined, new Error(`Method ${request.method} not supported by HTTP REST backend`));
+  async executeRequest(request: any, respond: EngineResponder): Promise<void> {
+    const params = request.params || {};
+    const sessionKey = String(params.sessionKey ?? params.key);
+    switch (request.method) {
+      case 'chat.send': {
+        const runId = String(params.idempotencyKey || randomUUID());
+        respond(true, { runId, status: 'started' });
+        void this.turns.add(sessionKey, (isCancelled) => this.runTurn(sessionKey, runId, params, isCancelled));
         return;
       }
-
-      // Convert DRAM format to OpenAI format
-      const openaiMessages = request.params?.messages?.map((m: any) => ({
-        role: m.role,
-        content: m.content
-      })) || [];
-
-      const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {})
-        },
-        body: JSON.stringify({
-          model: this.primaryModel,
-          messages: openaiMessages,
-          stream: true
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP API error: ${response.status} ${response.statusText}`);
+      case 'chat.abort':
+        this.cancel(sessionKey);
+        respond(true, { ok: true });
+        return;
+      case 'chat.history': {
+        const messages = await this.conversation(sessionKey);
+        respond(true, { sessionKey, messages: messages.slice(-(Number(params.limit) || MAX_TRANSCRIPT)).map(({ role, content }) => ({ role, content })) });
+        return;
       }
-
-      if (!response.body) {
-        throw new Error('No response body stream');
-      }
-
-      // OpenAI streams Server-Sent Events: one `data: <json>` line per token, then `data: [DONE]`.
-      for await (const line of streamLines(response.body as any)) {
-        if (!line.startsWith('data:')) continue;
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') break;
-        const content = JSON.parse(data).choices?.[0]?.delta?.content;
-        if (content) onUpdate(true, { text: content });
-      }
-      onUpdate(true, { type: 'hello-ok' });
-
-    } catch (err) {
-      onUpdate(false, undefined, err);
+      case 'sessions.reset':
+        this.cancel(sessionKey);
+        // In the queue, so that the reply which just stopped cannot save the chat again afterwards.
+        await this.turns.add(sessionKey, async () => {
+          await this.deps.chats.save(sessionKey, []);
+          this.chats.set(sessionKey, Promise.resolve([]));
+        });
+        respond(true, { ok: true });
+        return;
+      default:
+        respond(false, undefined, { code: 'UNSUPPORTED', message: `Unknown method: ${this.name} has no ${request.method}` });
     }
   }
 
-  async getModels(): Promise<ModelInfo[]> {
+  // ---- Conversation --------------------------------------------------------
+
+  private conversation(sessionKey: string): Promise<Message[]> {
+    let chat = this.chats.get(sessionKey);
+    if (!chat) {
+      chat = this.deps.chats.load(sessionKey);
+      this.chats.set(sessionKey, chat);
+      chat.catch(() => { if (this.chats.get(sessionKey) === chat) this.chats.delete(sessionKey); });
+    }
+    return chat;
+  }
+
+  private async remember(sessionKey: string, messages: Message[]): Promise<void> {
+    const kept = messages.slice(-MAX_TRANSCRIPT);
+    this.chats.set(sessionKey, Promise.resolve(kept));
+    // The reply is already on screen, so a full disk must not turn it into an error.
+    await this.deps.chats.save(sessionKey, kept).catch((err) => this.deps.debugLog(`[HTTP] ${this.id} could not save a chat:`, err.message));
+  }
+
+  // ---- Turns ---------------------------------------------------------------
+
+  private cancel(sessionKey: string): void {
+    this.turns.cancel(sessionKey);
+    this.replies.get(sessionKey)?.abort();
+  }
+
+  /** Never rejects: a failure is shown in the chat. */
+  private async runTurn(sessionKey: string, runId: string, params: any, isCancelled: () => boolean): Promise<void> {
+    let { turn, frames } = startTurn(runId, sessionKey);
+    this.emit(frames);
+    const stop = new AbortController();
+    this.replies.set(sessionKey, stop);
+    if (isCancelled()) stop.abort();
+
+    const show = (sessionUpdate: string, text: string) => {
+      ({ turn, frames } = translateUpdate(turn, { sessionUpdate, content: { type: 'text', text } }));
+      this.emit(frames);
+    };
     try {
-      const res = await fetch(`${this.baseUrl}/v1/models`, {
-        headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}
-      });
-      if (!res.ok) throw new Error('Failed to fetch models');
-      
-      const data = await res.json() as any;
-      return (data.data || []).map((m: any) => ({
-        id: m.id,
-        name: m.id,
-        capabilities: ['chat']
-      }));
-    } catch {
-      return [{ id: this.primaryModel, name: this.primaryModel, capabilities: ['chat'] }];
+      const question: Message = { role: 'user', content: String(params.message || ''), images: readImages(params) };
+      const earlier = await this.conversation(sessionKey);
+      let reply: Reply;
+      try {
+        stop.signal.throwIfAborted();
+        await this.initialize();
+        reply = await this.ask([...earlier, question], stop.signal, show);
+      } catch (err) {
+        if (!stop.signal.aborted) throw err;
+        reply = { stopReason: 'cancelled', usage: null, model: null };
+      }
+      // Saved first: once the interface sees the end, it may ask for the history.
+      if (turn.text) await this.remember(sessionKey, [...earlier, question, { role: 'assistant', content: turn.text }]);
+      const usage = reply.usage ? { usage: reply.usage, meta: { model: reply.model || this.server.model } } : {};
+      this.emit(finishTurn(turn, reply.stopReason, usage));
+    } catch (err) {
+      this.emit(failTurn(turn, err.message));
+      if (err instanceof Unreachable) this.disconnect();
+    } finally {
+      this.replies.delete(sessionKey);
     }
   }
+
+  private async ask(messages: Message[], signal: AbortSignal, show: (kind: string, text: string) => void): Promise<Reply> {
+    const response = await this.fetch('/chat/completions', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        model: this.server.model,
+        messages: messages.map(toWire),
+        stream: true,
+        stream_options: { include_usage: true }
+      })
+    });
+    if (!response.ok) throw await this.refusal(response);
+    return readReply(response, {
+      onText: (text) => show('agent_message_chunk', text),
+      onThinking: (text) => show('agent_thought_chunk', text)
+    }).catch((err) => {
+      if (signal.aborted) throw err;
+      // What fetch throws when the connection drops. The reader's own errors are plain ones.
+      if (err instanceof TypeError) throw new Unreachable(`The connection to ${this.name} was lost before the reply was complete.`);
+      throw new Error(`${this.name}: ${this.withoutKey(err.message)}`);
+    });
+  }
+
+  private emit(frames: ChatFrame[]): void {
+    for (const frame of frames) this.deps.send('socket:data', frame);
+  }
+
+  // ---- Server --------------------------------------------------------------
+
+  private disconnect(): void {
+    if (!this.connected) return;
+    this.connected = false;
+    this.deps.send('socket:status', 'disconnected');
+  }
+
+  private async listModels(): Promise<string[]> {
+    const response = await this.fetch('/models', { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    if (!response.ok) throw await this.refusal(response);
+    const list: any = await response.json().catch(() => null);
+    if (!Array.isArray(list?.data)) throw new Error(`${this.name} did not answer like a model server. Check its address.`);
+    return list.data.map((model: any) => model?.id).filter((id: unknown) => typeof id === 'string');
+  }
+
+  private async fetch(path: string, options: RequestInit): Promise<Response> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.server.apiKey) headers.Authorization = `Bearer ${this.server.apiKey}`;
+    try {
+      return await fetch(`${this.baseUrl}${path}`, { ...options, headers });
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      this.deps.debugLog(`[HTTP] ${this.id} did not answer:`, err.cause?.code || err.message);
+      throw new Unreachable(`DRAM could not reach ${this.name}. Check that it is running, then try again.`);
+    }
+  }
+
+  /** The server's own words, because they name the missing model or the limit that was passed. */
+  private async refusal(response: Response): Promise<Error> {
+    const text = await response.text().catch(() => '');
+    let said = '';
+    try {
+      const body = JSON.parse(text);
+      said = body?.error?.message ?? body?.error ?? body?.detail ?? body?.message;
+    } catch { /* not JSON, so there is only the status */ }
+    const reason = typeof said === 'string' && said ? said : response.statusText;
+    return new Error(this.withoutKey(`${this.name} refused the request (HTTP ${response.status}): ${reason}`).slice(0, 500));
+  }
+
+  private withoutKey(text: string): string {
+    return this.server.apiKey ? text.replaceAll(this.server.apiKey, '[key]') : text;
+  }
+}
+
+function toWire({ role, content, images }: Message) {
+  if (!images?.length) return { role, content };
+  return {
+    role,
+    content: [
+      ...(content ? [{ type: 'text', text: content }] : []),
+      ...images.map(({ mimeType, data }) => ({ type: 'image_url', image_url: { url: `data:${mimeType};base64,${data}` } }))
+    ]
+  };
 }

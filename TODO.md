@@ -22,7 +22,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Keep the stop button in view while a reply streams, keep a message sent while the chat's history loads (`chat-history.ts`), and do not show a reply twice when the agent sends it again with notes (`withoutRepeat` in `acp-translate.ts`).
    - [x] Find and start `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). A path or argument with `"`, `%`, `!` or a line break is refused, because cmd.exe cannot quote it safely.
    - [x] List agents from the public ACP registry (46 on 01/01/2027) and say which are installed (`listAgentOffers` in `acp-registry.ts`). Every entry is checked as untrusted, and the last good list is used offline. Nothing calls it yet: the picker in stage 2 will.
-   - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
+   - [x] Keep `http-rest-backend.ts` for plain model servers, which are not agents. It streams, stops, reports errors and token counts, and keeps the conversation in one file per chat (`chat-files.ts`), because the server forgets it.
+   - [ ] Try a real chat through it (Ollama or LM Studio), then register it with a place in Settings for the address, the model and the key.
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
@@ -89,7 +90,7 @@ Each stage is usable on its own. Finish one before starting the next.
 
 - [x] **Implement Protocol Adapters**
   - [x] Extract OpenClaw logic into `openclaw-backend.ts` (WebSocket protocol).
-  - [x] Build `http-rest-backend.ts` for OpenAI-compatible HTTP daemons (Hermes, LocalAI).
+  - [x] Build `http-rest-backend.ts` for OpenAI-compatible model servers (Ollama, LM Studio, LocalAI). Not registered yet.
   - [x] Build `acp-backend.ts` for any agent that speaks ACP. It replaced the Ollama and NDJSON drafts.
 
 - [x] **Refactor `src/main/ipc-bridge.ts`**
