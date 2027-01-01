@@ -13,7 +13,8 @@ Object.assign(globalThis.window, { dram: { socket: { send() { } }, util: {}, sto
 globalThis.CustomEvent ??= class { };
 
 const { state } = await import('../runtime/renderer/modules/state.js');
-const { initChanges, noteChanges } = await import('../runtime/renderer/modules/changes.js');
+const { beginTurn, endTurns } = await import('../runtime/renderer/modules/turns.js');
+const { initChanges, noteChanges, noteCopying } = await import('../runtime/renderer/modules/changes.js');
 const { handleAgentEvent, handleChatEvent } = await import('../runtime/renderer/modules/chat-handler.js');
 const { expectHistory, showHistory } = await import('../runtime/renderer/modules/chat-history.js');
 const { inReadingOrder, reportedFiles } = await import('../runtime/shared/changed-files.js');
@@ -63,7 +64,7 @@ test('a turn without a word gets a note, and a problem counts only what the agen
 test('the news never overtakes the reply that it is about', async () => {
     begin();
     let tell;
-    window.dram.changes = { onTurn: (callback) => { tell = callback; } };
+    window.dram.changes = { onTurn: (callback) => { tell = callback; }, onCopying() { } };
     initChanges();
     // As listeners.ts does with each frame.
     const arrived = import('../runtime/renderer/modules/socket.js').then(() => reply('r1', 'one'));
@@ -71,6 +72,20 @@ test('the news never overtakes the reply that it is about', async () => {
     await arrived;
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(state.sessions[0].messages.map(({ content, changes }) => [content, changes?.files]), [['one', 2]]);
+});
+
+test('the chat says that it waits for the copy, and then works as before', (t) => {
+    begin();
+    const status = new Node();
+    t.mock.method(Node.prototype, 'querySelector', (selector) => (selector === '.typing-status' ? status : null));
+    t.after(() => endTurns());
+    beginTurn({ requestId: 'q', runId: 'r1', sessionId: 'a', agentName: 'Agent' });
+    noteCopying({ chatId: 'a', id: 'r1', isCopying: true });
+    assert.match(status.innerHTML, /Copying the folder first/);
+    noteCopying({ chatId: 'a', id: 'r1', isCopying: false });
+    assert.equal(status.innerHTML, 'Working');
+    noteCopying({ chatId: 'a', id: 'gone', isCopying: true });
+    assert.equal(status.innerHTML, 'Working');
 });
 
 test('an engine\'s own history does not take the changes away', () => {

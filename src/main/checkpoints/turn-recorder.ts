@@ -12,7 +12,7 @@ import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { inReadingOrder } from '../../shared/changed-files.js';
-import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from '../../shared/types/changes.js';
+import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from '../../shared/types/changes.js';
 import { CopyStore, folderSize, inBatches } from './copy-store.js';
 import type { Copy } from './copy-store.js';
 import { createGit, findGit } from './git-run.js';
@@ -27,6 +27,8 @@ const FAILED = 'DRAM could not copy the folder. Its log has the details.';
 const GONE = 'DRAM does not have the copies of this turn any more.';
 const BUSY = 'An agent works in this folder now. Wait until it is done, or stop it first.';
 const STOP_CHECK_MS = 100;
+/** A shorter wait needs no words. */
+const SAY_AFTER_MS = 1_000;
 
 export interface RecorderDeps {
   /** Where the copies go. */
@@ -38,9 +40,11 @@ export interface RecorderDeps {
   getFolder(chatId: string): Promise<string>;
   isOn(): boolean;
   send(news: TurnNews): void;
+  tellCopying(news: CopyNews): void;
   debugLog(...args: any[]): void;
   now?: () => number;
   timeoutMs?: number;
+  sayAfterMs?: number;
 }
 
 /** What is different now in the files that the turns of some chats changed. */
@@ -94,6 +98,11 @@ export class TurnRecorder {
     }
     const stop = new AbortController();
     const watch = setInterval(() => { if (isStopped()) stop.abort(new Error('The turn was stopped.')); }, STOP_CHECK_MS);
+    let isTold = false;
+    const slow = setTimeout(() => {
+      isTold = true;
+      this.deps.tellCopying({ chatId, id: turnId, isCopying: true });
+    }, this.deps.sayAfterMs ?? SAY_AFTER_MS);
     try {
       const folder = await fs.realpath(await this.deps.getFolder(chatId));
       turn.key = folderKey(folder);
@@ -107,6 +116,8 @@ export class TurnRecorder {
       turn.problem = this.explain(err, 'before', turn.key);
     } finally {
       clearInterval(watch);
+      clearTimeout(slow);
+      if (isTold) this.deps.tellCopying({ chatId, id: turnId, isCopying: false });
     }
   }
 

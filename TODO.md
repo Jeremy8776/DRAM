@@ -86,7 +86,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] A note on a changed line goes into the message box, with the file, the line and its text (`changes-lines.ts`). Nothing is sent by itself.
    - [x] Settings, Workspace: copies can be turned off or deleted. They are kept for 30 days, up to 1 GB for each folder. Without copies, the panel shows what the agent reported, and says why it cannot be undone.
    - [ ] DRAM makes no copies without git, of a whole drive or home folder, or of more than 20,000 files or 300 MB. Ignored files, installed packages, other git projects inside the folder, links and files over 20 MB are left out.
-   - [ ] The first copy of a large folder holds the first message back, for 30 seconds at most, and the chat does not say why.
+   - [x] The first copy of a large folder holds the first message back, for 30 seconds at most. After one second the chat says that DRAM copies the folder first.
    - [ ] A turn that is cut off because DRAM closes has no record, so it cannot be undone.
    - [ ] Engines that do not tell DRAM their folder have no Changes button.
    - [ ] Try undo with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used it.

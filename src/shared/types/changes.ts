@@ -10,6 +10,14 @@ export interface TurnNews {
   problem?: string;
 }
 
+/** Sent when the agent has to wait for a copy of the folder that takes long, and again when the wait is over. */
+export interface CopyNews {
+  chatId: string;
+  /** The turn that waits. */
+  id: string;
+  isCopying: boolean;
+}
+
 /** Kept with a reply, so that its changes can be opened again. */
 export type ReplyChanges = Omit<TurnNews, 'chatId'>;
 

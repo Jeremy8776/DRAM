@@ -140,6 +140,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getFolder,
     isOn: () => stateManager.get(KEEP_COPIES_KEY) !== false,
     send: (news) => windowManager.sendToRenderer('changes:turn', news),
+    tellCopying: (news) => windowManager.sendToRenderer('changes:copying', news),
     debugLog
   });
   const doneChecks = new DoneChecks({

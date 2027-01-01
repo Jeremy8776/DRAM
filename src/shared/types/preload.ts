@@ -1,5 +1,5 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
-import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
+import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
 import type { Brief, HandoverKind } from './handover.js';
@@ -100,6 +100,8 @@ export interface ChangesApi {
   size(): Promise<number>;
   deleteAll(): Promise<void>;
   onTurn(callback: (news: TurnNews) => void): Unsubscribe;
+  /** A turn waits for a copy of the folder, or has waited long enough. */
+  onCopying(callback: (news: CopyNews) => void): Unsubscribe;
 }
 
 /** The "Done when" check of each chat. */

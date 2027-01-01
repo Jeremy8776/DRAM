@@ -33,6 +33,16 @@ test('a turn is noted with the files that it added, changed and deleted', async 
     assert.deepEqual((await recorder.list('a')).turns.map(({ id, files: count }) => [id, count]), [['t1', 5]]);
 });
 
+test('the user is told that a turn waits for its copy, and only when that takes long', async (t) => {
+    const { makeRecorder, turn } = await makeFolder(t, { 'a.txt': 'a' });
+    const told = [];
+    const tellCopying = (each) => told.push(each);
+    await turn('t1', {}, { by: makeRecorder({ tellCopying, sayAfterMs: 60_000 }) });
+    assert.deepEqual(told, []);
+    await turn('t2', () => { assert.equal(told.at(-1).isCopying, false, 'the wait is over before the agent starts'); }, { by: makeRecorder({ tellCopying, sayAfterMs: 0 }) });
+    assert.deepEqual(told, [{ chatId: 'a', id: 't2', isCopying: true }, { chatId: 'a', id: 't2', isCopying: false }]);
+});
+
 test('a turn that changed nothing is not noted, and only its own chat sees a turn', async (t) => {
     const { recorder, turn, news } = await makeFolder(t, { 'a.txt': 'a' });
     await turn('t1', {});

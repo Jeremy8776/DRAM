@@ -31,7 +31,7 @@ export async function makeFolder(t, files = {}) {
     const makeRecorder = (extra = {}) => new TurnRecorder({
         place: path.join(root, 'data', 'copies'), data: path.join(root, 'data'), home: path.join(root, 'home'), env: process.env,
         getFolder: async (chatId) => options.folders[chatId] ?? folder,
-        isOn: () => options.isOn, send: (each) => news.push(each), debugLog: () => { }, ...extra
+        isOn: () => options.isOn, send: (each) => news.push(each), tellCopying: () => { }, debugLog: () => { }, ...extra
     });
     const recorder = makeRecorder();
     /** One turn of an agent that does this. */

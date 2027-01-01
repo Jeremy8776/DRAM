@@ -1,11 +1,12 @@
 /** Puts what a turn changed under its reply, when main has looked at the folder. */
-import type { TurnNews } from '../../shared/types/changes.js';
+import type { CopyNews, TurnNews } from '../../shared/types/changes.js';
 import { reportedFiles } from '../../shared/changed-files.js';
 import { filesText } from './changes-text.js';
 import { rememberChat } from './chats.js';
 import { reviewRemark } from './handover-text.js';
 import { addMessageTo, updateChangesButton } from './renderer.js';
 import { state } from './state.js';
+import { heardFrom, WORKING } from './turns.js';
 
 export const CHANGES_EVENT = 'dram:changes:turn';
 
@@ -36,7 +37,12 @@ function showChanges(session: any, { chatId, id, files, problem }: TurnNews): vo
     window.dispatchEvent(new CustomEvent(CHANGES_EVENT, { detail: { chatId } }));
 }
 
+/** The agent gets the message only after the copy, so the chat says what it waits for. */
+export const noteCopying = ({ id, isCopying }: CopyNews) => heardFrom(id, isCopying ? 'Copying the folder first, so that you can undo this turn' : WORKING);
+
 export function initChanges(): void {
     // The frames of a reply take this same way (listeners.ts). Without it, the news overtakes the reply it is about.
-    window.dram.changes.onTurn((news) => { void import('./socket.js').then(() => noteChanges(news)); });
+    const inOrder = <News>(take: (news: News) => void) => (news: News) => { void import('./socket.js').then(() => take(news)); };
+    window.dram.changes.onTurn(inOrder(noteChanges));
+    window.dram.changes.onCopying(inOrder(noteCopying));
 }

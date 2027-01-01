@@ -133,6 +133,11 @@ const dramApi = {
             const handler = (event, news) => callback(news);
             ipcRenderer.on('changes:turn', handler);
             return () => ipcRenderer.removeListener('changes:turn', handler);
+        },
+        onCopying: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('changes:copying', handler);
+            return () => ipcRenderer.removeListener('changes:copying', handler);
         }
     },
     checks: {
