@@ -20,6 +20,8 @@ import { findProgram, killTree, startProgram, stopProgram } from './acp-process.
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
 import { addToTranscript, failTurn, finishTurn, mergeToolCall, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
 import type { ChatFrame, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
+import { readImages } from './chat-images.js';
+import { TurnQueue } from './turn-queue.js';
 
 const PROTOCOL_VERSION = 1;
 const AUTH_REQUIRED = -32000;
@@ -60,12 +62,6 @@ interface Session {
   model: string | null;
 }
 
-/** Keeps the turns of one chat in order. `generation` changes on cancel, which drops waiting turns. */
-interface Lane {
-  generation: number;
-  tail: Promise<void>;
-}
-
 interface Running {
   child: ChildProcessWithoutNullStreams;
   rpc: RpcConnection;
@@ -86,7 +82,7 @@ export class AcpBackend implements GatewayEngine {
   private stops = 0;
   private sessions = new Map<string, Promise<Session>>();
   private sessionsById = new Map<string, Session>();
-  private lanes = new Map<string, Lane>();
+  private turns = new TurnQueue();
 
   constructor(agent: AcpAgent, deps: AcpDeps) {
     this.agent = agent;
@@ -131,7 +127,8 @@ export class AcpBackend implements GatewayEngine {
       case 'chat.send': {
         const runId = String(params.idempotencyKey || randomUUID());
         respond(true, { runId, status: 'started' });
-        this.queueTurn(String(params.sessionKey), runId, params);
+        const sessionKey = String(params.sessionKey);
+        void this.turns.add(sessionKey, (isCancelled) => this.runTurn(sessionKey, runId, params, isCancelled));
         return;
       }
       case 'chat.abort':
@@ -299,18 +296,6 @@ export class AcpBackend implements GatewayEngine {
 
   // ---- Turns --------------------------------------------------------------
 
-  private lane(sessionKey: string): Lane {
-    let lane = this.lanes.get(sessionKey);
-    if (!lane) this.lanes.set(sessionKey, lane = { generation: 0, tail: Promise.resolve() });
-    return lane;
-  }
-
-  private queueTurn(sessionKey: string, runId: string, params: any): void {
-    const lane = this.lane(sessionKey);
-    const { generation } = lane;
-    lane.tail = lane.tail.then(() => this.runTurn(sessionKey, runId, params, () => lane.generation !== generation));
-  }
-
   /** Never rejects: a failure is shown in the chat. */
   private async runTurn(sessionKey: string, runId: string, params: any, isCancelled: () => boolean): Promise<void> {
     const started = startTurn(runId, sessionKey);
@@ -353,7 +338,7 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private async cancel(sessionKey: string): Promise<void> {
-    this.lane(sessionKey).generation++;
+    this.turns.cancel(sessionKey);
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     const stopWaiting = session?.cancelTurn;
     if (!session?.turn || !stopWaiting) return;
@@ -439,11 +424,7 @@ function currentModel(result: any): string | null {
 
 function buildPrompt(params: any, accepts: { image?: boolean }, agentName: string): any[] {
   const text = String(params.message || '');
-  const images = (Array.isArray(params.attachments) ? params.attachments : []).map((attachment: any) => {
-    const match = /^data:([^;,]+)[^,]*;base64,(.+)$/s.exec(String(attachment?.content || ''));
-    if (!match) throw new Error(`DRAM could not read the attachment ${attachment?.fileName || ''}`.trim());
-    return { type: 'image', mimeType: match[1], data: match[2] };
-  });
+  const images = readImages(params).map((image) => ({ type: 'image', ...image }));
   if (images.length > 0 && !accepts.image) throw new Error(`${agentName} cannot read images. Remove the image and send again.`);
   return [...(text ? [{ type: 'text', text }] : []), ...images];
 }
