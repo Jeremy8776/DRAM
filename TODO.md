@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. Next: the rest of stage 1.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Next: stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -14,7 +14,7 @@ This list is prioritized for mission-critical readiness: secure-by-default behav
 
 Each stage is usable on its own. Finish one before starting the next.
 
-1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
+1. [x] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
    - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
    - [x] Prove it with Hermes first. On 01/01/2027 one prompt streamed into the DRAM window, with token counts, and quitting left no process behind.
    - [x] Test with a live agent (Hermes, 01/01/2027): a file edit denied and allowed on screen, a reply stopped part way, a chat reopened after a restart, and token counts equal to the agent's own log.
@@ -23,7 +23,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Find and start `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). A path or argument with `"`, `%`, `!` or a line break is refused, because cmd.exe cannot quote it safely.
    - [x] List agents from the public ACP registry (46 on 01/01/2027) and say which are installed (`listAgentOffers` in `acp-registry.ts`). Every entry is checked as untrusted, and the last good list is used offline. Nothing calls it yet: the picker in stage 2 will.
    - [x] Keep `http-rest-backend.ts` for plain model servers, which are not agents. It streams, stops, reports errors and token counts, and keeps the conversation in one file per chat (`chat-files.ts`), because the server forgets it.
-   - [ ] Try a real chat through it (Ollama or LM Studio), then register it with a place in Settings for the address, the model and the key.
+   - [x] Try a real chat through it. On 01/01/2027 a reply, a stop, a restart and a follow-up worked in the DRAM window with a local Ollama model, and the app left no process of its own behind. Servers saved under `modelServers.<id>` are registered at launch (`model-servers.ts`).
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
@@ -31,6 +31,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] DRAM's thinking level is not passed to ACP agents. Map it to the agent's `thought_level` option.
    - [ ] The message box shows DRAM's own model setting, not the model the agent uses.
    - [ ] Backend picker in the sidebar, with availability.
+   - [ ] A place in Settings to add a model server: address, model (list it with `getModels`) and key. Until then `modelServers.<id>` can only be set by hand.
    - [ ] Show the registry's agents in the picker. Ask before installing or running one, and show the full command. An agent with `match: 'name'` was found only by its program's name, so show its path too.
    - [ ] Agents installed with pnpm, bun, yarn or volta show as not installed (`acp-installed.ts`), and so do downloads whose program name includes the platform, such as `tool-windows-x64.exe`.
    - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
@@ -90,7 +91,7 @@ Each stage is usable on its own. Finish one before starting the next.
 
 - [x] **Implement Protocol Adapters**
   - [x] Extract OpenClaw logic into `openclaw-backend.ts` (WebSocket protocol).
-  - [x] Build `http-rest-backend.ts` for OpenAI-compatible model servers (Ollama, LM Studio, LocalAI). Not registered yet.
+  - [x] Build `http-rest-backend.ts` for OpenAI-compatible model servers (Ollama, LM Studio, LocalAI).
   - [x] Build `acp-backend.ts` for any agent that speaks ACP. It replaced the Ollama and NDJSON drafts.
 
 - [x] **Refactor `src/main/ipc-bridge.ts`**

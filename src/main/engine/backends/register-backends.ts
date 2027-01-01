@@ -11,6 +11,9 @@ import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
 import { ACP_AGENTS } from './acp-agents.js';
 import { AcpBackend } from './acp-backend.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
+import { createChatFiles } from './chat-files.js';
+import { HttpRestBackend } from './http-rest-backend.js';
+import { readModelServers } from './model-servers.js';
 import { OpenClawBackend } from './openclaw-backend.js';
 import { createSavedSessions } from './saved-sessions.js';
 
@@ -49,6 +52,14 @@ export function registerBackends(stateManager, windowManager, debugLog) {
       savedSessions: createSavedSessions(stateManager, agent.id),
       env,
       version: app.getVersion(),
+      debugLog
+    }));
+  }
+
+  for (const server of readModelServers(stateManager.get('modelServers'))) {
+    backendRegistry.registerEngine(new HttpRestBackend(server, {
+      send: (channel, data) => windowManager.sendToRenderer(channel, data),
+      chats: createChatFiles(path.join(app.getPath('userData'), 'chats', server.id)),
       debugLog
     }));
   }

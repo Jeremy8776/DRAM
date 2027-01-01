@@ -9,6 +9,7 @@ import test from 'node:test';
 
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
 import { HttpRestBackend } from '../runtime/main/engine/backends/http-rest-backend.js';
+import { readModelServers } from '../runtime/main/engine/backends/model-servers.js';
 import { TurnQueue } from '../runtime/main/engine/backends/turn-queue.js';
 
 const KEY = 'test-key-123';
@@ -260,4 +261,20 @@ test('a turn that fails does not block the queue', async () => {
     await assert.rejects(failed, /no/);
     assert.equal(await next, true);
     assert.equal(await queue.add('a', async (isCancelled) => isCancelled()), false);
+});
+
+test('saved servers are read one by one, and an incomplete one is left out', () => {
+    const baseUrl = 'http://127.0.0.1:11434';
+    assert.deepEqual(readModelServers({
+        good: { name: 'Mine', baseUrl, model: 'm', apiKey: KEY },
+        plain: { baseUrl, model: 'm' },
+        'Bad/Id': { baseUrl, model: 'm' },
+        file: { baseUrl: 'file:///c:/x', model: 'm' },
+        unfinished: { baseUrl },
+        empty: null
+    }), [
+        { id: 'server-good', name: 'Mine', baseUrl, model: 'm', apiKey: KEY },
+        { id: 'server-plain', name: '127.0.0.1:11434', baseUrl, model: 'm', apiKey: null }
+    ]);
+    for (const nothing of [undefined, null, 'x', []]) assert.deepEqual(readModelServers(nothing), []);
 });

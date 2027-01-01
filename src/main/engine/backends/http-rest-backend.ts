@@ -7,9 +7,6 @@
  * - One turn at a time in each chat. Every message ends with one `final` or `error` chat event.
  * - A failed message is not added to the conversation, so it cannot break the messages after it.
  * - DRAM does not start or stop the server. It only connects.
- *
- * shortcut: not in register-backends.ts yet. Add it there after a real chat has worked through it, with
- * a place in Settings for the address, the model and the key.
  */
 import { randomUUID } from 'crypto';
 import { failTurn, finishTurn, startTurn, translateUpdate } from './acp-translate.js';
