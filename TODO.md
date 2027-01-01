@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Next: stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -14,6 +14,10 @@ This list is prioritized for mission-critical readiness: secure-by-default behav
 
 Each stage is usable on its own. Finish one before starting the next.
 
+0. [x] **Safe and truthful.** What an agent sends cannot use DRAM's powers, and the interface says what really happened.
+   - [x] Links, drawings and canvas pages from a reply run nothing in DRAM's page, and the main process answers only that page (`markdown.ts`, `ipc-sender.ts`).
+   - [x] Every answer an agent offers is shown in its own words, and the pressed one goes back (`acp-permission.ts`, `dialog-choice.ts`). Forms that agents send are still to do.
+   - [x] Each chat waits, fails and stops on its own, and a long silence never ends a turn (`turns.ts`). Opening another chat keeps its messages.
 1. [x] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
    - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
    - [x] Prove it with Hermes first. On 01/01/2027 one prompt streamed into the DRAM window, with token counts, and quitting left no process behind.
@@ -26,10 +30,14 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Try a real chat through it. On 01/01/2027 a reply, a stop, a restart and a follow-up worked in the DRAM window with a local Ollama model, and the app left no process of its own behind. Servers saved under `modelServers.<id>` are registered at launch (`model-servers.ts`).
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
+   - [ ] Check a folder before an agent starts in it.
+   - [ ] Save chats, and give each one its own agent and folder. Today only the first tab survives a restart, and choosing another agent stops the one before. The picker needs this first.
+   - [ ] Show the model, modes, commands, title and context size that the agent sends, instead of DRAM's own model and thinking settings.
+   - [ ] Keep tool calls, file changes and plans as typed records in each message, not as one text that is deleted when the turn ends.
+   - [ ] One list of tool servers (MCP) for every agent. Brought forward from stage 4, because it needs no new page.
+   - [ ] The `usage` field that DRAM reads has left ACP's draft schema. Read its replacement before a second agent is registered.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] A stopped turn shows no token count, and neither does the first turn after a chat is reopened.
-   - [ ] DRAM's thinking level is not passed to ACP agents. Map it to the agent's `thought_level` option.
-   - [ ] The message box shows DRAM's own model setting, not the model the agent uses.
    - [ ] Backend picker in the sidebar, with availability.
    - [ ] A place in Settings to add a model server: address, model (list it with `getModels`) and key. Until then `modelServers.<id>` can only be set by hand.
    - [ ] Show the registry's agents in the picker. Ask before installing or running one, and show the full command. An agent with `match: 'name'` was found only by its program's name, so show its path too.
@@ -64,6 +72,7 @@ Each stage is usable on its own. Finish one before starting the next.
 
 ## P0 - Security and Safety (Blockers)
 
+- [ ] Move to a supported Electron version, and check it every quarter. Version 35 has been out of support since 02/09/2025.
 - [ ] Enforce outbound payload caps before `chat.send`:
   - [x] ~~Hard cap single attachment bytes to engine limits.~~
   - [x] ~~Hard cap total websocket frame payload to avoid `1009 Max payload size exceeded`.~~
@@ -108,30 +117,12 @@ Each stage is usable on its own. Finish one before starting the next.
 - [ ] Rename `app:discoverOpenClaw` IPC to `app:discoverBackend` with backend-type parameter.
 - [ ] Remove OpenClaw install flow from `ui-loader.ts` onboarding — replace with backend selection step.
 
-### UI — Sidebar Gateway Indicator (Top-Left Dropdown)
+### UI - Engine settings
 
-- [ ] Add backend selector to the existing connection popover in `sidebar.ts`:
-  - [ ] Dropdown listing available registered backends.
-  - [ ] Selecting an entry calls `gateway:switchEngine` IPC.
-  - [ ] Current backend name displayed in popover header.
-  - [ ] Call `window.dram.gateway.getEngines()`, `switchEngine()` and `onEngineChanged()` from the renderer (preload API is ready).
-- [ ] Show availability status per backend in dropdown (available / unavailable).
-- [ ] Show active backend in the indicator tooltip.
+The engine picker is in stage 2. There are no hand-made forms per backend: the picker and the options that each agent sends replace them (ETHOS rule 2).
 
-### UI — Settings → Gateway Tab
-
-- [ ] Rename Gateway tab to "Backend" or "Engine".
-- [ ] Replace OpenClaw-specific section with a generic backend management panel:
-  - [ ] Backend type selector (radio/dropdown): OpenClaw, Claude Code, Codex, Ollama, Pi, Custom.
-  - [ ] Per-backend config forms shown/hidden based on selection:
-    - [ ] OpenClaw: gateway endpoint, token, version, install/update, backup/restore.
-    - [ ] Claude Code: executable path, auth token, model override.
-    - [ ] Codex: API key, endpoint URL, model.
-    - [ ] Ollama: host URL (`http://localhost:11434`), selected model.
-    - [ ] Pi: API key, endpoint.
-    - [ ] Custom: URL, auth type (none/bearer/basic), headers JSON.
-  - [ ] "Test Connection" button per backend.
-  - [ ] Connection status indicator per backend.
+- [ ] Rename the Gateway tab to "Engine", and show the settings that the active engine reports.
+- [ ] Use `window.dram.gateway.getEngines()`, `switchEngine()` and `onEngineChanged()` for the picker. The preload API is ready.
 - [ ] Add "Connection Quality" metric to the gateway popover (latency, last ping).
 
 ## P1 - Reliability and UX
@@ -179,12 +170,7 @@ Each stage is usable on its own. Finish one before starting the next.
 - [x] ~~LOC policy compliance (warn >500, fail >700):~~
   - [x] ~~Refactor oversized modules to pass `npm run check:loc`.~~
   - [x] ~~Keep all source files below warn threshold.~~
-- [ ] LOC audit — flag borderline files for splitting:
-  - [ ] `skills-installers.ts` (41KB — almost certainly over 700 LOC — AUDIT NOW).
-  - [ ] `settings.ts` (590 lines — 12 lines from hard limit — SPLIT BEFORE NEXT ADDITION).
-  - [ ] `rate-limits.ts` (21KB — audit LOC count).
-  - [ ] `chat-handler.ts` (19KB — audit LOC count).
-  - [ ] `wizard.ts` (19KB — audit LOC count).
+- [ ] Add `resources/` to `check:loc`, with a limit per file that may only go down. `canvas.impl.js`, `core.impl.js` and `socket.impl.js` are far over the limit and are not counted today.
 - [ ] Move `normalizeModelId` / `toProviderModelId` into `src/shared/` — currently duplicated in:
   - [ ] `src/renderer/app.ts`
   - [ ] `src/main/ipc/gateway.ts`
