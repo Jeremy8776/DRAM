@@ -18,7 +18,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
    - [x] Prove it with Hermes first. On 01/01/2027 one prompt streamed into the DRAM window, with token counts, and quitting left no process behind.
    - [ ] Test with a live agent: a permission request on screen, stopping a reply, and a chat reopened after a restart. So far only the fake agent covers a permission request and a stop.
-   - [ ] Find `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). Needed before the registry list.
+   - [x] Count cached input in the token figures. Agents report it in different ways, so `readUsage` in `acp-translate.ts` works it out from the total.
+   - [x] Find and start `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). A path or argument with `"`, `%`, `!` or a line break is refused, because cmd.exe cannot quote it safely.
    - [ ] List agents from the public ACP registry (46 on 01/01/2027). Ask before installing or running one.
    - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.

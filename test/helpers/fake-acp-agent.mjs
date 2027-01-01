@@ -60,6 +60,10 @@ const behaviours = {
         process.stderr.write(`answer:${JSON.stringify(answer)}\n`);
         return { stopReason: 'cancelled' };
     },
+    async pid(sessionId) {
+        say(sessionId, String(process.pid));
+        return { stopReason: 'end_turn' };
+    },
     async deaf() { return new Promise(() => { }); },
     async crash() {
         process.stderr.write('out of memory\n');
@@ -68,6 +72,13 @@ const behaviours = {
     async child(sessionId) {
         const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
         say(sessionId, String(child.pid));
+        return { stopReason: 'end_turn' };
+    },
+    // Starts a program that opens the input it inherits, as git does, while the agent waits for its next message.
+    async inherit(sessionId) {
+        const child = spawn(process.execPath, ['-e', 'process.stdin; process.exit()'], { stdio: ['inherit', 'ignore', 'ignore'] });
+        const code = await new Promise((resolve) => child.on('exit', resolve));
+        say(sessionId, `exit ${code}`);
         return { stopReason: 'end_turn' };
     }
 };
