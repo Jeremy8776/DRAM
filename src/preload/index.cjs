@@ -181,6 +181,12 @@ const dramApi = {
         replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
         forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
     },
+    modelServers: {
+        list: () => safeInvoke('modelServers:list'),
+        look: (form) => safeInvoke('modelServers:look', form),
+        save: (model) => safeInvoke('modelServers:save', model),
+        remove: (id) => safeInvoke('modelServers:remove', id)
+    },
     agents: {
         list: () => safeInvoke('agents:list'),
         resolve: (target) => safeInvoke('agents:resolve', target),

@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
+import { isSecretName } from '../../brain/tool-server-list.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
@@ -39,7 +40,7 @@ import { createChatFiles } from './chat-files.js';
 import { createImageFiles } from './image-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
 import { HttpRestBackend } from './http-rest-backend.js';
-import { readModelServers } from './model-servers.js';
+import { keepModelServers, ModelServerLibrary } from './model-server-library.js';
 import { OpenClawBackend } from './openclaw-backend.js';
 import { createSavedSessions } from './saved-sessions.js';
 
@@ -100,7 +101,7 @@ async function askSecret(stateManager, windowManager, name: string, title: strin
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -202,14 +203,18 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     debugLog
   });
 
-  for (const server of readModelServers(stateManager.get('modelServers'))) {
-    backendRegistry.registerEngine(new HttpRestBackend(server, {
+  const modelServers = new ModelServerLibrary({
+    engines: backendRegistry,
+    createEngine: (server) => new HttpRestBackend(server, {
       send: (channel, data) => windowManager.sendToRenderer(channel, data, server.id),
       chats: createChatFiles(path.join(chatFolder, server.id)),
       images: createImageFiles(path.join(chatFolder, server.id, 'images')),
       debugLog
-    }));
-  }
+    }),
+    ...keepModelServers(stateManager),
+    debugLog
+  });
+  modelServers.register();
 
   const saved = stateManager.get(ENGINE_SETTING_KEY);
   const engineId = typeof saved === 'string' && backendRegistry.hasEngine(saved) ? saved : DEFAULT_ENGINE_ID;
@@ -242,11 +247,11 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     open: (file) => shell.openPath(file),
     servers: toolServers,
     secrets: {
-      names: () => secureStorage.secretNames(),
+      names: () => secureStorage.secretNames().filter(isSecretName),
       canKeep: () => secureStorage.isEncryptionAvailable(),
       replace: async (name) => await askSecret(stateManager, windowManager, name, `Secret ${name}`) !== null,
       forget: (name) => secureStorage.deleteSecret(name)
     }
   };
-  return { chats, library, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };
+  return { chats, library, modelServers, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

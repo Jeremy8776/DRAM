@@ -275,7 +275,8 @@ export class HttpRestBackend implements GatewayEngine {
     this.deps.send('socket:status', 'disconnected');
   }
 
-  private async listModels(): Promise<string[]> {
+  /** Asks the server. Rejects with a reason that the user can read. */
+  async listModels(): Promise<string[]> {
     const response = await this.fetch('/models', { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     if (!response.ok) throw await this.refusal(response);
     const list: any = await response.json().catch(() => null);

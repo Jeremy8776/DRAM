@@ -2,6 +2,7 @@
  * Model Settings Tab
  * Enhanced with clear thinking/reasoning differentiation
  */
+import { renderModelServers } from '../model-servers.js';
 import { state } from '../../../modules/state.js';
 import { renderRange, renderSection, renderSwitch, renderInputWithAction, renderSecureKey } from '../../../modules/ui-components.js';
 
@@ -93,6 +94,7 @@ export function renderModelTab(cloudModelOptionsHtml, localModelOptionsHtml) {
         subtitle: 'Configure primary and local inference engines.',
         content: processingContent
     })}
+            ${renderModelServers()}
             ${renderSection({
         title: 'Context Options',
         subtitle: 'Fine-tune inference behavior and routing constraints.',

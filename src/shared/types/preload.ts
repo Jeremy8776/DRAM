@@ -4,6 +4,7 @@ import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
 import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
+import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
 import type { ToolOverview } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
@@ -154,6 +155,16 @@ export interface ToolsApi {
   forgetSecret(name: string): Promise<void>;
 }
 
+/** Plain model servers. A key goes in with `look`, and nothing gives it back. */
+export interface ModelServersApi {
+  list(): Promise<ModelServerList>;
+  /** Asks the server for its models. Nothing is saved. */
+  look(form: ModelServerForm): Promise<ModelServerLook>;
+  /** Saves the server of the last look, with this model. Gives the id of its engine. */
+  save(model: string): Promise<string>;
+  remove(id: string): Promise<void>;
+}
+
 export interface CanvasApi {
   getStatus(): Promise<any>;
   sendA2UIAction(action: Dict): Promise<any>;
@@ -186,6 +197,7 @@ export interface DramBridgeApi {
   compare: CompareApi;
   worktrees: WorktreesApi;
   tools: ToolsApi;
+  modelServers: ModelServersApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

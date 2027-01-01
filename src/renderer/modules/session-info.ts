@@ -47,6 +47,11 @@ export const setOption = (chatId: string, optionId: string, value: string | bool
 /** Asks for one subagent to stop. The others go on, and so does the agent of the chat. */
 export const stopSubagent = (chatId: string, childId: string) => ask('stop', 'chat.stopChild', { sessionKey: chatId, childId });
 
+/** The engine is not the same any more, so what it said before no longer counts. */
+export function forgetInfo(engineId: string): void {
+    for (const [chatId, message] of known) if (message.engineId === engineId) known.delete(chatId);
+}
+
 export function infoOf(chatId: string): SessionInfo | null {
     const message = known.get(chatId);
     return message && message.engineId === engineOf(chatId)?.id ? message.info : null;
