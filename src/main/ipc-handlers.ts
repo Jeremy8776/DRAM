@@ -3,7 +3,7 @@
  * 
  * Complies with Golden Rule: Modular structure, files under 500 lines.
  */
-import { app } from 'electron';
+import { app, Notification } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { registerBridgeHandlers } from './ipc-bridge.js';
@@ -22,6 +22,7 @@ import { registerWindowHandlers } from './ipc/window.js';
 import { registerMigrationHandlers } from './ipc/migration.js';
 import { registerAgentHandlers } from './ipc/agents.js';
 import { registerChatHandlers } from './ipc/chats.js';
+import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
@@ -64,7 +65,18 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
 
   // Gateway engines, and the chats that each belong to one.
   const { chats, library } = registerBackends(stateManager, windowManager, debugLog);
-  registerChatHandlers(ipc, windowManager, debugLog, chats);
+  const notices = new ChatNotices({
+    create: (options) => new Notification(options),
+    getSound: () => stateManager.get(CHAT_SOUND_KEY),
+    onOpen: (chatId) => {
+      windowManager.focusMainWindow();
+      windowManager.sendToRenderer('chats:open', chatId);
+    },
+    debugLog
+  });
+  // A press on one that stays behind would do nothing.
+  app.on('before-quit', () => notices.clearAll());
+  registerChatHandlers(ipc, windowManager, debugLog, chats, notices);
   registerAgentHandlers(ipc, library);
 
   // Secure internal bridge

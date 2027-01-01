@@ -29,6 +29,7 @@ export function renderSidebar() {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"></path>
             </svg>
+            <span class="chat-count hidden" id="chat-count"></span>
         </button>
         <button class="nav-item" id="btn-show-usage" title="Usage & Costs">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

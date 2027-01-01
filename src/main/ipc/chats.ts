@@ -1,14 +1,17 @@
 /**
  * DRAM IPC - Saved chats: the list, what was said in each, and which engine and folder each one uses.
  */
+import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import type { ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
+import type { AgentChat, ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { ChatIndex } from '../chats/chat-index.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry, GatewayEngine } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
 import { validateString } from '../ipc-validation.js';
+import { isChatNews } from '../notify.js';
+import type { ChatNotices } from '../notify.js';
 
 const CHAT_ID = /^[\w:-]{1,100}$/;
 const MAX_TITLE = 200;
@@ -20,13 +23,15 @@ export interface ChatDeps {
   getDefaultFolder(): Promise<string>;
 }
 
+const isFolder = async (folder: string) => Boolean((await fs.stat(folder).catch(() => null))?.isDirectory());
+
 const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: engine.name, ...capabilitiesOf(engine) });
 
 /** Work without a word counts too: the agent may have changed something in the folder. */
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
   && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool'))));
 
-export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder }: ChatDeps) {
+export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder }: ChatDeps, notices: ChatNotices) {
   const find = (id: unknown): ChatRecord => {
     const chat = typeof id === 'string' ? index.get(id) : null;
     if (!chat) throw new Error('DRAM does not have this chat.');
@@ -71,7 +76,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     }
     if (place?.folder !== undefined) {
       const folder = validateString(place.folder, 1000);
-      if (!path.isAbsolute(folder) || !(await fs.stat(folder).catch(() => null))?.isDirectory()) throw new Error('This folder does not exist.');
+      if (!path.isAbsolute(folder) || !await isFolder(folder)) throw new Error('This folder does not exist.');
       changes.folder = folder;
     }
     forget(chat);
@@ -89,9 +94,46 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     const chat = typeof id === 'string' ? index.get(id) : null;
     if (!chat) return;
     forget(chat);
+    notices.clear(chat.id);
     await messages.save(chat.id, []);
     index.remove(chat.id);
   });
+
+  /** What the last list had to offer. Only a chat from there can be opened, so the interface names no folder. */
+  let offered: { engineId: string; folder: string; chats: AgentChat[] } | null = null;
+
+  /** The chats that the agent of this chat keeps itself, in the folder of this chat. */
+  ipc.handle('chats:listFromAgent', async (_event, id) => {
+    offered = null;
+    const chat = find(id);
+    const engine = registry.engineFor(chat.id);
+    const folder = chat.folder ?? await getDefaultFolder();
+    if (!engine.listOwnChats) throw new Error(`${engine.name} cannot list its chats.`);
+    if (!await isFolder(folder)) throw new Error("This chat's folder does not exist any more.");
+    const list = await engine.listOwnChats(folder);
+    offered = { engineId: engine.id, folder, chats: list.chats };
+    return { ...list, agentName: engine.name, folder };
+  });
+
+  ipc.handle('chats:openFromAgent', async (_event, ownId) => {
+    const own = offered?.chats.find((each) => each.id === ownId);
+    if (!offered || !own) throw new Error('This chat is not in the list any more. Open the list again.');
+    const { engineId, folder } = offered;
+    // At once, so that a second press does not open it twice.
+    offered = { ...offered, chats: offered.chats.filter((each) => each !== own) };
+    const id = `chat-${randomUUID()}`;
+    const { tellsHistory } = await registry.getEngine(engineId).adoptChat!(id, own.id);
+    index.add({ id, title: own.title || 'New chat', engineId, folder, started: true });
+    return { id, tellsHistory };
+  });
+
+  ipc.handle('chats:notify', async (_event, id, news) => {
+    if (!isChatNews(news)) throw new Error('Invalid news');
+    const chat = find(id);
+    notices.show(chat.id, chat.title, news);
+  });
+
+  ipc.handle('chats:clearNotice', async (_event, id) => notices.clear(validateString(id, 100)));
 
   ipc.handle('chats:getMessages', async (_event, id) => messages.load(find(id).id));
 

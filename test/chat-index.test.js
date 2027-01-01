@@ -36,10 +36,11 @@ function open(root) {
     });
     const handlers = new Map();
     const sent = [];
+    const cleared = [];
     registerChatHandlers({ handle: (channel, handler) => handlers.set(channel, handler) }, { sendToRenderer: (...args) => sent.push(args) }, () => { }, {
         index, registry, messages: createChatFiles(path.join(root, 'messages')), getDefaultFolder: async () => root
-    });
-    return { index, registry, engines, sent, invoke: (channel, ...args) => handlers.get(`chats:${channel}`)({}, ...args) };
+    }, { show() { }, clear: (id) => cleared.push(id) });
+    return { index, registry, engines, sent, cleared, invoke: (channel, ...args) => handlers.get(`chats:${channel}`)({}, ...args) };
 }
 
 const say = (role, content, extra = {}) => ({ role, content, ...extra });
@@ -62,8 +63,8 @@ test('chats, their messages and the open tabs are there after a restart', async 
     const { createdAt, updatedAt, ...two } = saved.chats.find(({ id }) => id === 'two');
     assert.ok(createdAt <= updatedAt);
     assert.deepEqual(two, { id: 'two', title: 'Fix the door', engineId: 'b', folder: root, started: true });
-    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', usesFolder: true, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' });
-    assert.deepEqual(saved.engines[1], { id: 'b', name: 'B', usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' });
+    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', usesFolder: true, sharesChats: false, listsChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' });
+    assert.deepEqual(saved.engines[1], { id: 'b', name: 'B', usesFolder: false, sharesChats: false, listsChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' });
     assert.deepEqual(await second.invoke('getMessages', 'two'), [say('user', 'hello'), say('note', 'by DRAM'), say('assistant', 'hi')]);
     assert.deepEqual(await second.invoke('getMessages', 'one'), []);
 });
@@ -125,7 +126,7 @@ test('wrong requests change nothing', async (t) => {
 
 test('deleting a chat removes what was said, and deleting it twice is no error', async (t) => {
     const root = await folder(t);
-    const { index, engines: [, b], invoke } = open(root);
+    const { index, engines: [, b], cleared, invoke } = open(root);
     await invoke('create', 'one', 'New chat');
     await invoke('place', 'one', { engineId: 'b' });
     await invoke('saveMessages', 'one', [say('user', 'hello')]);
@@ -134,6 +135,7 @@ test('deleting a chat removes what was said, and deleting it twice is no error',
     assert.deepEqual(index.list(), []);
     assert.deepEqual(await fs.readdir(path.join(root, 'messages')), []);
     assert.deepEqual(b.requests, [['sessions.reset', { key: 'one' }]]);
+    assert.deepEqual(cleared, ['one'], 'its notification goes too');
 });
 
 test('each chat reaches its own agent, and a switch stops only an agent that no open chat uses', async (t) => {

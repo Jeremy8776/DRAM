@@ -10,7 +10,7 @@
  * - Switches run one at a time, so a quick second switch cannot leave an engine running unowned.
  */
 import { EventEmitter } from 'events';
-import type { EngineCapabilities } from '../../../shared/types/chat.js';
+import type { AgentChatList, EngineCapabilities } from '../../../shared/types/chat.js';
 
 /**
  * Defines the execution tier of the gateway engine.
@@ -105,6 +105,17 @@ export interface GatewayEngine {
   getModels(): Promise<ModelInfo[]>;
 
   /**
+   * The chats in this folder that the engine keeps itself and DRAM does not have. For an engine with `listsChats`.
+   */
+  listOwnChats?(folder: string): Promise<AgentChatList>;
+
+  /**
+   * Makes one of those the engine's side of a chat in DRAM. `tellsHistory` is false when the engine will not
+   * say what was said in it.
+   */
+  adoptChat?(chatId: string, ownId: string): Promise<{ tellsHistory: boolean }>;
+
+  /**
    * Optional usage data tracking.
    */
   getUsageData?(): Promise<any>;
@@ -120,7 +131,7 @@ export interface GatewayEngine {
   getEmbeddedToken?(): string | null;
 }
 
-const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' };
+const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', listsChats: false };
 
 export const capabilitiesOf = (engine: GatewayEngine): EngineCapabilities => ({ ...NO_CAPABILITIES, ...engine.getCapabilities?.() });
 
@@ -163,6 +174,11 @@ export class BackendRegistry extends EventEmitter {
 
   hasEngine(engineId: string): boolean {
     return this.engines.has(engineId);
+  }
+
+  /** Throws when DRAM does not have it. */
+  getEngine(engineId: string): GatewayEngine {
+    return this.requireEngine(engineId);
   }
 
   getRegisteredEngines(): GatewayEngine[] {

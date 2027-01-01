@@ -102,6 +102,15 @@ const dramApi = {
             const handler = (event, chat) => callback(chat);
             ipcRenderer.on('chats:changed', handler);
             return () => ipcRenderer.removeListener('chats:changed', handler);
+        },
+        listFromAgent: (id) => safeInvoke('chats:listFromAgent', id),
+        openFromAgent: (ownId) => safeInvoke('chats:openFromAgent', ownId),
+        notify: (id, news) => safeInvoke('chats:notify', id, news),
+        clearNotice: (id) => safeInvoke('chats:clearNotice', id),
+        onOpen: (callback) => {
+            const handler = (event, id) => callback(id);
+            ipcRenderer.on('chats:open', handler);
+            return () => ipcRenderer.removeListener('chats:open', handler);
         }
     },
     agents: {

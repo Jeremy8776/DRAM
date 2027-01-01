@@ -5,6 +5,7 @@ import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { renderMarkdown } from './markdown.js';
+import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
@@ -199,6 +200,7 @@ export function addMessageTo(sessionId, role, content, { streaming = false, scro
     const msg = { id: crypto.randomUUID(), role, content, streaming, meta, parts };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
+    announceActivity();
     if (sessionId === state.currentSessionId) {
         renderMessage(msg);
         if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;

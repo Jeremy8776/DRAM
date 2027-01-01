@@ -3,6 +3,7 @@
  * Processes streaming chunks, tool calls, and lifecycle events.
  */
 import { addText, addThought, addTool, hasWork, readToolData, setPlan } from '../../shared/message-parts.js';
+import { announceActivity } from './chat-activity.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import {
@@ -90,6 +91,7 @@ function replyOf(runId, session, isOnScreen) {
         if (runId) replies.set(runId, reply);
         session.messages.push(reply);
         if (isOnScreen) renderMessage(reply);
+        announceActivity();
     }
     return reply;
 }
@@ -112,6 +114,7 @@ function addWork(runId, sessionId, add) {
 /** Nothing more will be added to this reply, so a step that still ran is not finished. */
 function closeReply(reply, isOnScreen) {
     reply.streaming = false;
+    announceActivity();
     if (isOnScreen) followWork(reply);
 }
 
@@ -267,6 +270,7 @@ export function handleChatEvent(payload) {
     }
 
     if (done) {
+        if (state_event !== 'aborted') targetSession.isUnseen = true;
         rememberChat(sessionId);
         if (reply) {
             closeReply(reply, isCurrentTab);
@@ -294,6 +298,7 @@ export function handleChatEvent(payload) {
         }
 
         endRun();
+        announceActivity();
 
         const usage = payload?.meta?.usage || payload?.usage;
         if (usage === null && reply) {

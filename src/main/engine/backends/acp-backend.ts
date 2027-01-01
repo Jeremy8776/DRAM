@@ -12,6 +12,7 @@
  */
 import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
+import type { AgentChatList } from '../../../shared/types/chat.js';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
@@ -26,6 +27,7 @@ import { METHOD_NOT_FOUND, RpcError } from './acp-rpc.js';
 import type { RpcConnection } from './acp-rpc.js';
 import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
+import { canListSessions, listSessions } from './acp-session-list.js';
 import { changeRemark, describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
 import { failTurn, finishTurn, mergeToolCall, noteFrame, startTurn, translateUpdate } from './acp-translate.js';
@@ -46,7 +48,7 @@ export interface AcpDeps extends OpeningDeps {
   /** An empty folder to start the program in. */
   getStartFolder(): Promise<string>;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
-  savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
+  savedSessions: { get(sessionKey: string): string | null; ids(): string[]; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
   /** The agent gave the chat a title. */
   nameChat(sessionKey: string, title: string): void;
   env: NodeJS.ProcessEnv;
@@ -115,7 +117,20 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, listsChats: canListSessions(this.running?.capabilities) };
+  }
+
+  /** Names the folder to the agent, but opens nothing in it. */
+  async listOwnChats(folder: string): Promise<AgentChatList> {
+    const { rpc, capabilities } = this.connection();
+    if (!canListSessions(capabilities)) throw new Error(`${this.name} cannot list its chats.`);
+    return listSessions(rpc, folder, this.deps.savedSessions.ids());
+  }
+
+  /** The agent is asked for the chat when DRAM shows it, in the same way as for any saved chat. */
+  async adoptChat(chatId: string, ownId: string): Promise<{ tellsHistory: boolean }> {
+    await this.deps.savedSessions.set(chatId, ownId);
+    return { tellsHistory: Boolean(this.connection().capabilities.loadSession) };
   }
 
   async getModels(): Promise<ModelInfo[]> {

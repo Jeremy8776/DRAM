@@ -4,7 +4,7 @@
 import { state } from '../../../modules/state.js';
 import { elements } from '../../../modules/elements.js';
 import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updateInfobar } from '../../../modules/renderer.js';
-import { expectHistory, showHistory } from '../../../modules/chat-history.js';
+import { expectHistory, historyFailed, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
@@ -706,6 +706,10 @@ function handleResponse(msg) {
             if (isTransientDisconnect) {
                 log.debug('Ignoring transient disconnected RPC response:', msg.id || '(no id)', msg.error?.message);
                 return;
+            }
+            if (String(msg.id).startsWith('history-')) {
+                historyLoadPending = null;
+                historyFailed(String(msg.error?.message || 'The agent could not open this chat.'));
             }
             const isAuthError = errorMessage.includes('unauthorized') || errorMessage.includes('auth');
             if (isAuthError) {

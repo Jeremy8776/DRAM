@@ -1,9 +1,10 @@
 /**
- * DRAM Listeners - UI Prompts from Main
+ * DRAM Listeners - UI Prompts from Main. A question that names its chat goes to that chat, and the others
+ * are shown in a dialog.
  */
 import { showChoiceDialog } from '../../components/dialog-choice.js';
 import { closeDialog, showConfirmDialog, showNoteDialog, showTextPrompt } from '../../components/dialog.js';
-import { state } from '../state.js';
+import { addQuestion, withdrawQuestion } from '../questions.js';
 
 export function setupUiPromptListeners() {
     if (typeof window.dram?.on !== 'function') return;
@@ -14,7 +15,11 @@ export function setupUiPromptListeners() {
         const requestId = payload?.requestId;
         if (!requestId) return;
         if (payload.kind === 'withdraw') {
-            if (requestId === shownRequestId) closeDialog();
+            if (!withdrawQuestion(requestId) && requestId === shownRequestId) closeDialog();
+            return;
+        }
+        if (payload.sessionKey && (payload.kind === 'choice' || payload.kind === 'secret')) {
+            addQuestion(payload);
             return;
         }
         shownRequestId = requestId;
@@ -33,9 +38,7 @@ export function setupUiPromptListeners() {
             }
 
             if (kind === 'choice') {
-                const asking = state.sessions.find(({ id }) => id === payload.sessionKey);
-                const from = asking && asking.id !== state.currentSessionId ? asking.name : '';
-                const value = await showChoiceDialog({ ...payload, from });
+                const value = await showChoiceDialog(payload);
                 await window.dram.util.respondPrompt({ requestId, value, cancelled: value === null });
                 return;
             }

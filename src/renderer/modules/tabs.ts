@@ -1,7 +1,10 @@
 /**
  * DRAM - Tab System Module
  */
-import { addSession, closeChat, deleteChat, newId, saveTabs } from './chats.js';
+import { addSession, closeChat, deleteChat, newId, reopen, saveTabs } from './chats.js';
+import { STATUS_TEXT } from './chat-status.js';
+import { statusOfChat } from './chat-watch.js';
+import { dropQuestions } from './questions.js';
 import { state } from './state.js';
 import { clearMessageView, renderMessage } from './renderer.js';
 import { showRunActivity } from './chat-handler.js';
@@ -45,8 +48,16 @@ export function initTabs() {
         elements.tabsList.addEventListener('drop', handleDrop);
     }
 
-    window.addEventListener('dram:chat:changed', renderTabs);
+    for (const name of ['dram:chat:changed', 'dram:chat:status']) window.addEventListener(name, renderTabs);
+    window.dram.chats.onOpen((id) => { void openFromNotice(id); });
     switchTab(state.currentSessionId);
+}
+
+/** The user pressed a notification. Its chat may be closed by now. */
+async function openFromNotice(id) {
+    if (!await reopen(id)) return;
+    document.getElementById('btn-show-chat')?.click();
+    switchTab(id);
 }
 
 export function createNewTab() {
@@ -93,6 +104,7 @@ export function removeTab(sessionId, event = null) {
 
     // Nobody could see or stop an agent that goes on in a closed chat.
     stopChat(sessionId);
+    dropQuestions(sessionId);
     const wasActive = state.currentSessionId === sessionId;
     const [closed] = state.sessions.splice(index, 1);
 
@@ -118,12 +130,14 @@ export async function deleteTab(sessionId) {
 export function renderTabs() {
     if (!elements.tabsList) return;
 
+    const mark = (status) => (status === 'idle' ? ''
+        : `<span class="chat-mark ${status}" role="img" aria-label="${STATUS_TEXT[status]}" title="${STATUS_TEXT[status]}"></span>`);
     elements.tabsList.innerHTML = state.sessions.map((session, index) => `
         <div class="chat-tab ${session.id === state.currentSessionId ? 'active' : ''}" 
              data-id="${escapeHtml(session.id)}"
              data-index="${index}"
              draggable="true">
-            <span class="tab-name">${escapeHtml(session.name)}</span>
+            ${mark(statusOfChat(session.id))}<span class="tab-name">${escapeHtml(session.name)}</span>
             <span class="tab-close" data-id="${escapeHtml(session.id)}">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
                     <line x1="18" y1="6" x2="6" y2="18"></line>

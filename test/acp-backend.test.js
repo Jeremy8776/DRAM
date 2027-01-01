@@ -26,7 +26,7 @@ function setup(t, { options = {}, saved = {}, askUser = async () => null, usageF
         getWorkingFolder: async () => path.dirname(AGENT),
         folderGuard: { allow: async () => true },
         toolServers: NO_TOOL_SERVERS,
-        savedSessions: { get: (key) => saved[key] ?? null, set: async (key, id) => { saved[key] = id; } },
+        savedSessions: { get: (key) => saved[key] ?? null, ids: () => Object.values(saved), set: async (key, id) => { saved[key] = id; } },
         nameChat: (...title) => titles.push(title),
         lateQuietMs: 300,
         env: { ...process.env, FAKE_ACP: JSON.stringify(options) },
@@ -103,6 +103,20 @@ test('a saved chat is reopened with its history, which is not streamed as a new 
     assert.deepEqual(sent.filter(([, { event }]) => event !== 'session'), []);
     assert.equal((await chat('hello')).usage, null, 'not known, which is not the same as nothing');
     assert.equal(saved.main, 'old');
+});
+
+test('a chat that the agent keeps itself is listed once it runs, and opens with what was said', async (t) => {
+    const cwd = path.dirname(AGENT);
+    const list = [{ sessionId: 'own-1', cwd, title: 'From the terminal' }, { sessionId: 'own-2', cwd: path.join(cwd, 'gone') }, { sessionId: 'mine', cwd }];
+    const { backend, saved, request } = setup(t, { options: { list }, saved: { main: 'mine' } });
+    assert.equal(backend.getCapabilities().listsChats, false, 'not known before it runs');
+    await assert.rejects(backend.listOwnChats(cwd), /not running/);
+    await backend.initialize();
+    assert.equal(backend.getCapabilities().listsChats, true);
+    assert.deepEqual(await backend.listOwnChats(cwd), { chats: [{ id: 'own-1', title: 'From the terminal', updatedAt: null }], hasMore: false });
+    assert.deepEqual(await backend.adoptChat('chat-1', 'own-1'), { tellsHistory: true });
+    assert.equal(saved['chat-1'], 'own-1');
+    assert.equal((await request('chat.history', { sessionKey: 'chat-1' })).data.messages[1].content, 'Earlier answer');
 });
 
 test('the history has the same record of the work, whether it was live or replayed', async (t) => {

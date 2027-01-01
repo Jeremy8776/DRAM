@@ -63,11 +63,12 @@ async function getStartFolder(agentId: string): Promise<string> {
 }
 
 /** Asks for a secret that one of the user's files names, and keeps it. Null when there is none to use. */
-async function askSecret(stateManager, windowManager, name: string, serverName: string, signal: AbortSignal): Promise<string | null> {
+async function askSecret(stateManager, windowManager, name: string, serverName: string, sessionKey: string, signal: AbortSignal): Promise<string | null> {
   const { secureStorage } = stateManager;
   if (!secureStorage.isEncryptionAvailable()) return null;
   const answer = await requestUiPrompt(windowManager, {
     kind: 'secret',
+    sessionKey,
     title: `Secret for "${serverName}"`,
     message: `This tool server needs the secret ${name}. DRAM keeps it encrypted on this computer, and gives it to an agent together with the server.`,
     confirmText: 'Save'
@@ -95,7 +96,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     findProgram: (command) => findProgram(command, env),
     secrets: {
       get: (name) => stateManager.secureStorage.getSecret(name),
-      ask: (name, serverName, signal) => askSecret(stateManager, windowManager, name, serverName, signal)
+      ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, serverName, chatId, signal)
     }
   });
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {

@@ -2,6 +2,7 @@
  * DRAM Listeners - Settings
  * Main settings module - imports specialized handlers from sub-modules
  */
+import { announceActivity } from '../chat-activity.js';
 import { elements } from '../elements.js';
 import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
@@ -81,6 +82,8 @@ export function setupSettingsListeners(on) {
                 if (elements.viewChatContainer) elements.viewChatContainer.classList.add('active');
                 if (elements.inputZone) elements.inputZone.classList.remove('hidden');
                 if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.remove('hidden');
+                // The user looks at the chat again.
+                announceActivity();
 
                 import('../voice-mode.js').then(m => {
                     if (m.isVoiceActive) m.restoreVoiceMode?.();
@@ -231,6 +234,10 @@ export function setupSettingsListeners(on) {
 
     on(elements.settingTray, 'change', async (e) => {
         await window.dram.storage.set('settings.minimizeToTray', e.target.checked);
+    });
+
+    on(document.getElementById('setting-chat-sound'), 'change', async (e) => {
+        await window.dram.storage.set('interface.chatSound', e.target.value);
     });
 
     on(elements.settingAdvancedMode, 'change', async (e) => {

@@ -12,6 +12,8 @@ export function createSavedSessions(stateManager: any, engineId: string) {
       const id = all()[sessionKey];
       return typeof id === 'string' ? id : null;
     },
+    /** The agent sessions that some chat in DRAM has. */
+    ids: (): string[] => Object.values(all()),
     /** Null forgets the chat. The oldest chats are forgotten when there are too many. */
     async set(sessionKey: string, sessionId: string | null): Promise<void> {
       const entries = Object.entries(all()).filter(([name]) => name !== sessionKey);

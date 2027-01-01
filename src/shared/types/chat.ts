@@ -37,9 +37,30 @@ export interface EngineCapabilities {
   sendsInfo: boolean;
   /** Which tools it has: DRAM's one list of tool servers, its own that DRAM does not touch, or none. */
   tools: 'shared' | 'own' | 'none';
+  /** Can list the chats that it keeps itself, and open one in DRAM. Known only while it runs. */
+  listsChats: boolean;
 }
 
 export interface ChatEngine extends EngineCapabilities {
   id: string;
   name: string;
+}
+
+/** What can happen in a chat that the user should know when they are not looking. */
+export type ChatNews = 'blocked' | 'failed' | 'finished';
+
+/** A chat that an agent keeps itself, and DRAM does not have. */
+export interface AgentChat {
+  /** The agent's own name for it. */
+  id: string;
+  /** Empty when the agent gave none. */
+  title: string;
+  updatedAt: number | null;
+}
+
+export interface AgentChatList {
+  /** The newest first. */
+  chats: AgentChat[];
+  /** True when the agent has more than DRAM asked for. */
+  hasMore: boolean;
 }

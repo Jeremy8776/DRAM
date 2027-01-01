@@ -7,6 +7,7 @@
  */
 import { hasWork } from '../../shared/message-parts.js';
 import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
+import { announceActivity } from './chat-activity.js';
 import { setDefaultEngine, setEngines } from './chat-engines.js';
 import { state } from './state.js';
 
@@ -97,7 +98,12 @@ export async function refreshEngines(): Promise<void> {
     announceChange();
 }
 
-export const listChats = async () => (await api().list()).chats;
+/** Also learns again what each engine can do, because some of that is known only while it runs. */
+export async function listChats(): Promise<ChatRecord[]> {
+    const { chats, engines, defaultEngineId } = await api().list();
+    setEngines(engines, defaultEngineId);
+    return chats;
+}
 
 /** Brings a saved chat back as a tab. Returns false when it is gone. */
 export async function reopen(id: string): Promise<boolean> {
@@ -159,7 +165,8 @@ export function forgetMessages(id: string): void {
     clearTimeout(waiting.get(id));
     waiting.delete(id);
     const session = find(id);
-    if (session) session.isUnreadable = false;
+    if (session) Object.assign(session, { isUnreadable: false, isUnseen: false });
+    announceActivity();
     api()?.saveMessages(id, []).catch(report('clear a chat'));
 }
 

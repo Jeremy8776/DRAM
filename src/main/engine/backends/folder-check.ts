@@ -12,6 +12,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import { KeyedQueue } from '../../keyed-queue.js';
 import { shorten, visible } from './acp-permission.js';
 import type { PermissionQuestion } from './acp-permission.js';
 import { HARMLESS_GIT_SETTINGS, WATCHED_GIT, WATCHED_PATHS } from './folder-watch-list.js';
@@ -48,13 +49,14 @@ export interface FolderGuard {
 
 export function createFolderApprovals(stateManager: any): FolderApprovals {
   const key = 'folderApprovals';
+  const writes = new KeyedQueue();
   const all = (): Record<string, string> => stateManager.get(key) || {};
   return {
     get: (file) => (typeof all()[file] === 'string' ? all()[file] : null),
-    async add(hashes) {
+    add: (hashes) => writes.run(key, async () => {
       const others = Object.entries(all()).filter(([file]) => !(file in hashes));
       await stateManager.set(key, Object.fromEntries([...others, ...Object.entries(hashes)].slice(-MAX_APPROVALS)));
-    }
+    })
   };
 }
 
@@ -188,8 +190,8 @@ export function folderQuestion(agentName: string, folder: string, findings: Fold
 }
 
 export function createFolderGuard(approvals: FolderApprovals): FolderGuard {
-  /** One folder at a time, so that two chats in the same folder give one question, not two. */
-  let last: Promise<unknown> = Promise.resolve();
+  /** One chat at a time in each project, so that two chats there give one question, not two. */
+  const queue = new KeyedQueue();
 
   async function check(folder: string, agentName: string, ask: Ask, signal?: AbortSignal): Promise<boolean> {
     const unreadable = new Set<string>();
@@ -205,10 +207,12 @@ export function createFolderGuard(approvals: FolderApprovals): FolderGuard {
   }
 
   return {
-    allow(folder, agentName, ask, signal) {
-      const answer = last.then(() => check(folder, agentName, ask, signal));
-      last = answer.catch(() => undefined);
-      return answer;
+    async allow(folder, agentName, ask, signal) {
+      const project = (await foldersToCheck(folder)).folders.at(-1)!;
+      return queue.run(project, () => check(folder, agentName, ask, signal), signal).catch((err) => {
+        if (signal?.aborted) return false;
+        throw err;
+      });
     }
   };
 }

@@ -106,19 +106,6 @@ export class TrayManager {
   }
 
   /**
-   * Show a balloon notification (Windows only)
-   */
-  showNotification(title, content) {
-    if (process.platform === 'win32') {
-      this.tray.displayBalloon({
-        title: title,
-        content: content,
-        iconType: 'info'
-      });
-    }
-  }
-
-  /**
    * Destroy the tray icon
    */
   destroy() {

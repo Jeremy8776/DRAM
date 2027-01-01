@@ -52,6 +52,9 @@ if (!gotTheLock) {
   let quitCleanupStarted = false;
   let processCleanupBound = false;
 
+  // Windows shows notifications only for an app with a name. This one is on the shortcut that the installer makes.
+  if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.dram.desktop' : process.execPath);
+
   const forceStopEngines = () => {
     for (const engine of backendRegistry.getUsedEngines()) {
       try {

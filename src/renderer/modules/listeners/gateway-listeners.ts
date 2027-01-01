@@ -109,6 +109,8 @@ function reportLostTurns(engineId) {
             closeReplies(sessionId);
             addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**', { meta: { failed: true } });
         }
+        // Work that went on after a turn, or that another app asked for, ends here too.
+        for (const { id } of state.sessions) if (!engineId || engineIdOf(id) === engineId) closeReplies(id);
     }, 500);
 }
 

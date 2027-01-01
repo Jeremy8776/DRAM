@@ -472,6 +472,8 @@ export async function syncSettingsPageUI() {
         // Interface Tab
         const settingTrayDash = document.getElementById('setting-tray');
         const settingAdvancedDash = document.getElementById('setting-advanced-mode');
+        const settingChatSound = document.getElementById('setting-chat-sound') as HTMLSelectElement | null;
+        if (settingChatSound) settingChatSound.value = getSetting('interface.chatSound') || 'silent';
         if (settingTrayDash) settingTrayDash.checked = getSetting('settings.minimizeToTray') || false;
         if (settingAdvancedDash) {
             const advanced = getSetting('settings.advancedMode') || false;

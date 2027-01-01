@@ -1,9 +1,11 @@
 /** The list of every chat that DRAM keeps, to open one again or delete it. */
 import type { ChatRecord } from '../../shared/types/chat.js';
-import { getEngines } from '../modules/chat-engines.js';
+import { engineOf, getEngines } from '../modules/chat-engines.js';
 import { listChats, reopen } from '../modules/chats.js';
 import { humanizeError } from '../modules/errors.js';
+import { state } from '../modules/state.js';
 import { deleteTab, switchTab } from '../modules/tabs.js';
+import { showAgentChats } from './agent-chats.js';
 import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { showToast } from './dialog-toast.js';
 import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
@@ -54,6 +56,13 @@ export async function showSavedChats(): Promise<void> {
     add(box, 'h3', 'dialog-choice-title', 'Saved chats');
     const list = add(box, 'ul', 'saved-chats-list');
     for (const chat of chats) addRow(list, chat);
+    const chatId = state.currentSessionId;
+    const agent = engineOf(chatId);
+    if (agent?.listsChats) {
+        const more = add(add(box, 'div', 'dialog-choice-buttons'), 'button', 'dialog-choice-button', `Open a chat from ${agent.name}...`) as HTMLButtonElement;
+        more.type = 'button';
+        more.addEventListener('click', () => { void showAgentChats(chatId, agent.name); });
+    }
 
     overlay.addEventListener('click', (event) => { if (event.target === overlay) closeDialog(); });
     const handleEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDialog(); };

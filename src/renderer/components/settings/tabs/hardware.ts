@@ -1,7 +1,7 @@
 /**
  * Hardware / Desktop Settings Tab
  */
-import { renderSwitch, renderSection } from '../../../modules/ui-components.js';
+import { renderSwitch, renderSection, renderSelect } from '../../../modules/ui-components.js';
 
 export function renderHardwareTab() {
     const uxContent = `
@@ -14,6 +14,17 @@ export function renderHardwareTab() {
         id: 'setting-tray',
         label: 'System Tray Presence',
         description: 'Minimize application to notification area on close.'
+    })}
+        ${renderSelect({
+        id: 'setting-chat-sound',
+        label: 'Sound for Chats',
+        description: 'Play the Windows notification sound when a chat that you are not looking at has news.',
+        value: 'silent',
+        options: [
+            { value: 'silent', text: 'Never' },
+            { value: 'questions', text: 'Only when a chat asks something' },
+            { value: 'all', text: 'When a chat asks, fails or finishes' }
+        ]
     })}
     `;
 

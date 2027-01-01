@@ -7,6 +7,7 @@ export class Node {
     /** escapeHtml writes text and reads it back as HTML. */
     set textContent(text) { this.innerHTML = String(text); }
     addEventListener() { }
+    dispatchEvent() { }
     querySelector() { return null; }
     /** Understands only what renderer.ts asks for. */
     querySelectorAll(selector) {

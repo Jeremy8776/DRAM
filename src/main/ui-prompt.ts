@@ -1,12 +1,14 @@
 /**
- * Asks the user a question in DRAM's own window and waits for the answer.
+ * Asks the user a question in DRAM's own window and waits for the answer. A question with a `sessionKey` is
+ * shown in that chat, and any other one in a dialog.
  *
  * Invariants:
- * - Questions are shown one at a time, because the interface holds a single dialog.
+ * - Each chat shows one question at a time, and so does the dialog. None of them waits for another.
  * - Every question settles: it is answered, or it rejects when it is withdrawn or times out. Only a
  *   question without a `signal` has a time limit. The owner of a signal withdraws its own.
  */
 import { randomUUID } from 'crypto';
+import { KeyedQueue } from './keyed-queue.js';
 
 const UI_PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -17,12 +19,11 @@ export interface UiAnswer {
 }
 
 const waiting = new Map<string, { resolve(answer: UiAnswer): void; reject(err: Error): void }>();
-let lastPrompt: Promise<unknown> = Promise.resolve();
+const queue = new KeyedQueue();
 
 function show(windowManager: any, payload: any, signal?: AbortSignal): Promise<UiAnswer> {
     const mainWindow = windowManager?.getMainWindow?.();
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.reject(new Error('UI not available'));
-    if (signal?.aborted) return Promise.reject(new Error('UI prompt withdrawn'));
 
     const requestId = randomUUID();
     return new Promise<UiAnswer>((resolve, reject) => {
@@ -48,16 +49,8 @@ function show(windowManager: any, payload: any, signal?: AbortSignal): Promise<U
 }
 
 export function requestUiPrompt(windowManager: any, payload: any, signal?: AbortSignal): Promise<UiAnswer> {
-    const answer = lastPrompt.then(() => show(windowManager, payload, signal));
-    lastPrompt = answer.catch(() => undefined);
-    if (!signal) return answer;
-    // A withdrawn question must not wait for its turn in the queue.
-    const withdrawn = new Promise<never>((_resolve, reject) => {
-        const stop = () => reject(new Error('UI prompt withdrawn'));
-        if (signal.aborted) stop();
-        else signal.addEventListener('abort', stop, { once: true });
-    });
-    return Promise.race([answer, withdrawn]);
+    return queue.run(String(payload?.sessionKey ?? ''), () => show(windowManager, payload, signal), signal)
+        .catch((err) => { throw signal?.aborted ? new Error('UI prompt withdrawn') : err; });
 }
 
 /** Takes the interface's answer. Returns false when nobody is waiting for it any more. */

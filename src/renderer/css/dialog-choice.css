@@ -16,7 +16,7 @@
     animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.dialog-choice :is(h3, p, pre) {
+:is(.dialog-choice, .question-card) :is(h3, p, pre) {
     margin: 0;
     overflow-wrap: anywhere;
 }
@@ -34,7 +34,6 @@
     white-space: pre-wrap;
 }
 
-.dialog-choice-from,
 .dialog-choice-raw summary {
     font-size: 12px;
     color: var(--text-secondary, #aaa);

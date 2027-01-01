@@ -9,6 +9,7 @@ import type { MessagePart } from '../../shared/types/message-parts.js';
 import { addMessageTo, clearMessages, renderMessage } from './renderer.js';
 import { elements } from './elements.js';
 import { state } from './state.js';
+import { addSystemMessage } from './utils.js';
 
 let request: { sessionKey: string; shown: Set<any> } | null = null;
 
@@ -25,6 +26,13 @@ function workOf(text: string, parts: MessagePart[], withWork: any[]): MessagePar
     if (hasWork(parts)) return parts;
     const at = withWork.findIndex((msg) => msg.content.trim() === text.trim());
     return at < 0 ? parts : withWork.splice(at, 1)[0].parts;
+}
+
+/** Opening a saved chat failed. Without this, the user would look at an empty chat and not know why. */
+export function historyFailed(reason: string) {
+    const isOnScreen = request?.sessionKey === state.sessionKey;
+    request = null;
+    if (isOnScreen && state.messages.length === 0) addSystemMessage(elements, reason);
 }
 
 /** `chatId` is the chat that the messages say they belong to, when they do. */

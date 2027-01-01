@@ -1,4 +1,4 @@
-/** Questions to the user are shown one at a time and always settle. */
+/** Each chat shows one question at a time, no chat waits for another, and every question settles. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -23,6 +23,21 @@ test('a second question waits for the first answer', async () => {
     assert.equal(answerUiPrompt({ requestId: sent[1].requestId, confirmed: false }), true);
     assert.equal((await second).confirmed, false);
     assert.equal(answerUiPrompt({ requestId: sent[1].requestId, confirmed: true }), false);
+});
+
+test('two chats ask at the same time, and can be answered in either order', async () => {
+    const { sent, windowManager } = setup();
+    const ask = (sessionKey, message) => requestUiPrompt(windowManager, { kind: 'choice', sessionKey, message }, new AbortController().signal);
+    const [a, b, a2] = [ask('a', 'a1'), ask('b', 'b1'), ask('a', 'a2')];
+    await settled();
+    assert.deepEqual(sent.map(({ message }) => message), ['a1', 'b1'], 'the second question of a chat waits');
+    answerUiPrompt({ requestId: sent[1].requestId, value: 'for b' });
+    assert.equal((await b).value, 'for b');
+    answerUiPrompt({ requestId: sent[0].requestId, value: 'for a' });
+    assert.equal((await a).value, 'for a');
+    await settled();
+    answerUiPrompt({ requestId: sent[2].requestId, value: 'again' });
+    assert.equal((await a2).value, 'again');
 });
 
 test('a withdrawn question closes its dialog and cannot be answered', async () => {

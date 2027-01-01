@@ -6,6 +6,7 @@
  * - A turn ends when its engine says so, when the user stops it, or when the connection is lost. Time alone
  *   never ends one, because an agent may work for an hour. A long silence is only reported.
  */
+import { announceActivity } from './chat-activity.js';
 import { hideTypingIndicator, showTypingIndicator, updateTypingStatus } from './renderer.js';
 import { state } from './state.js';
 
@@ -51,6 +52,7 @@ export function beginTurn(turn: Pick<Turn, 'requestId' | 'runId' | 'sessionId' |
     turns.push(added);
     listen(added);
     showTurn();
+    announceActivity();
 }
 
 /** The engine took the request, and may have picked its own id for the run. */
@@ -90,5 +92,6 @@ function endWhere(matches: (turn: Turn) => boolean): Turn[] {
     for (const turn of ended) clearTimeout(turn.silence);
     turns = turns.filter((turn) => !ended.includes(turn));
     showTurn();
+    if (ended.length > 0) announceActivity();
     return ended;
 }

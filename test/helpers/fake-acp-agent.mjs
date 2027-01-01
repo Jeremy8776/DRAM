@@ -225,7 +225,7 @@ const methods = {
         }
         return {
             protocolVersion: options.protocolVersion ?? 1,
-            agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
+            agentCapabilities: options.capabilities ?? { ...(options.list ? { sessionCapabilities: { list: {} } } : {}), loadSession: true, promptCapabilities: { image: true } },
             ...(options.agentInfo ? { agentInfo: options.agentInfo } : {}),
             authMethods: options.authMethods ?? []
         };
@@ -255,6 +255,11 @@ const methods = {
         // The end of a replay, which some agents send after their answer.
         if (options.slowReplay) setTimeout(() => say(sessionId, 'Earlier answer'), 20);
         return setup(sessionId);
+    },
+    // Gives every chat it has, two at a time. It does not look at the folder, as a careless agent would not.
+    'session/list': ({ cursor = '0' }) => {
+        const next = Number(cursor) + 2;
+        return { sessions: options.list.slice(Number(cursor), next), ...(next < options.list.length || options.endless ? { nextCursor: String(options.endless ? 0 : next) } : {}) };
     },
     'session/resume': ({ sessionId, mcpServers }) => {
         given.set(sessionId, mcpServers);

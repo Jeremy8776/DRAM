@@ -1,5 +1,5 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
-import type { ChatEngine, ChatMessage, ChatRecord } from './chat.js';
+import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } from './chat.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
 
@@ -55,6 +55,15 @@ export interface ChatsApi {
   getMessages(id: string): Promise<ChatMessage[]>;
   saveMessages(id: string, messages: ChatMessage[]): Promise<void>;
   onChanged(callback: (chat: ChatRecord) => void): Unsubscribe;
+  /** The chats that the agent of this chat keeps itself, in the folder of this chat. */
+  listFromAgent(id: string): Promise<AgentChatList & { agentName: string; folder: string }>;
+  /** Takes one of the last list into DRAM. `id` is its new name here. */
+  openFromAgent(ownId: string): Promise<{ id: string; tellsHistory: boolean }>;
+  /** Shows a notification outside the window. */
+  notify(id: string, news: ChatNews): Promise<void>;
+  clearNotice(id: string): Promise<void>;
+  /** The user pressed a notification. */
+  onOpen(callback: (id: string) => void): Unsubscribe;
 }
 
 export interface CanvasApi {

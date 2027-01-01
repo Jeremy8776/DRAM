@@ -17,7 +17,10 @@ import { setupEventListeners, setupIpcListeners, shutdownAllListeners } from './
 import { setupStateBridge } from './modules/state-bridge.js';
 import { initTabs } from './modules/tabs.js';
 import { loadChats } from './modules/chats.js';
+import { initChatWatch } from './modules/chat-watch.js';
 import { initChatBar } from './components/chat-bar.js';
+import { initChatList } from './components/chat-list.js';
+import { initQuestionCard } from './components/question-card.js';
 import { renderAgentOptions } from './components/agent-options.js';
 import { refreshCommandMenu } from './components/command-menu.js';
 import { renderContextMeter } from './components/context-meter.js';
@@ -252,6 +255,9 @@ async function init() {
 
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
+    initChatWatch();
+    initQuestionCard();
+    await initChatList();
     initChatBar();
     initSessionInfo(() => {
       refreshMainDisplay();

@@ -33,6 +33,9 @@
         <!-- Sidebar (Injected by JS) -->
         <aside id="sidebar-container" class="sidebar"></aside>
 
+        <!-- The open chats, sorted by what needs the user (components/chat-list.ts) -->
+        <nav id="chat-list" class="chat-list hidden" aria-label="Open chats"></nav>
+
         <!-- Main Viewport -->
         <main class="viewport">
             <!-- Chat View -->
@@ -40,6 +43,12 @@
                 <header class="top-bar">
                     <div class="top-bar-content">
                         <div id="chat-tabs-bar" class="chat-tabs-bar">
+                            <button id="btn-chat-list" class="add-tab-btn" title="Show the list of chats" aria-label="List of chats" aria-controls="chat-list" aria-expanded="false">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M4 6h16M4 12h11M4 18h7"></path>
+                                </svg>
+                            </button>
                             <div id="chat-tabs-list" class="chat-tabs-list"></div>
                             <button id="btn-add-tab" class="add-tab-btn" title="New Chat">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -101,6 +110,8 @@
                                 </div>
                                 <div id="thinking-content" class="thinking-content"></div>
                             </div>
+                            <!-- What the agent of this chat asks (components/question-card.ts) -->
+                            <div id="question-card" class="question-card-place" aria-live="polite"></div>
                             <div class="command-container">
                                 <textarea id="message-input" placeholder="Ask DRAM Engine..."></textarea>
                                 <div id="voice-inline-ui" class="voice-inline-ui hidden">

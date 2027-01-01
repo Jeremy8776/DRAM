@@ -10,6 +10,7 @@
  */
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
+import { KeyedQueue } from '../keyed-queue.js';
 import { redactSensitiveText } from '../redact.js';
 import { shorten, visible } from '../engine/backends/acp-permission.js';
 import type { PermissionQuestion } from '../engine/backends/acp-permission.js';
@@ -57,7 +58,7 @@ export interface ToolServerDeps {
   stateManager: any;
   findProgram(command: string): Promise<string | null>;
   /** `ask` gives null when the user gave no value, or when it could not be kept safely. */
-  secrets: { get(name: string): string | null; ask(name: string, serverName: string, signal: AbortSignal): Promise<string | null> };
+  secrets: { get(name: string): string | null; ask(name: string, serverName: string, chatId: string, signal: AbortSignal): Promise<string | null> };
 }
 
 interface FileState extends ToolServerList {
@@ -104,8 +105,9 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
   let good: ToolServerList = EMPTY_LIST;
   const opened = new Map<string, { list: string; mistake: string | null }>();
   const used = new Set<string>();
-  /** One chat at a time, so that two chats do not ask about the same server. */
-  let last: Promise<unknown> = Promise.resolve();
+  /** One chat at a time for each server, so that two chats do not ask about the same one. */
+  const servers = new KeyedQueue();
+  const writes = new KeyedQueue();
 
   async function read(): Promise<FileState> {
     try {
@@ -128,10 +130,10 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     return Object.hasOwn(all, id) ? all[id] : null;
   };
   /** Keeps the newest when there is a limit. */
-  const save = (key: string, id: string, value: unknown, max = Infinity) => {
+  const save = (key: string, id: string, value: unknown, max = Infinity) => writes.run(key, async () => {
     const others = Object.entries(stateManager.get(key) || {}).filter(([each]) => each !== id);
-    return stateManager.set(key, Object.fromEntries([...others, [id, value]].slice(-max)));
-  };
+    await stateManager.set(key, Object.fromEntries([...others, [id, value]].slice(-max)));
+  });
 
   /** Gives the reason as text when the server cannot be used. */
   async function prepare(server: ToolServer, chat: ToolChat, ask: Ask, signal: AbortSignal): Promise<ReadyToolServer | string> {
@@ -149,7 +151,7 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
 
     const found = new Map<string, string>();
     for (const secret of new Set(Object.values(server.values).flatMap(secretsIn))) {
-      const value = secrets.get(secret) ?? await secrets.ask(secret, name, signal);
+      const value = secrets.get(secret) ?? await secrets.ask(secret, name, chat.id, signal);
       if (!value || signal.aborted) return `the secret ${secret} is not saved in DRAM.`;
       found.set(secret, value);
       used.add(value);
@@ -161,17 +163,20 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
   async function choose(chat: ToolChat, ask: Ask, signal: AbortSignal) {
     const { mistake, ...list } = await read();
     const before: { names: string[]; told: string[] } = (!chat.isNew && saved('chatTools', chat.id)) || { names: [], told: [] };
-    const servers: ReadyToolServer[] = [];
+    const ready: ReadyToolServer[] = [];
     const leftOut: LeftOut[] = [...list.leftOut];
     for (const server of list.servers) {
       if (signal.aborted) break;
-      const result = await prepare(server, chat, ask, signal);
+      const result = await servers.run(server.name, () => prepare(server, chat, ask, signal), signal).catch((err) => {
+        if (signal.aborted) return 'the chat was stopped.';
+        throw err;
+      });
       if (typeof result === 'string') leftOut.push({ name: server.name, why: result });
-      else servers.push(result);
+      else ready.push(result);
     }
     if (signal.aborted) return { servers: [], remarks: [] };
 
-    const names = servers.map(({ name }) => name);
+    const names = ready.map(({ name }) => name);
     const gone = before.names.filter((name) => !names.includes(name)).map((name) => `"${name}"`);
     const remarks = [
       ...(mistake ? [mistake] : []),
@@ -181,15 +186,11 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     opened.set(chat.id, { list: JSON.stringify(list), mistake });
     if (names.length + before.names.length + remarks.length > 0) await save('chatTools', chat.id, { names, told: remarks }, MAX_CHATS);
     // A chat that opens again after each restart must not fill up with the same remark.
-    return { servers, remarks: remarks.filter((remark) => !before.told.includes(remark)) };
+    return { servers: ready, remarks: remarks.filter((remark) => !before.told.includes(remark)) };
   }
 
   return {
-    choose(chat, ask, signal) {
-      const answer = last.then(() => choose(chat, ask, signal));
-      last = answer.catch(() => undefined);
-      return answer;
-    },
+    choose,
     async news(chatId) {
       const known = opened.get(chatId);
       if (!known) return null;
