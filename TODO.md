@@ -5,7 +5,7 @@
 > ANY model, agent, or platform interacting with this codebase MUST read this document first to understand the current state, and MUST update it when completing tasks or discovering new technical debt. Do not rely on ephemeral chat history for roadmap context.
 >
 > **[CURRENT SESSION CONTEXT]**
-> *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by `ollama launch <agent>`, local daemons, and direct APIs.
+> *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
 > *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. Hermes opened, reopened and closed a session, but no prompt has been sent yet. Next: a first real chat, then the rest of stage 1.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
