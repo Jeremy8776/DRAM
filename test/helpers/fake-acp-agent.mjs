@@ -104,7 +104,19 @@ const change = (sessionId, text) => {
 };
 const rest = (prompt) => prompt[0].text.slice(prompt[0].text.indexOf(' ') + 1);
 
+/** What the agent does for each message that DRAM sends by itself. */
+const nextSteps = new Map();
+
 const behaviours = {
+    // Does the first of a JSON list of prompts now, and each next one when a check of DRAM fails.
+    script(sessionId, prompt) {
+        nextSteps.set(sessionId, JSON.parse(rest(prompt)));
+        return behaviours.DRAM(sessionId);
+    },
+    DRAM(sessionId) {
+        const text = nextSteps.get(sessionId)?.shift() ?? 'hello';
+        return behaviours[text.split(' ')[0]](sessionId, [{ type: 'text', text }]);
+    },
     async change(sessionId, prompt) {
         change(sessionId, rest(prompt));
         say(sessionId, 'Changed.');

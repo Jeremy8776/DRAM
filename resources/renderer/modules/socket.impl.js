@@ -15,6 +15,7 @@ import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/ch
 import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
 import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
 import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
+import { stopCheck } from '../../../modules/checks.js';
 import { forgetMessages } from '../../../modules/chats.js';
 import { isInfoResponse, receiveInfo, receiveInfoResponse, usesDramModel } from '../../../modules/session-info.js';
 import { logger } from '../../../modules/logger.js';
@@ -818,6 +819,7 @@ export function resetChat() {
 
     console.log('[Socket] Resetting chat session:', state.sessionKey);
 
+    stopCheck(state.currentSessionId);
     sendGatewayRequest('sessions.reset', { key: state.sessionKey }, 'reset');
     endTurns((id) => id === state.currentSessionId);
 

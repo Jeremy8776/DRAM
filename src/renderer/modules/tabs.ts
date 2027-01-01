@@ -1,6 +1,7 @@
 /**
  * DRAM - Tab System Module
  */
+import { stopCheck } from './checks.js';
 import { addSession, closeChat, deleteChat, newId, reopen, saveTabs } from './chats.js';
 import { STATUS_TEXT } from './chat-status.js';
 import { statusOfChat } from './chat-watch.js';
@@ -103,6 +104,7 @@ export function removeTab(sessionId, event = null) {
     if (index === -1) return;
 
     // Nobody could see or stop an agent that goes on in a closed chat.
+    stopCheck(sessionId);
     stopChat(sessionId);
     dropQuestions(sessionId);
     const wasActive = state.currentSessionId === sessionId;

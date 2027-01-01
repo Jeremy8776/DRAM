@@ -10,6 +10,11 @@ import type { ChatMessage } from '../../../shared/types/chat.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
+import { readSavedChecks } from '../../checks/check-words.js';
+import { DoneChecks } from '../../checks/done-check.js';
+import { readPrints } from '../../checks/protected-files.js';
+import { runCommand } from '../../checks/run-command.js';
+import { withChecks } from '../../checks/turn-hooks.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
@@ -32,6 +37,8 @@ const DEFAULT_ENGINE_ID = 'openclaw';
 const ADDED_AGENTS_KEY = 'addedAgents';
 /** The user's choice to have copies made, so that a turn can be undone. On until it is turned off. */
 const KEEP_COPIES_KEY = 'interface.keepCopies';
+/** The "Done when" check of each chat. */
+const CHECKS_KEY = 'doneChecks';
 /** Old copies are removed when DRAM has started and has time. */
 const CLEAN_UP_AFTER_MS = 60_000;
 
@@ -82,7 +89,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -114,13 +121,25 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     send: (news) => windowManager.sendToRenderer('changes:turn', news),
     debugLog
   });
+  const doneChecks = new DoneChecks({
+    saved: { get: () => readSavedChecks(stateManager.get(CHECKS_KEY)), set: (all) => stateManager.set(CHECKS_KEY, all) },
+    getFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    // Without the API keys that are saved in DRAM, as for an agent.
+    run: (command, folder, signal) => runCommand(command, folder, signal, env),
+    readPrints,
+    send: (message) => windowManager.sendToRenderer('checks:message', message),
+    tell: (news) => windowManager.sendToRenderer('checks:changed', news),
+    debugLog
+  });
   index.on('removed', ({ id, folder }) => {
+    doneChecks.forget(id).catch((err) => debugLog('[Checks] Could not forget a check:', err.message));
     if (folder) turnRecorder.forgetChat(folder, id).catch((err) => debugLog('[Copies] Could not forget a chat:', err.message));
   });
   setTimeout(() => { void turnRecorder.cleanUp(); }, CLEAN_UP_AFTER_MS).unref();
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
     send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
     askUser: async (question, signal) => {
+      doneChecks.noteQuestion(question.sessionKey);
       const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
       return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
     },
@@ -130,7 +149,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
-    turnRecorder,
+    turnRecorder: withChecks(turnRecorder, doneChecks),
     env,
     version: app.getVersion(),
     debugLog
@@ -176,5 +195,5 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager)
   };
-  return { chats, library, turnRecorder };
+  return { chats, library, turnRecorder, doneChecks };
 }

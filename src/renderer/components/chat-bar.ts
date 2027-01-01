@@ -6,6 +6,7 @@
  */
 import type { ChatRecord } from '../../shared/types/chat.js';
 import { engineIdOf, engineOf } from '../modules/chat-engines.js';
+import { CHECK_EVENT, checkOf } from '../modules/checks.js';
 import { getDefaultFolder, getProblem, placeChat } from '../modules/chats.js';
 import { elements } from '../modules/elements.js';
 import { humanizeError } from '../modules/errors.js';
@@ -14,6 +15,7 @@ import { isWaiting } from '../modules/turns.js';
 import { addSystemMessage } from '../modules/utils.js';
 import { showAgents } from './agents-window.js';
 import { toggleChanges } from './changes-panel.js';
+import { showCheckDialog } from './check-dialog.js';
 import { showChoiceDialog } from './dialog-choice.js';
 import { add } from './dialog-utils.js';
 import { showToast } from './dialog-toast.js';
@@ -81,23 +83,34 @@ function render() {
     const bar = document.getElementById('chat-bar');
     const chat: (ChatRecord & { id: string }) | undefined = current();
     if (!bar || !chat) return;
+    // The buttons are made again, and the keyboard must not lose its place.
+    const focused = [...bar.children].indexOf(document.activeElement!);
     const engine = engineOf(chat.id);
     const folder = chat.folder || getDefaultFolder();
     const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
     bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${chat.started ? '. Press to add or manage agents' : ''}${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, chat.started, () => chooseAgent(chat.id), showAgents));
     if (engine?.usesFolder) {
         bar.append(makeButton('Folder', lastPart(folder), folder, chat.started, () => chooseFolder(chat.id, folder)));
+        const check = checkOf(chat.id);
+        const done = add(bar, 'button', 'chat-bar-button chat-bar-check') as HTMLButtonElement;
+        done.type = 'button';
+        done.title = check?.isOn ? `After each turn that changes a file, DRAM runs this here:\n${check.command}` : 'Name a command that must pass. DRAM runs it after each turn that changes a file';
+        add(done, 'span', 'chat-bar-label', 'Done when');
+        add(done, 'span', 'chat-bar-command', check?.isOn ? check.command : 'not set');
+        done.addEventListener('click', () => showCheckDialog(chat.id));
         const changes = add(bar, 'button', 'chat-bar-button chat-bar-changes', 'Changes') as HTMLButtonElement;
         changes.type = 'button';
         changes.title = 'Show what each turn changed in the folder, and undo it';
         changes.addEventListener('click', () => toggleChanges(chat.id));
     }
+    (bar.children[focused] as HTMLElement | undefined)?.focus();
 }
 
 export function initChatBar() {
     document.getElementById('btn-saved-chats')?.addEventListener('click', () => { void showSavedChats(); });
     window.addEventListener('dram:session:changed', render);
     window.addEventListener('dram:chat:changed', render);
+    window.addEventListener(CHECK_EVENT, render);
     render();
     const problem = getProblem();
     if (problem) addSystemMessage(elements, problem);

@@ -9,6 +9,7 @@
  * - What a chat was when it opened is not news.
  */
 import { onActivity } from './chat-activity.js';
+import { hasFailedCheck, isChecking } from './checks.js';
 import { hasFailed, isNews, statusOf } from './chat-status.js';
 import type { ChatStatus } from './chat-status.js';
 import { elements } from './elements.js';
@@ -38,8 +39,8 @@ function look(session: any): boolean {
     if (isSeen) session.isUnseen = false;
     const status = statusOf({
         isAsked: Boolean(questionOf(id)),
-        isWorking: isWaiting(id) || messages.some(({ streaming }) => streaming),
-        hasFailed: hasFailed(messages),
+        isWorking: isWaiting(id) || isChecking(id) || messages.some(({ streaming }) => streaming),
+        hasFailed: hasFailed(messages) || hasFailedCheck(id),
         isUnseen: Boolean(session.isUnseen)
     });
     const before = known.get(id);

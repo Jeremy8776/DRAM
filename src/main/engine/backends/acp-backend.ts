@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import type { AgentChatList } from '../../../shared/types/chat.js';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
-import type { TurnRecorder } from '../../checkpoints/turn-recorder.js';
+import { turnEnd, type TurnHooks } from '../../checks/turn-hooks.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { connectAgent } from './acp-connect.js';
@@ -53,7 +53,7 @@ export interface AcpDeps extends OpeningDeps {
   /** The agent gave the chat a title. */
   nameChat(sessionKey: string, title: string): void;
   /** Hears when a turn begins and ends, and when the agent goes on after one. */
-  turnRecorder?: Pick<TurnRecorder, 'before' | 'after' | 'goOn'>;
+  turnRecorder?: TurnHooks;
   env: NodeJS.ProcessEnv;
   version: string;
   cancelTimeoutMs?: number;
@@ -357,6 +357,7 @@ export class AcpBackend implements GatewayEngine {
     const started = startTurn(runId, sessionKey);
     this.emit(started.frames);
     let session: Session | null = null;
+    let stopReason = '';
     try {
       if (!isCancelled()) await this.initialize();
       if (!isCancelled()) session = await this.getSession(sessionKey);
@@ -371,18 +372,16 @@ export class AcpBackend implements GatewayEngine {
       const active = session;
       active.late?.end();
       await this.deps.turnRecorder?.before(sessionKey, runId, isCancelled);
-      if (isCancelled()) {
-        this.emit(finishTurn(started.turn, 'cancelled'));
-        return;
-      }
+      if (isCancelled()) return this.emit(finishTurn(started.turn, 'cancelled'));
       active.turn = started.turn;
       active.usage = startUsage(active.usage);
       active.isMuted = false;
       const cancelled = new Promise<any>((resolve) => { active.cancelTurn = () => resolve({ stopReason: 'cancelled' }); });
       const result = await Promise.race([rpc.request('session/prompt', { sessionId: active.id, prompt }), cancelled]);
 
-      const turn = active.turn;
-      this.emit(finishTurn(turn, result?.stopReason || 'end_turn', this.usageFields(active, result)));
+      const { turn } = active;
+      stopReason = result?.stopReason || 'end_turn';
+      this.emit(finishTurn(turn, stopReason, this.usageFields(active, result)));
       remember(active, 'user', String(params.message || ''));
       remember(active, 'assistant', turn.text, turn.parts);
     } catch (err) {
@@ -397,7 +396,7 @@ export class AcpBackend implements GatewayEngine {
         session.cancelling = false;
         this.dropQuestions(session);
       }
-      await this.deps.turnRecorder?.after(runId);
+      await this.deps.turnRecorder?.after(runId, turnEnd(isCancelled() ? 'cancelled' : stopReason, session?.lastTools));
     }
   }
 

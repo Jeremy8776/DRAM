@@ -127,6 +127,23 @@ const dramApi = {
             return () => ipcRenderer.removeListener('changes:turn', handler);
         }
     },
+    checks: {
+        list: () => safeInvoke('checks:list'),
+        set: (chatId, check) => safeInvoke('checks:set', chatId, check),
+        run: (chatId) => safeInvoke('checks:run', chatId),
+        send: (chatId) => safeInvoke('checks:send', chatId),
+        stop: (chatId) => safeInvoke('checks:stop', chatId),
+        onChanged: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('checks:changed', handler);
+            return () => ipcRenderer.removeListener('checks:changed', handler);
+        },
+        onMessage: (callback) => {
+            const handler = (event, message) => callback(message);
+            ipcRenderer.on('checks:message', handler);
+            return () => ipcRenderer.removeListener('checks:message', handler);
+        }
+    },
     agents: {
         list: () => safeInvoke('agents:list'),
         resolve: (target) => safeInvoke('agents:resolve', target),

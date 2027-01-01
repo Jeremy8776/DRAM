@@ -1,5 +1,6 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
+import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } from './chat.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
@@ -82,6 +83,19 @@ export interface ChangesApi {
   onTurn(callback: (news: TurnNews) => void): Unsubscribe;
 }
 
+/** The "Done when" check of each chat. */
+export interface ChecksApi {
+  list(): Promise<ChatCheck[]>;
+  set(chatId: string, check: DoneCheck): Promise<void>;
+  /** Runs the command now, and accepts the files that must not change as they are. */
+  run(chatId: string): Promise<void>;
+  /** Sends the last failure to the agent. */
+  send(chatId: string): Promise<void>;
+  stop(chatId: string): Promise<void>;
+  onChanged(callback: (news: ChatCheck) => void): Unsubscribe;
+  onMessage(callback: (message: CheckMessage) => void): Unsubscribe;
+}
+
 export interface CanvasApi {
   getStatus(): Promise<any>;
   sendA2UIAction(action: Dict): Promise<any>;
@@ -109,6 +123,7 @@ export interface DramBridgeApi {
   chats: ChatsApi;
   agents: AgentsApi;
   changes: ChangesApi;
+  checks: ChecksApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

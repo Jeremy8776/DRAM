@@ -111,32 +111,34 @@ export class TurnRecorder {
     });
   }
 
-  /** Never rejects. */
-  async after(turnId: string): Promise<void> {
+  /** Gives how many files the turn changed, or null when that is not known. Never rejects. */
+  async after(turnId: string): Promise<number | null> {
     const waiting = this.running.get(turnId);
-    if (!waiting) return;
+    if (!waiting) return null;
     if (waiting.isLate) await this.ends.get(waiting.chatId);
     const turn = this.running.get(turnId);
-    if (!turn) return;
+    if (!turn) return null;
     const end = this.finish(turnId, turn);
     this.ends.set(turn.chatId, end);
-    await end;
+    const last = await end;
     this.running.delete(turnId);
+    return last && last.files;
   }
 
-  private async finish(id: string, turn: Running): Promise<{ store: CopyStore; copy: Copy } | null> {
+  private async finish(id: string, turn: Running): Promise<{ store: CopyStore; copy: Copy; files: number } | null> {
     const { chatId, store, before, isLate } = turn;
     try {
       if (!store || !before) throw new NoCopies(turn.problem ?? FAILED);
       const copy = await this.take(store);
-      await store.inTurn(async () => {
+      const files = await store.inTurn(async () => {
         const files = (await store.changes(before, copy)).length;
-        if (files === 0) return;
+        if (files === 0) return files;
         const turns = await readTurns(store.place);
         await writeTurns(store.place, store.folder, [...turns, { id, chatId, at: this.now(), before, after: copy, files, isMixed: turn.isMixed, isLate, undos: [] }]);
         this.deps.send({ chatId, id, files });
+        return files;
       });
-      return { store, copy };
+      return { store, copy, files };
     } catch (err) {
       const problem = this.explain(err, 'after', turn.key);
       if (this.running.has(id)) this.deps.send({ chatId, id, files: 0, problem });

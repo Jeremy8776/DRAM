@@ -12,7 +12,7 @@ export interface ChatFacts {
     /** A question to the user is open. */
     isAsked: boolean;
     isWorking: boolean;
-    /** The last thing said, apart from DRAM's own remarks, is an error. */
+    /** The last thing said, apart from DRAM's own remarks, is an error. Or the check after the turn failed. */
     hasFailed: boolean;
     /** Something finished while the user looked at something else. */
     isUnseen: boolean;

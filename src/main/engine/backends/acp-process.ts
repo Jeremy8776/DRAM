@@ -9,7 +9,7 @@
  * - Stopping ends the program and everything it started.
  */
 import { spawn, spawnSync } from 'child_process';
-import type { ChildProcessWithoutNullStreams } from 'child_process';
+import type { ChildProcess, ChildProcessWithoutNullStreams } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -97,10 +97,10 @@ export function startProgram(file: string, args: string[], cwd: string, env: Nod
   }) as ChildProcessWithoutNullStreams;
 }
 
-const hasExited = (child: ChildProcessWithoutNullStreams) => child.exitCode !== null || child.signalCode !== null;
+const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
 
 /** Stops the program and its children now. Synchronous, so that it also works while DRAM exits. */
-export function killTree(child: ChildProcessWithoutNullStreams): void {
+export function killTree(child: ChildProcess): void {
   if (!child.pid || hasExited(child)) return;
   if (IS_WINDOWS) {
     spawnSync(systemProgram('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });

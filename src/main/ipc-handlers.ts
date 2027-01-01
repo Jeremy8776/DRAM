@@ -23,6 +23,7 @@ import { registerMigrationHandlers } from './ipc/migration.js';
 import { registerAgentHandlers } from './ipc/agents.js';
 import { registerChatHandlers } from './ipc/chats.js';
 import { registerChangesHandlers } from './ipc/changes.js';
+import { registerCheckHandlers } from './ipc/checks.js';
 import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
@@ -65,7 +66,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  const { chats, library, turnRecorder } = registerBackends(stateManager, windowManager, debugLog);
+  const { chats, library, turnRecorder, doneChecks } = registerBackends(stateManager, windowManager, debugLog);
   const notices = new ChatNotices({
     create: (options) => new Notification(options),
     getSound: () => stateManager.get(CHAT_SOUND_KEY),
@@ -80,6 +81,10 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerChatHandlers(ipc, windowManager, debugLog, chats, notices);
   registerAgentHandlers(ipc, library);
   registerChangesHandlers(ipc, turnRecorder);
+  registerCheckHandlers(ipc, doneChecks, (id) => chats.index.get(id) !== null);
+  // A command must not go on without DRAM. `exit` also covers an end without a quit.
+  app.on('before-quit', () => doneChecks.stopAll());
+  process.once('exit', () => doneChecks.stopAll());
 
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);
