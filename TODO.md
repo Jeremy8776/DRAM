@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by `ollama launch <agent>`, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* The registry, switcher IPC and preload API work and have tests. OpenClaw is the only registered engine. Next: stage 1 of the order of work below.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. Hermes opened, reopened and closed a session, but no prompt has been sent yet. Next: a first real chat, then the rest of stage 1.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -14,13 +14,16 @@ This list is prioritized for mission-critical readiness: secure-by-default behav
 
 Each stage is usable on its own. Finish one before starting the next.
 
-1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter replaces `ollama-agent-backend.ts` and `ndjson-stream-backend.ts`.
-   - [ ] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
-   - [ ] Prove it with Hermes first. `hermes acp` answered an ACP handshake on 01/01/2027. No chat has been tested yet.
+1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
+   - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
+   - [ ] Prove it with Hermes first. On 01/01/2027 `hermes acp` opened, reopened and closed a session through DRAM's adapter. No prompt has been sent yet.
+   - [ ] Find `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). Needed before the registry list.
    - [ ] List agents from the public ACP registry (46 on 01/01/2027). Ask before installing or running one.
    - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
-   - [ ] Start the selected engine at launch, not always OpenClaw.
+   - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
+   - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
+   - [ ] DRAM's thinking level is not passed to ACP agents. Map it to the agent's `thought_level` option.
    - [ ] Backend picker in the sidebar, with availability.
    - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
    - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. Target: 0.
@@ -73,16 +76,14 @@ Each stage is usable on its own. Finish one before starting the next.
 - [x] **Create `src/main/engine/backends/backend-registry.ts`**
   - [x] Implement dynamic registration of gateway engines based on the `GatewayEngine` interface.
   - [x] Support two primary lifecycle models:
-    1. **Universal Runner Backends:** Agents spawned via `ollama launch <agent>` (Claude Code, Codex, Kimik 2.6, OpenCode, Droid, Pi).
-    2. **Standalone Daemon Backends:** Independent gateway services (Hermes Agent, NanoClaw, Portkey, LocalAI).
+    1. **Universal Runner Backends:** Agents that DRAM starts and stops itself, over ACP.
+    2. **Standalone Daemon Backends:** Independent gateway services (NanoClaw, Portkey, LocalAI).
   - [x] Add logic to store and retrieve active backend preferences from user settings.
 
 - [x] **Implement Protocol Adapters**
   - [x] Extract OpenClaw logic into `openclaw-backend.ts` (WebSocket protocol).
-  - [x] Build `ollama-agent-backend.ts` to manage the lifecycle of `ollama launch` subprocesses.
   - [x] Build `http-rest-backend.ts` for OpenAI-compatible HTTP daemons (Hermes, LocalAI).
-  - [x] Build `ndjson-stream-backend.ts` for stdout-streaming CLI tools.
-  - [ ] Replace the Ollama and NDJSON drafts with one ACP adapter (stage 1 above). They guess each tool's protocol and do not work yet.
+  - [x] Build `acp-backend.ts` for any agent that speaks ACP. It replaced the Ollama and NDJSON drafts.
 
 - [x] **Refactor `src/main/ipc-bridge.ts`**
   - [x] Decouple `socket:connect`, `socket:send`, and `socket:status` from the hardcoded WebSocket implementation.
@@ -94,7 +95,7 @@ Each stage is usable on its own. Finish one before starting the next.
   - [x] Reads selected backend from settings on init (`register-backends.ts`).
 - [ ] Extend `GatewayEngine` interface to include `getConfig(): object` (`isConnected()` is done).
 - [x] Remove `engine/runtime.ts`. The bridge now asks the active engine whether it is installed.
-- [ ] Background start in `src/main/index.ts` still starts OpenClaw directly. Start the selected engine instead before registering a second one.
+- [x] Background start and quit in `src/main/index.ts` use the selected engine.
 - [ ] Rename `app:discoverOpenClaw` IPC to `app:discoverBackend` with backend-type parameter.
 - [ ] Remove OpenClaw install flow from `ui-loader.ts` onboarding — replace with backend selection step.
 
