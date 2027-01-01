@@ -1,10 +1,10 @@
 Project: DRAM Desktop
 Repository: https://github.com/Jeremy8776/DRAM
-Primary Engine: OpenClaw (external)
-OpenClaw Repo: https://github.com/openclaw/openclaw
+Primary Engine: OpenClaw (external), through a multi-backend registry
+Other Backends: Ollama agents, HTTP daemons and CLI tools are in progress and cannot be selected yet
 
 Summary:
-DRAM is an Electron desktop add-on for OpenClaw. It provides chat, canvas, voice, file workflows, and secure local controls without replacing OpenClaw core.
+DRAM is an Electron desktop interface for local AI agents. It provides chat, canvas, voice, file workflows, and secure local controls. It runs OpenClaw today and is being extended to other agents through a backend registry.
 
 Key Properties:
 - Local-first desktop architecture

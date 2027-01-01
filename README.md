@@ -6,11 +6,25 @@
 [![Linux](https://img.shields.io/badge/Linux-Installer-FCC624?logo=linux&logoColor=black)](https://github.com/Jeremy8776/DRAM/releases/latest)
 [![All Assets](https://img.shields.io/badge/All-Release_Assets-7c3aed)](https://github.com/Jeremy8776/DRAM/releases/latest)
 
-DRAM is a secure, local-first desktop interface for [OpenClaw][openclaw-repo].
-It provides chat, voice, and canvas workflows with operational safety guardrails without replacing the external engine.
+DRAM is the runtime orchestration layer for the DataCert local AI stack.
+It manages API daemons, local models, hosted model calls, routing, logs, queues, and process health while preserving [OpenClaw][openclaw-repo] as an external engine.
 
 > [!IMPORTANT]
 > **Alpha Release**: This project is in alpha. Expect active iteration, rapid change, and occasional breaking behavior while architecture and UX are being hardened.
+
+## Part of the DataCert AI Ecosystem
+
+DRAM is one part of a three-repo local AI stack:
+
+| System | Role |
+|--------|------|
+| **AI Model DB** | Registry and directory for models, providers, capabilities, MCP servers, skills, and install metadata |
+| **Context Engine** | Context control plane for memory, rules, skills, modes, generated manifests, and cross-tool deployment |
+| **DRAM** | Runtime orchestration layer for API daemons, local models, hosted model calls, routing, logs, queues, and process health |
+
+> AI Model DB knows what exists. Context Engine decides what context is active. DRAM runs and routes the systems that execute it.
+
+See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the system boundaries.
 
 ## Quick Links
 
