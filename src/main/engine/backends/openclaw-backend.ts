@@ -2,6 +2,7 @@
  * Adapts the OpenClaw engine (engine/core) to the GatewayEngine interface.
  */
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
+import { cleanHistory } from './openclaw-history.js';
 
 const GATEWAY_PORT = 18789;
 
@@ -14,7 +15,7 @@ interface OpenClawHooks {
 
 export class OpenClawBackend implements GatewayEngine {
   id = 'openclaw';
-  name = 'OpenClaw (Local Daemon)';
+  name = 'OpenClaw';
   tier: BackendTier = 'standalone-daemon';
 
   private dramEngine: any;
@@ -69,7 +70,8 @@ export class OpenClawBackend implements GatewayEngine {
    * requests in config-only mode, so this does not check `isConnected()`.
    */
   async executeRequest(request: any, onUpdate: EngineResponder): Promise<void> {
-    await this.dramEngine.handleRequest(request, onUpdate, undefined);
+    const answer: EngineResponder = request?.method === 'chat.history' ? (ok, data, ...rest) => onUpdate(ok, cleanHistory(data), ...rest) : onUpdate;
+    await this.dramEngine.handleRequest(request, answer, undefined);
   }
 
   async getModels(): Promise<ModelInfo[]> {

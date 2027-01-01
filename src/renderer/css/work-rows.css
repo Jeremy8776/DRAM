@@ -84,11 +84,6 @@ button.work-row-head:hover {
     font-weight: var(--font-weight-medium);
 }
 
-.work-row-text :is(h1, h2, h3, h4, h5, h6) + br,
-.work-row-text :is(h1, h2, h3, h4, h5, h6) + br + br {
-    display: none;
-}
-
 .plan-line {
     display: flex;
     align-items: baseline;

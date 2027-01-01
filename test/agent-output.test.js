@@ -12,7 +12,7 @@ const render = (text) => renderMarkdown(text, (language, code) => `<pre class="$
 const attributes = (html) => [...html.matchAll(/<[a-z][a-z0-9]*((?:\s+[a-z-]+(?:="[^"]*")?)*)\s*>/gi)].flatMap(([, list]) => [...list.matchAll(/([a-z-]+)(?:="[^"]*")?/gi)].map(([, name]) => name));
 
 test('ordinary formatting still works', () => {
-    assert.equal(render('# Title\n**bold** _it_ `a < b`'), '<h1>Title</h1><br><strong>bold</strong> <em>it</em> <code>a &lt; b</code>');
+    assert.equal(render('# Title\n**bold** _it_ `a < b`'), '<h1>Title</h1><strong>bold</strong> <em>it</em> <code>a &lt; b</code>');
     assert.equal(render('```js\nlet a = "<b>";\n```'), '<pre class="js">let a = &quot;&lt;b&gt;&quot;;\n</pre>');
     assert.equal(render(''), '');
 });

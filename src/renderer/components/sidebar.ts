@@ -3,7 +3,7 @@
  */
 export function renderSidebar() {
     return `
-    <div class="brand" id="connection-trigger">
+    <div class="brand" id="connection-trigger" tabindex="0" role="group" aria-label="Connection">
         <span class="indicator" id="status-indicator"></span>
         <div class="connection-popover">
             <div class="popover-header">
@@ -11,10 +11,6 @@ export function renderSidebar() {
             </div>
             <div class="popover-error" id="popover-error"></div>
             <div class="popover-content">
-                <div class="status-metric">
-                    <span>Protocol</span>
-                    <span class="mono">DRAM/2026</span>
-                </div>
                 <div class="status-metric">
                     <span>Gateway</span>
                     <span class="mono" id="gateway-status">Offline</span>

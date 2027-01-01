@@ -21,8 +21,8 @@ interface Turn {
 }
 
 const SILENCE_MS = 5 * 60 * 1000;
-const WORKING = 'generating response...';
-const SILENT = 'nothing heard for 5 minutes, still waiting...';
+const WORKING = 'Working';
+const SILENT = 'Nothing heard for 5 minutes, still waiting';
 
 let turns: Turn[] = [];
 

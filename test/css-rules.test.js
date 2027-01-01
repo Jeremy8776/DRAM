@@ -22,3 +22,10 @@ test('scrollbars are styled in one way, or the system draws its own with arrow b
     const found = sheets.filter(({ text }) => /scrollbar-width:\s*(thin|auto)|scrollbar-color:/.test(text)).map(({ name }) => name);
     assert.deepEqual(found, []);
 });
+
+test('the words of the user start at the left, and nothing stands above the top of the window', () => {
+    const sheet = (name) => sheets.find((each) => each.name === `css/${name}.css`).text;
+    assert.ok(!/text-align:\s*right/.test(sheet('messages') + sheet('message-text')));
+    const [, popover] = /\.connection-popover \{([^}]*)\}/.exec(sheet('sidebar'));
+    assert.ok(!/top:\s*-/.test(popover), popover);
+});

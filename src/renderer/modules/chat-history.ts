@@ -29,6 +29,16 @@ function recordOf(text: string, parts: MessagePart[], withRecord: any[]): { part
     return { parts: hasWork(parts) || !known ? parts : known.parts, changes: known?.changes };
 }
 
+/** The words of a saved message. An engine can put its thoughts and its tools in the same list. */
+function wordsOf(content: any): string {
+    if (!Array.isArray(content)) return String(content || '');
+    return content.map((part) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')).join('');
+}
+
+const picturesOf = (content: any): string[] => (Array.isArray(content) ? content : [])
+    .filter((part) => part?.type === 'image' && typeof part.data === 'string' && /^image\/[\w.+-]+$/.test(part.mimeType))
+    .map((part) => `data:${part.mimeType};base64,${part.data}`);
+
 /** Opening a saved chat failed. Without this, the user would look at an empty chat and not know why. */
 export function historyFailed(reason: string) {
     const isOnScreen = request?.sessionKey === state.sessionKey;
@@ -53,8 +63,12 @@ export function showHistory(saved: any[], chatId: string | null = null) {
     clearMessages({ keepTyping: true });
     for (const { role, content, parts, runId } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
-        const text = Array.isArray(content) ? content.map((part) => part.text || part).join('') : String(content || '');
-        addMessageTo(sessionKey, role, text, { scroll: false, runId, ...(role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : {}) });
+        const text = wordsOf(content);
+        const images = picturesOf(content);
+        const record = role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : undefined;
+        // A step of the work, without words or a record. It would be an empty line with a name.
+        if (!text.trim() && images.length === 0 && !record?.changes && !hasWork(record?.parts)) continue;
+        addMessageTo(sessionKey, role, text, { scroll: false, runId, ...record, ...(images.length > 0 ? { meta: { images } } : {}) });
     }
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {

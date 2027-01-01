@@ -8,6 +8,9 @@
     --bg-surface: #000000;
     --bg-elevated: #0a0a0b;
     --bg-hover: #0a0a0b;
+    /* The box around the user's own words, and code inside a line */
+    --bg-bubble: #1f1f22;
+    --bg-code: #0e0e10;
 
     /* Deep Royal Purple - Premium & Deep */
     --accent: #7c3aed;

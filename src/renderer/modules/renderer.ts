@@ -6,6 +6,7 @@ import { drawRows } from '../components/work-rows.js';
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
+import { bindCodeBlocks, renderCodeBlock } from './code-blocks.js';
 import { renderMarkdown } from './markdown.js';
 import { noticeHtml, noticeTone } from './notice-text.js';
 import { announceActivity } from './chat-activity.js';
@@ -16,20 +17,19 @@ import { isShown, listOf, shownPanes } from './panes.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
 import { filesText } from './changes-text.js';
-let codeBlockCounter = 0;
-const MAX_CODE_BLOCK_REGISTRY = 600;
-const codeBlockRegistry = new Map();
-const boundLists = new WeakSet();
 
 /** The chat that holds a message. */
 const chatOf = (msg) => state.sessions.find(({ messages }) => messages.includes(msg))?.id ?? state.currentSessionId;
 
-const labelOf = (name) => `<span class="system-label speaker">${escapeHtml(name)} // </span>`;
+const labelOf = (name) => `<div class="message-speaker">${escapeHtml(name)}</div>`;
 
-/** Who speaks. A failure is told by DRAM, and the agent says the rest. Its name is the one in the waiting line. */
+/**
+ * Who speaks. A failure is told by DRAM, and the agent says the rest. Its name is the one in the waiting line.
+ * The user's own words have a box, which only a screen reader needs to be told about.
+ */
 function speakerLabel(msg) {
     if (msg.role === 'note') return '';
-    if (msg.role === 'user') return '<span class="system-label">USER // </span>';
+    if (msg.role === 'user') return '<span class="sr-only">You said: </span>';
     return labelOf((!msg.meta?.failed && engineOf(chatOf(msg))?.name) || 'DRAM');
 }
 
@@ -48,109 +48,11 @@ function findOnScreen(msg) {
     return null;
 }
 
-function normalizeLanguageTag(language) {
-    const lower = String(language || '').trim().toLowerCase();
-    if (!lower) return 'text';
-    if (lower === 'py') return 'python';
-    if (lower === 'js') return 'javascript';
-    if (lower === 'ts') return 'typescript';
-    if (lower === 'sh' || lower === 'shell') return 'bash';
-    if (lower === 'yml') return 'yaml';
-    return lower;
-}
-
-function languageLabel(language) {
-    const value = normalizeLanguageTag(language);
-    if (value === 'text') return 'code';
-    return value;
-}
-
-function registerCodeBlock(language, content) {
-    const codeId = `code-${++codeBlockCounter}`;
-    if (codeBlockRegistry.size >= MAX_CODE_BLOCK_REGISTRY) {
-        const first = codeBlockRegistry.keys().next().value;
-        if (first) codeBlockRegistry.delete(first);
-    }
-    codeBlockRegistry.set(codeId, {
-        language: normalizeLanguageTag(language),
-        content: String(content || '')
-    });
-    return codeId;
-}
-
-async function openCodeBlockInCanvas(codeId, button = null) {
-    const entry = codeBlockRegistry.get(codeId);
-    if (!entry) return;
-    const previousLabel = button ? button.textContent : '';
-    if (button) {
-        button.disabled = true;
-        button.textContent = 'Opening...';
-    }
-    try {
-        const { pushToCanvas } = await import('./canvas.js');
-        if (entry.language === 'html') {
-            await pushToCanvas(entry.content, { type: 'html' });
-        } else {
-            await pushToCanvas(entry.content, {
-                type: 'code',
-                language: entry.language
-            });
-        }
-        if (button) {
-            button.textContent = 'In Canvas';
-        }
-    } catch (err) {
-        console.warn('[Renderer] Failed to open code block in canvas:', err?.message || err);
-        if (button) {
-            button.disabled = false;
-            button.textContent = previousLabel || 'Open in Canvas';
-        }
-    }
-}
-
-function ensureCanvasCodeActionsBound(list) {
-    if (boundLists.has(list)) return;
-    list.addEventListener('click', (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const button = target.closest('.btn-open-canvas-code');
-        if (!button) return;
-        event.preventDefault();
-        const codeId = String(button.getAttribute('data-code-id') || '').trim();
-        if (!codeId) return;
-        void openCodeBlockInCanvas(codeId, button);
-    });
-    boundLists.add(list);
-}
-
-function renderCodeBlock(language, code) {
-    const lang = normalizeLanguageTag(language);
-    const rawCode = String(code || '').replace(/\r\n/g, '\n');
-    const lines = rawCode.split('\n');
-    const previewLineCount = 10;
-    const preview = lines.slice(0, previewLineCount).join('\n');
-    const previewText = lines.length > previewLineCount ? `${preview}\n...` : preview;
-    const safePreview = escapeHtml(previewText);
-    const codeClass = lang ? `language-${lang.replace(/[^a-z0-9_-]/g, '')}` : '';
-    const codeId = registerCodeBlock(lang, rawCode);
-    const safeLanguageLabel = escapeHtml(languageLabel(lang));
-
-    return `
-<div class="code-block-canvas">
-    <div class="code-block-toolbar">
-        <span class="code-block-lang">${safeLanguageLabel}</span>
-        <button type="button" class="btn-open-canvas-code" data-code-id="${codeId}">Open in Canvas</button>
-    </div>
-    <pre class="code-block-preview"><code class="${codeClass}">${safePreview}</code></pre>
-    <div class="code-block-hint">Full code lives in Canvas (${lines.length} lines).</div>
-</div>`;
-}
-
 /** Draws a message at the end of its chat, when that is on screen. */
 export function renderMessage(msg) {
     const list = listOf(chatOf(msg));
     if (!list) return;
-    ensureCanvasCodeActionsBound(list);
+    bindCodeBlocks(list);
 
     const hero = document.getElementById('hero-welcome');
     if (hero) hero.classList.add('hidden');
@@ -173,7 +75,7 @@ export function renderMessage(msg) {
     // Use displayedContent if available (for TTS sync), otherwise full content
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
-    div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
+    div.innerHTML = `${roleLabel}${images}<div class="message-content">${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
     insertMessage(list, div);
     if (msg.usage) updateMessageCost(msg, msg.usage);
     updateChangesButton(msg);
@@ -200,7 +102,7 @@ export function updateMessageElement(msg) {
         // Use displayedContent if available
         const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
-        if (contentEl) contentEl.innerHTML = `${speakerLabel(msg)}${renderMarkdown(textToShow.trim(), renderCodeBlock)}`;
+        if (contentEl) contentEl.innerHTML = renderMarkdown(textToShow.trim(), renderCodeBlock);
         const list = div.parentElement;
         list.scrollTop = list.scrollHeight;
     }
@@ -291,19 +193,11 @@ export function showTypingIndicator(modelName = 'DRAM', chatId = state.currentSe
     // Two chats can wait at once, and an id is for one element.
     if (!document.getElementById('typing-indicator')) div.id = 'typing-indicator';
 
-    div.innerHTML = `
+    div.innerHTML = `${labelOf(modelName)}
         <div class="message-content">
-            ${labelOf(modelName)}
-            <span class="typing-dots">
-                <span class="dot"></span>
-                <span class="dot"></span>
-                <span class="dot"></span>
-            </span>
-            <span class="typing-text">thinking</span>
-            <button class="btn-stop-generation" title="Stop generating">${getIcon('STOP')}</button>
-        </div>
-        <div class="message-meta">
-            <span class="typing-status">generating response...</span>
+            <span class="typing-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+            <span class="typing-status"></span>
+            <button class="btn-stop-generation" title="Stop generating" aria-label="Stop generating">${getIcon('STOP')}</button>
         </div>
     `;
 
@@ -342,7 +236,7 @@ export function updateTypingStatus(status, isFallback = false, chatId = state.cu
     const statusEl = typingIndicators.get(listOf(chatId))?.querySelector('.typing-status');
     if (statusEl) {
         statusEl.classList.toggle('fallback-active', isFallback);
-        statusEl.textContent = isFallback ? `[RECOVERY] ${status}` : status;
+        statusEl.textContent = status;
     }
 }
 

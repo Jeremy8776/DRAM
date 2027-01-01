@@ -17,6 +17,9 @@ export function updateConnectionUI(status, errorMsg = null) {
     const gatewayStatus = document.getElementById('gateway-status');
     const btnLaunch = document.getElementById('btn-launch-gateway');
 
+    // Nothing to press while it works.
+    if (btnLaunch) btnLaunch.hidden = status === 'connected';
+
     // Clear error if not an error state
     if (status !== 'error' && popoverError) {
         popoverError.textContent = '';
@@ -55,7 +58,6 @@ export function updateConnectionUI(status, errorMsg = null) {
             if (heroStatus) heroStatus.textContent = 'Secure Link Active';
             if (popoverStatus) popoverStatus.textContent = 'Connected';
             if (gatewayStatus) gatewayStatus.textContent = 'Running';
-            if (btnLaunch) btnLaunch.textContent = 'Connected';
             if (popoverError) popoverError.textContent = '';
             break;
 
