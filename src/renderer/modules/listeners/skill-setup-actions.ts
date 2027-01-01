@@ -51,21 +51,12 @@ export function getRequirementActionFromButton(button) {
     return null;
 }
 
-async function runSkillDoctor(bin = '') {
-    const runDoctor = await showConfirmDialog({
-        title: 'Run OpenClaw Doctor',
-        message: bin ? `Requirement indicates missing binary "${bin}".` : 'Run dependency checks and fixes for this skill?',
-        detail: 'DRAM will run "openclaw doctor --fix" and report the result.',
-        type: 'info',
-        confirmText: 'Run Doctor',
-        cancelText: 'Cancel'
-    });
-    if (!runDoctor) return false;
+async function runSkillDoctor() {
     const result = await window.dram.shell.executeCLI('openclaw doctor --fix', {
         awaitExit: true,
-        timeoutMs: 240000,
-        uiConfirmed: true
+        timeoutMs: 240000
     });
+    if (result?.cancelled) return false;
     if (!result?.ok) {
         const details = String(result?.stderr || result?.stdout || result?.error || '').trim();
         throw new Error(details || 'Doctor command failed');
@@ -132,7 +123,7 @@ export async function applyRequirementAction(actionable: any, context: { skillId
                 });
             }
         }
-        const changed = await runSkillDoctor(actionable.bin);
+        const changed = await runSkillDoctor();
         return { changed, pendingExternal: false };
     }
 
@@ -198,20 +189,11 @@ export async function applyRequirementAction(actionable: any, context: { skillId
             return { changed: false, pendingExternal: false };
         }
 
-        const approved = await showConfirmDialog({
-            title: actionable.label || 'Install Dependency',
-            message: 'Run installer command for this skill dependency?',
-            detail: `Command: ${command}`,
-            type: 'info',
-            confirmText: 'Run',
-            cancelText: 'Cancel'
-        });
-        if (!approved) return { changed: false, pendingExternal: false };
         const result = await window.dram.shell.executeCLI(command, {
             awaitExit: true,
-            timeoutMs: 240000,
-            uiConfirmed: true
+            timeoutMs: 240000
         });
+        if (result?.cancelled) return { changed: false, pendingExternal: false };
         if (!result?.ok) {
             const details = String(result?.stderr || result?.stdout || result?.error || '').trim();
             throw new Error(details || 'Installer command failed');

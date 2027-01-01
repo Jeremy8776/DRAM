@@ -2,7 +2,7 @@
  * DRAM Plugin Configuration Dialog
  * Handles plugin setup dialogs (token, multi-field, external, QR code)
  */
-import { showConfirmDialog, showToast } from '../../components/dialog.js';
+import { showToast } from '../../components/dialog.js';
 import { escapeHtml } from '../utils.js';
 import {
     buildActionButtons,
@@ -277,25 +277,15 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
             cliBtn.disabled = true;
             if (statusEl) statusEl.textContent = 'Launching setup...';
             try {
-                const approved = await showConfirmDialog({
-                    title: 'Run Setup Command',
-                    message: `Run setup for ${pluginId}?`,
-                    detail: `Command: ${command}`,
-                    type: 'info',
-                    confirmText: 'Run',
-                    cancelText: 'Cancel'
+                const result = await window.dram.shell.executeCLI(command, {
+                    keepOpen: true,
+                    usePowerShell: true
                 });
-                if (!approved) {
+                if (result?.cancelled) {
                     if (statusEl) statusEl.textContent = 'Setup cancelled.';
                     showToast({ message: 'Setup cancelled', type: 'info' });
                     return;
                 }
-
-                const result = await window.dram.shell.executeCLI(command, {
-                    keepOpen: true,
-                    usePowerShell: true,
-                    uiConfirmed: true
-                });
                 if (result?.ok) {
                     if (statusEl) statusEl.textContent = 'Setup command launched.';
                     showToast({ message: 'Setup command launched', type: 'success' });

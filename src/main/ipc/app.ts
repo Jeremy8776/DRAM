@@ -135,25 +135,21 @@ export function registerAppHandlers(ipc, secureStorage, windowManager, debugLog)
             }
 
             // 4. SEC-001: Explicit User Confirmation for shell execution
-            // If the renderer already confirmed via a styled DRAM dialog, skip native prompt.
-            const uiConfirmed = options?.uiConfirmed === true;
-            if (!uiConfirmed) {
-                const win = windowManager.getMainWindow();
-                const { response } = await dialog.showMessageBox(win, {
-                    type: 'warning',
-                    title: 'Security Warning: Shell Execution',
-                    message: 'A plugin or system component is requesting to execute a terminal command.',
-                    detail: `Command: ${command}\n\nDo you trust this operation?`,
-                    buttons: ['Deny', 'Allow Execution'],
-                    defaultId: 0,
-                    cancelId: 0,
-                    noLink: true
-                });
-
-                if (response !== 1) {
-                    debugLog('[CLI] Execution denied by user:', command);
-                    return { ok: false, error: 'Execution denied by user' };
-                }
+            // Always asked from here, where no page can answer for the user.
+            const win = windowManager.getMainWindow();
+            const { response } = await dialog.showMessageBox(win, {
+                type: 'warning',
+                title: 'Run a command',
+                message: 'Run this command on your computer?',
+                detail: command,
+                buttons: ['Cancel', 'Run'],
+                defaultId: 0,
+                cancelId: 0,
+                noLink: true
+            });
+            if (response !== 1) {
+                debugLog('[CLI] Execution denied by user:', command);
+                return { ok: false, cancelled: true, error: 'Cancelled' };
             }
 
             const { spawn } = await import('child_process');

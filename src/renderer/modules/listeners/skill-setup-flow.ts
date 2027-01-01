@@ -146,7 +146,7 @@ async function ensureBootstrapToolsForPolicy(skill: any, tools: string[], analys
     let changed = false;
     for (const tool of queue) {
         try {
-            const toolInstall = await ensureRequiredTool(tool, String(skill?.name || skill?.id || ''));
+            const toolInstall = await ensureRequiredTool(tool);
             if (toolInstall.success) changed = true;
             if (toolInstall.cancelled) {
                 return { changed, blocked: true, reason: 'tool_install_cancelled' };
@@ -189,7 +189,7 @@ async function handleSkillInstallAttempt(skill: any, installAttempt: any, {
         const tool = normalizeToolToken(installAttempt?.installer || fallbackTools?.[0] || '');
         if (!tool) return { stop: false };
         try {
-            const toolInstall = await ensureRequiredTool(tool, String(skill?.name || skill?.id || ''));
+            const toolInstall = await ensureRequiredTool(tool);
             if (toolInstall.cancelled) {
                 return { stop: true, result: { changed: false, pendingExternal: false, noAutomaticFix: true, reason: 'tool_install_cancelled' } };
             }

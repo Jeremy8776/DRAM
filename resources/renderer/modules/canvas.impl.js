@@ -1131,6 +1131,19 @@ function gatewayOriginFromConnection(connectionUrl = 'ws://127.0.0.1:18789') {
     }
 }
 
+/**
+ * The only way to put a page in the canvas. What an agent made gets no origin, so it cannot reach DRAM.
+ * A page from the engine's own web server keeps its origin, which is not DRAM's.
+ * shortcut: agent pages cannot use localStorage. Give the canvas an address of its own to allow it.
+ */
+function showInFrame(frame, { html = null, url = 'about:blank' }) {
+    const isWebPage = html === null && /^https?:/i.test(url);
+    frame.setAttribute('sandbox', `allow-scripts allow-forms allow-modals${isWebPage ? ' allow-same-origin' : ''}`);
+    if (html === null) frame.removeAttribute('srcdoc');
+    frame.src = url;
+    if (html !== null) frame.srcdoc = html;
+}
+
 function revokeLocalCanvasUrl() {
     if (!canvasState.localContentUrl) return;
     try {
@@ -1273,8 +1286,7 @@ function renderLocalHtmlToFrameDocument(content) {
     canvasState.isLoaded = true;
     canvasState.loadAttempts = 0;
     canvasState.runtimeMode = 'local';
-    frame.src = 'about:blank';
-    frame.srcdoc = html;
+    showInFrame(frame, { html });
     renderCanvasControlState();
 
     return true;
@@ -1585,8 +1597,7 @@ async function loadCanvas() {
         canvasState.url = canvasUrl;
         canvasState.runtimeMode = 'idle';
 
-        frame.removeAttribute('srcdoc');
-        frame.src = canvasUrl;
+        showInFrame(frame, { url: canvasUrl });
 
         frame.onload = () => {
             canvasState.isLoaded = true;
@@ -1647,23 +1658,20 @@ export function reloadCanvas() {
     if (frame) {
         if (canvasState.localContentDocument) {
             canvasState.runtimeMode = 'local';
-            frame.src = 'about:blank';
-            frame.srcdoc = canvasState.localContentDocument;
+            showInFrame(frame, { html: canvasState.localContentDocument });
             renderCanvasControlState();
             return;
         }
         if (canvasState.localContentUrl) {
             canvasState.runtimeMode = 'local';
-            frame.removeAttribute('srcdoc');
-            frame.src = canvasState.localContentUrl;
+            showInFrame(frame, { url: canvasState.localContentUrl });
             renderCanvasControlState();
             return;
         }
         canvasState.isLoaded = false;
         canvasState.runtimeMode = 'idle';
         renderCanvasControlState();
-        frame.removeAttribute('srcdoc');
-        frame.src = 'about:blank';
+        showInFrame(frame, { url: 'about:blank' });
         setTimeout(() => { void loadCanvas(); }, 100);
     }
 }
@@ -1878,8 +1886,7 @@ export async function clearCanvas() {
 
     const frame = document.getElementById('canvas-frame');
     if (frame) {
-        frame.removeAttribute('srcdoc');
-        frame.src = 'about:blank';
+        showInFrame(frame, { url: 'about:blank' });
     }
 
     const panel = document.getElementById('canvas-panel');

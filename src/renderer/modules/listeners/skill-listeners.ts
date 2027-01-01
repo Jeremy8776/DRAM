@@ -254,23 +254,14 @@ export function setupSkillListeners() {
             installBtn.disabled = true;
             installBtn.textContent = 'Installing...';
             try {
-                const approved = await showConfirmDialog({
-                    title: 'Run Installer',
-                    message: 'This plugin needs a setup command to run.',
-                    detail: `Command: ${command}`,
-                    type: 'info',
-                    confirmText: 'Run',
-                    cancelText: 'Cancel'
+                const result = await window.dram.shell.executeCLI(command, {
+                    keepOpen: true,
+                    usePowerShell: true
                 });
-                if (!approved) {
+                if (result?.cancelled) {
                     showToast({ message: 'Install cancelled', type: 'info' });
                     return;
                 }
-                const result = await window.dram.shell.executeCLI(command, {
-                    keepOpen: true,
-                    usePowerShell: true,
-                    uiConfirmed: true
-                });
                 if (result?.ok) {
                     showToast({ message: 'Installer launched', type: 'success' });
                 } else {

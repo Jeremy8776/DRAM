@@ -51,12 +51,7 @@ export function ensureDialogAnimations() {
     document.head.appendChild(style);
 }
 
-export function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
+export { escapeHtml } from '../modules/utils.js';
 
 
 

@@ -10,6 +10,7 @@ import { registerBridgeHandlers } from './ipc-bridge.js';
 import { registerBackends } from './engine/backends/register-backends.js';
 import { redactObject } from './redact.js';
 import { emitLogLine } from './log-bus.js';
+import { createIpcOrchestrator } from './ipc-sender.js';
 
 // Import modular handlers
 import { registerStorageHandlers } from './ipc/storage.js';
@@ -37,31 +38,6 @@ export function debugLog(...args) {
     emitLogLine(line);
     console.log(...redactedArgs);
   } catch { /* ignore */ }
-}
-
-/**
- * Create an IPC orchestrator.
- * Note: Request throttling is intentionally disabled so settings/model flows
- * apply immediately and high-frequency channels (voice/chat streaming) are not blocked.
- * @param {import('electron').IpcMain} ipcMain
- * @param {Function} debugLog
- */
-export function createIpcOrchestrator(ipcMain, debugLog) {
-  return {
-    handle: (channel, handler) => {
-      ipcMain.handle(channel, async (event, ...args) => {
-        return handler(event, ...args);
-      });
-    },
-    on: (channel, handler) => {
-      ipcMain.on(channel, (event, ...args) => {
-        handler(event, ...args);
-      });
-    },
-    removeAllListeners: (channel) => {
-      ipcMain.removeAllListeners(channel);
-    }
-  };
 }
 
 /**

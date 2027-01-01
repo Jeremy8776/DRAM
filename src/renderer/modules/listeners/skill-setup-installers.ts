@@ -45,7 +45,7 @@ function resolveToolInstallCommand(tool: string) {
     return '';
 }
 
-export async function ensureRequiredTool(tool: string, skillName = '') {
+export async function ensureRequiredTool(tool: string) {
     const normalized = String(tool || '').trim().toLowerCase();
     if (!normalized) return { attempted: false, success: false, cancelled: false };
 
@@ -54,23 +54,11 @@ export async function ensureRequiredTool(tool: string, skillName = '') {
         return { attempted: false, success: false, cancelled: false };
     }
 
-    const approved = await showConfirmDialog({
-        title: 'Install Required Runtime',
-        message: skillName
-            ? `This skill requires ${normalized}. DRAM can install it now.`
-            : `A required runtime (${normalized}) is missing.`,
-        detail: `Command: ${command}`,
-        type: 'info',
-        confirmText: 'Install',
-        cancelText: 'Cancel'
-    });
-    if (!approved) return { attempted: true, success: false, cancelled: true };
-
     const result = await window.dram.shell.executeCLI(command, {
         awaitExit: true,
-        timeoutMs: 900000,
-        uiConfirmed: true
+        timeoutMs: 900000
     });
+    if (result?.cancelled) return { attempted: true, success: false, cancelled: true };
     if (!result?.ok) {
         const details = String(result?.stderr || result?.stdout || result?.error || '').trim();
         throw new Error(details || `Failed to install required runtime (${normalized})`);

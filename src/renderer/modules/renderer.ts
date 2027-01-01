@@ -4,6 +4,7 @@
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
+import { renderMarkdown } from './markdown.js';
 let codeBlockCounter = 0;
 const MAX_CODE_BLOCK_REGISTRY = 600;
 const codeBlockRegistry = new Map();
@@ -107,86 +108,6 @@ function renderCodeBlock(language, code) {
 </div>`;
 }
 
-/**
- * Simple markdown to HTML converter for chat messages
- */
-function renderMarkdown(text) {
-    if (!text) return '';
-
-    const source = String(text);
-    const codeBlocks = [];
-    const svgBlocks = [];
-
-    // Extract SVG blocks first to protect them from escaping
-    const textWithSvgPlaceholders = source.replace(/<svg[\s\S]*?<\/svg>/gi, (match) => {
-        const idx = svgBlocks.length;
-        svgBlocks.push(match);
-        return `@@SVGBLOCK_${idx}@@`;
-    });
-
-    const textWithCodePlaceholders = textWithSvgPlaceholders.replace(/```([a-zA-Z0-9_+.-]*)[^\n]*\n([\s\S]*?)```/g, (_, language, code) => {
-        const idx = codeBlocks.length;
-        codeBlocks.push({
-            language,
-            code: String(code || '')
-        });
-        return `@@CODEBLOCK_${idx}@@`;
-    });
-
-    // Escape HTML after fencing so raw code and text can be safely re-rendered.
-    let html = escapeHtml(textWithCodePlaceholders);
-
-    // Inline code
-    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-    // Bold and italic
-    html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/__(.+?)__/g, '<strong>$1</strong>');
-    html = html.replace(/_(.+?)_/g, '<em>$1</em>');
-
-    // Headers (only at start of line)
-    html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
-    html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
-    html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
-    html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
-    html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
-    html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
-
-    // Links - validate protocol to prevent javascript: or file: injection
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, text, href) => {
-        const lowerHref = href.toLowerCase().trim();
-        const allowedProtocols = ['http:', 'https:', 'mailto:', 'tel:'];
-        const isSafe = allowedProtocols.some(p => lowerHref.startsWith(p)) || (!lowerHref.includes(':') && !lowerHref.startsWith('//'));
-
-        if (isSafe) {
-            return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
-        }
-        return `<u>${text}</u>`; // Render as underlined text if unsafe
-    });
-
-    // Line breaks (preserve newlines)
-    html = html.replace(/\n/g, '<br>');
-
-    // Restore protected code blocks
-    html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_match, idx) => {
-        const i = Number(idx);
-        const block = Number.isFinite(i) ? codeBlocks[i] : null;
-        return block ? renderCodeBlock(block.language, block.code) : '';
-    });
-
-    // Restore protected SVG blocks
-    html = html.replace(/@@SVGBLOCK_(\d+)@@/g, (_match, idx) => {
-        const i = Number(idx);
-        const svg = Number.isFinite(i) ? svgBlocks[i] : '';
-        return svg ? `<div class="chat-svg-container">${svg}</div>` : '';
-    });
-
-    return html;
-}
-
 export function renderMessage(msg) {
     if (!elements.messages) return;
     ensureCanvasCodeActionsBound();
@@ -206,7 +127,7 @@ export function renderMessage(msg) {
     // Use displayedContent if available (for TTS sync), otherwise full content
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
-    div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim())}</div><div class="message-meta"></div>`;
+    div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
     // Above the typing indicator, so that its stop button stays in view while a long reply streams.
     elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
 }
@@ -223,7 +144,7 @@ export function updateMessageElement(msg) {
         // Use displayedContent if available
         const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
-        if (contentEl) contentEl.innerHTML = `${roleLabel}${renderMarkdown(textToShow.trim())}`;
+        if (contentEl) contentEl.innerHTML = `${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}`;
         elements.messages.scrollTop = elements.messages.scrollHeight;
     }
 }
