@@ -3,6 +3,7 @@
  */
 import { app } from 'electron';
 import { validateString } from '../ipc-validation.js';
+import { pickFromLastFolder } from './picker-folder.js';
 
 const ALLOWED_APP_PATHS = new Set([
     'home',
@@ -108,7 +109,7 @@ export function registerWindowHandlers(ipc, secureStorage, windowManager, _debug
         try {
             const { dialog } = await import('electron');
             const win = windowManager.getMainWindow();
-            return await dialog.showOpenDialog(win, options as any);
+            return await pickFromLastFolder((given) => dialog.showOpenDialog(win, given), secureStorage, options);
         } catch (err) {
             console.error('dialog:showOpenDialog error:', err);
             return { canceled: true, filePaths: [] };

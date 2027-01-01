@@ -80,7 +80,11 @@ Each stage is usable on its own. Finish one before starting the next.
 
 ## P0 - Security and Safety (Blockers)
 
-- [ ] Move to a supported Electron version, and check it every quarter. Version 35 has been out of support since 02/09/2025.
+- [x] Move to a supported Electron version: 45 (01/01/2027), from 35. Files that were encrypted with 35 open with 45.
+- [ ] Move to Electron 46 or later before **27/04/2027**, when support for 45 ends. Check the dates every quarter at <https://releases.electronjs.org/schedule>.
+  - [ ] First change `secure-storage.ts` to the async `safeStorage` methods. Electron 46 removes the ones it uses, and it could not open saved keys without this. Files from older versions open with the new methods.
+  - [ ] `electron-builder` 25 still builds the Windows installers with Electron 45. Version 26 is current.
+- [ ] Try the macOS and Linux installers with Electron 45. Only the Windows ones have been built. Electron 45 needs macOS 13 or later.
 - [ ] Enforce outbound payload caps before `chat.send`:
   - [x] ~~Hard cap single attachment bytes to engine limits.~~
   - [x] ~~Hard cap total websocket frame payload to avoid `1009 Max payload size exceeded`.~~

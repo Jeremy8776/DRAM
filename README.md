@@ -135,7 +135,7 @@ Click any image to open full size.
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+
 - npm 9+
 - [OpenClaw][openclaw-repo] available (or installable by your setup flow)
 
@@ -166,7 +166,7 @@ Expected installer outputs:
 
 - Windows: NSIS setup `.exe` + portable `.exe`
 - Linux: `.AppImage` + `.deb`
-- macOS: `.dmg` + `.zip`
+- macOS: `.dmg` + `.zip` (macOS 13 or later)
 
 Build output is written to `dist/`.
 
