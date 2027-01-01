@@ -31,6 +31,9 @@ export interface TurnState {
   /** Everything the agent has said in this turn. */
   text: string;
   messageId: string | null;
+  /** Where the current message starts in `text`, and how many pieces it came in. */
+  messageStart: number;
+  messageChunks: number;
   /** The next text starts a new paragraph, because a tool ran in between. */
   needsBreak: boolean;
   tools: Record<string, ToolCall>;
@@ -121,12 +124,25 @@ function translateTool(turn: TurnState, update: any): Translation {
   return { turn: next, frames: unchanged ? [] : [frame(turn, 'agent', { stream: 'tool', data })] };
 }
 
-function translateText(turn: TurnState, update: any): Translation {
-  const chunk = blockText(update.content);
-  if (!chunk) return { turn, frames: [] };
+/**
+ * ACP chunks add to a message, but some agents end a streamed message by sending all of it again with
+ * notes around it. Keeps only what comes after the part the user has already seen.
+ * shortcut: a message that came in one piece is left alone, because its repeat could be real text, and
+ * so is one whose words changed. Upgrade when ACP gets a way to replace a message.
+ */
+function withoutRepeat(turn: TurnState, chunk: string): string {
+  const seen = turn.text.slice(turn.messageStart).trim();
+  const at = turn.messageChunks > 1 && seen ? chunk.indexOf(seen) : -1;
+  return at < 0 ? chunk : chunk.slice(at + seen.length);
+}
 
+function translateText(turn: TurnState, update: any): Translation {
   const messageId = update.messageId ?? null;
   const isNewMessage = messageId !== null && turn.messageId !== null && messageId !== turn.messageId;
+  const continues = turn.messageChunks > 0 && !turn.needsBreak && !isNewMessage;
+  const chunk = continues && messageId !== null ? withoutRepeat(turn, blockText(update.content)) : blockText(update.content);
+  if (!chunk) return { turn, frames: [] };
+
   const wantsBreak = turn.text !== '' && (turn.needsBreak || isNewMessage) && !turn.text.endsWith('\n\n');
   const added = wantsBreak ? `\n\n${chunk.replace(/^\n+/, '')}` : chunk;
   const text = turn.text + added;
@@ -135,13 +151,20 @@ function translateText(turn: TurnState, update: any): Translation {
   // drops that part ("ha" then "ha"). Send the full text in that case, so that nothing is lost.
   const delta = added.startsWith(turn.text) ? text : added;
   return {
-    turn: { ...turn, text, messageId: messageId ?? turn.messageId, needsBreak: false },
+    turn: {
+      ...turn,
+      text,
+      messageId: messageId ?? turn.messageId,
+      messageStart: continues ? turn.messageStart : text.length - added.length,
+      messageChunks: continues ? turn.messageChunks + 1 : 1,
+      needsBreak: false
+    },
     frames: [chatText(turn, 'delta', delta)]
   };
 }
 
 export function startTurn(runId: string, sessionKey: string): Translation {
-  const turn: TurnState = { runId, sessionKey, text: '', messageId: null, needsBreak: false, tools: {} };
+  const turn: TurnState = { runId, sessionKey, text: '', messageId: null, messageStart: 0, messageChunks: 0, needsBreak: false, tools: {} };
   return { turn, frames: [frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'start' } })] };
 }
 

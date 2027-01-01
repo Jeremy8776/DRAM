@@ -37,6 +37,19 @@ test('every event names its run and chat', () => {
     }]);
 });
 
+test('a message sent again at its end is not shown twice, and its notes are kept', () => {
+    const whole = [text('I could ', 'a'), text('not write it.\n', 'a')];
+    assert.equal(play(...whole, text('I could not write it.\n\nNote: 1 failed', 'a')).turn.text, 'I could not write it.\n\n\nNote: 1 failed');
+    assert.equal(play(...whole, text('```\nthoughts\n```\n\nI could not write it.', 'a')).turn.text, 'I could not write it.\n');
+    assert.deepEqual(play(...whole, text('I could not write it.', 'a')).frames.length, 2);
+    // Only the current message counts, not what came before a tool or an earlier message.
+    const later = play(text('Start', 'a'), text('ing.', 'a'), { sessionUpdate: 'tool_call', toolCallId: 't', title: 'x' }, ...whole, text('I could not write it. Done', 'a'));
+    assert.equal(later.turn.text, 'Starting.\n\nI could not write it.\n Done');
+    // Without an id, or after a single piece, a repeat can be real text.
+    assert.equal(play(text('ha'), text('ha'), text('haha')).turn.text, 'hahahaha');
+    assert.equal(play(text('line\n', 'a'), text('line\n', 'a')).turn.text, 'line\nline\n');
+});
+
 test('streamed text arrives whole, even when a chunk repeats the text so far', () => {
     const { turn, frames } = play(text('ha'), text('ha'), text(' haha'));
     assert.equal(turn.text, 'haha haha');
