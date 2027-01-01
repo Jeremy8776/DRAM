@@ -79,7 +79,15 @@ const dramApi = {
         writeConfig: (config) => safeInvoke('dram:writeConfig', config),
         patchConfig: (patch) => safeInvoke('gateway:patchConfig', patch),
         saveFallbackChain: (chain) => safeInvoke('gateway:saveFallbackChain', chain),
-        getFallbackChain: () => safeInvoke('gateway:getFallbackChain')
+        getFallbackChain: () => safeInvoke('gateway:getFallbackChain'),
+        getEngines: () => safeInvoke('gateway:getEngines'),
+        getCurrentEngine: () => safeInvoke('gateway:getCurrentEngine'),
+        switchEngine: (engineId) => safeInvoke('gateway:switchEngine', engineId),
+        onEngineChanged: (callback) => {
+            const handler = (event, data) => callback(data);
+            ipcRenderer.on('gateway:engineChanged', handler);
+            return () => ipcRenderer.removeListener('gateway:engineChanged', handler);
+        }
     },
     window: {
         minimize: () => safeInvoke('window:minimize'),

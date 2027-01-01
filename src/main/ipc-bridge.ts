@@ -1,8 +1,7 @@
 /**
  * DRAM Secure IPC Bridge
  */
-import { getEngineRuntime } from './engine/runtime.js';
-import { getDramEngine } from './engine/core.js';
+import { backendRegistry } from './engine/backends/backend-registry.js';
 /**
  * @typedef {import('../shared/types/socket.js').SocketRequest} SocketRequest
  * @typedef {import('../shared/types/socket.js').SocketResponse} SocketResponse
@@ -90,8 +89,6 @@ function sanitizeSocketRequest(payload, debugLog) {
 export function registerBridgeHandlers(ipcMain, stateManager, windowManager, debugLog) {
   console.log('[IPC Bridge] Registering handlers...');
 
-  const engineRuntime = getEngineRuntime(windowManager);
-
   function safeSendToRenderer(channel, ...args) {
     try {
       windowManager.sendToRenderer(channel, ...args);
@@ -100,27 +97,26 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     }
   }
 
+  ipcMain.removeAllListeners('socket:connect');
   ipcMain.on('socket:connect', async (_event, _data) => {
     console.log('[IPC Bridge] socket:connect received');
     debugLog('Bridge: Handshake initiated.');
 
     try {
-      const isReady = await engineRuntime.checkInstallation();
-      console.log('[IPC Bridge] Engine ready:', isReady);
+      const activeEngine = backendRegistry.getCurrentEngine();
+      if (!activeEngine) throw new Error('No active gateway engine selected');
 
-      if (!isReady) {
+      const isInstalled = await activeEngine.isAvailable();
+      console.log(`[IPC Bridge] Engine ${activeEngine.id} installed:`, isInstalled);
+      if (!isInstalled) {
         throw new Error('Engine not installed');
       }
 
-      const dramEngine = getDramEngine(windowManager, debugLog);
-      await dramEngine.initialize();
-      const wsReady = Boolean(dramEngine.ws && dramEngine.ws.readyState === 1);
-      const bridgeReady = wsReady && !dramEngine.configOnlyMode;
+      await activeEngine.initialize();
+      const bridgeReady = activeEngine.isConnected();
 
       if (!bridgeReady) {
-        const reason = dramEngine.configOnlyMode
-          ? 'Gateway initialized in config-only mode (WebSocket auth/connect failed).'
-          : 'Gateway WebSocket is not ready after initialization.';
+        const reason = activeEngine.getNotReadyReason?.() || 'Gateway engine is not ready after initialization.';
         console.warn('[IPC Bridge] Gateway not ready for live chat:', reason);
         debugLog('Bridge: Gateway not ready for live chat:', reason);
 
@@ -142,10 +138,11 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
       }
 
       // Save gateway token to secure storage for renderer access
-      if (dramEngine.embeddedGatewayToken) {
+      const embeddedToken = activeEngine.getEmbeddedToken?.();
+      if (embeddedToken) {
         const { SecureStorage } = await import('./secure-storage.js');
         const secureStorage = new SecureStorage();
-        await secureStorage.set('gateway.token', dramEngine.embeddedGatewayToken);
+        await secureStorage.set('gateway.token', embeddedToken);
         debugLog('Bridge: Gateway token saved to secure storage');
       }
 
@@ -174,6 +171,7 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     }
   });
 
+  ipcMain.removeAllListeners('socket:send');
   ipcMain.on('socket:send', async (_event, payload) => {
     const validation = validateSocketRequest(payload);
     if (!validation.ok) {
@@ -187,7 +185,7 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     }
     const requestPayload = sanitizeSocketRequest(validation.value, debugLog);
 
-    const respond = (ok, data, error, _meta) => {
+    const respond = (ok, data, error) => {
       try {
         // Pass through full payload for chat/voice/usage and listing/status methods.
         let safeData;
@@ -232,12 +230,11 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     };
 
       try {
-        const dramEngine = getDramEngine(windowManager, debugLog);
-        await dramEngine.handleRequest(requestPayload as any, respond, undefined);
+        await backendRegistry.executeRequest(requestPayload, respond);
       } catch (err) {
         console.error('[IPC Bridge] Request error:', err.message);
-        respond(false, undefined, { code: -32603, message: err.message }, undefined);
-    }
+        respond(false, undefined, { code: -32603, message: err.message });
+      }
   });
 
   console.log('[IPC Bridge] Handlers registered');

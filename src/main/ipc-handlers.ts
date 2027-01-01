@@ -7,6 +7,7 @@ import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { registerBridgeHandlers } from './ipc-bridge.js';
+import { registerBackends } from './engine/backends/register-backends.js';
 import { redactObject } from './redact.js';
 import { emitLogLine } from './log-bus.js';
 
@@ -21,6 +22,7 @@ import { registerMigrationHandlers } from './ipc/migration.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
+import { registerGatewaySwitcherHandlers } from './ipc/gateway-switcher.js';
 
 /**
  * Secure debug logging to file (Windows console capture workaround)
@@ -55,6 +57,9 @@ export function createIpcOrchestrator(ipcMain, debugLog) {
       ipcMain.on(channel, (event, ...args) => {
         handler(event, ...args);
       });
+    },
+    removeAllListeners: (channel) => {
+      ipcMain.removeAllListeners(channel);
     }
   };
 }
@@ -79,8 +84,14 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerOpenClawHandlers(ipc, stateManager, windowManager, debugLog);
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
+  // Gateway engines. The bridge and the switcher both use the active one.
+  registerBackends(stateManager, windowManager, debugLog);
+
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);
+
+  // Gateway switcher
+  registerGatewaySwitcherHandlers(ipc, stateManager, windowManager, debugLog);
 
   debugLog('=== IPC Handlers registration complete ===');
 }
