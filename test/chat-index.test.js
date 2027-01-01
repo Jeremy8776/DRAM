@@ -38,7 +38,7 @@ function open(root) {
     const sent = [];
     const cleared = [];
     registerChatHandlers({ handle: (channel, handler) => handlers.set(channel, handler) }, { sendToRenderer: (...args) => sent.push(args) }, () => { }, {
-        index, registry, messages: createChatFiles(path.join(root, 'messages')), getDefaultFolder: async () => root
+        index, registry, messages: createChatFiles(path.join(root, 'messages')), getDefaultFolder: async () => root, moving: new Set()
     }, { show() { }, clear: (id) => cleared.push(id) });
     return { index, registry, engines, sent, cleared, invoke: (channel, ...args) => handlers.get(`chats:${channel}`)({}, ...args) };
 }

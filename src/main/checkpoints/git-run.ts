@@ -1,9 +1,9 @@
 /**
- * Runs git on a private store that belongs to DRAM. The user's folder is only its work tree.
+ * Runs git. `createGit` works on a private store that belongs to DRAM, and the user's folder is only its work tree.
  *
  * Invariants:
- * - The project's own `.git` is never used, and neither are the settings of the user or the computer. Nothing that a
- *   project holds can make git start a program here.
+ * - There, the project's own `.git` is never used, and neither are the settings of the user or the computer. Nothing
+ *   that a project holds can make git start a program. For the project's own git, see `worktrees/project-git.ts`.
  * - Every run ends: it finishes, or `signal` stops it.
  */
 import { execFile, spawn } from 'child_process';
@@ -35,10 +35,13 @@ export async function findGit(env: NodeJS.ProcessEnv): Promise<string | null> {
   return program;
 }
 
+/** What git reads from the environment would change where and how it works. */
+export const withoutGit = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
+
 export function createGit(program: string, store: string, folder: string, baseEnv: NodeJS.ProcessEnv): Git {
-  const own = Object.fromEntries(Object.entries(baseEnv).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
-  const env: NodeJS.ProcessEnv = {
-    ...own,
+  // Started in DRAM's own folder, because Windows also looks for parts of a program in the folder it starts in.
+  return startGit(program, path.dirname(store), {
+    ...withoutGit(baseEnv),
     GIT_DIR: store,
     GIT_WORK_TREE: folder,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -47,16 +50,18 @@ export function createGit(program: string, store: string, folder: string, baseEn
     GIT_LITERAL_PATHSPECS: '1',
     GIT_TERMINAL_PROMPT: '0',
     LC_ALL: 'C'
-  };
+  });
+}
 
+/** `cwd` must be a folder of DRAM's own. */
+export function startGit(program: string, cwd: string, env: NodeJS.ProcessEnv): Git {
   return (args, { input, signal, index, cutAt } = {}) => new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    // Started in DRAM's own folder, because Windows also looks for parts of a program in the folder it starts in.
-    const child = spawn(program, args, { cwd: path.dirname(store), env: index ? { ...env, GIT_INDEX_FILE: index } : env, windowsHide: true });
+    const child = spawn(program, args, { cwd, env: index ? { ...env, GIT_INDEX_FILE: index } : env, windowsHide: true });
     const output: Buffer[] = [];
     let size = 0;
     let errors = '';
-    const name = args[args[0] === '-c' ? 2 : 0];
+    const name = args.find((arg, i) => !arg.startsWith('-') && !/^-[cC]$/.test(args[i - 1]));
     const stop = () => { if (IS_WINDOWS) killTree(child); else child.kill('SIGKILL'); };
     const settle = (finish: () => void) => {
       signal?.removeEventListener('abort', onAbort);

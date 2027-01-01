@@ -12,15 +12,21 @@ import type { ChatStore } from '../engine/backends/chat-files.js';
 import { validateString } from '../ipc-validation.js';
 import { isChatNews } from '../notify.js';
 import type { ChatNotices } from '../notify.js';
+import type { Worktrees } from '../worktrees/worktrees.js';
 
 const CHAT_ID = /^[\w:-]{1,100}$/;
 const MAX_TITLE = 200;
+
+export const STILL_MAKING = 'DRAM still makes the separate copy for this chat. Wait until it is ready.';
 
 export interface ChatDeps {
   index: ChatIndex;
   messages: ChatStore<ChatMessage>;
   registry: BackendRegistry;
   getDefaultFolder(): Promise<string>;
+  worktrees: Pick<Worktrees, 'refusalOf' | 'make' | 'letGo'>;
+  /** The chats whose separate copy is being made. */
+  moving: Set<string>;
 }
 
 const isFolder = async (folder: string) => Boolean((await fs.stat(folder).catch(() => null))?.isDirectory());
@@ -31,7 +37,7 @@ const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: 
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
   && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool'))));
 
-export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder }: ChatDeps, notices: ChatNotices) {
+export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
   const find = (id: unknown): ChatRecord => {
     const chat = typeof id === 'string' ? index.get(id) : null;
     if (!chat) throw new Error('DRAM does not have this chat.');
@@ -65,10 +71,15 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
 
   ipc.handle('chats:rename', async (_event, id, title) => index.change(find(id).id, { title: validateString(title, MAX_TITLE) }));
 
+  const mustBeNew = (chat: ChatRecord) => {
+    if (chat.started) throw new Error('This chat has started. Open a new chat to use another agent or folder.');
+    if (moving.has(chat.id)) throw new Error(STILL_MAKING);
+  };
+
   /** Only before the agent has answered, because a new agent or folder would know nothing of what was said. */
   ipc.handle('chats:place', async (_event, id, place: { engineId?: string; folder?: string }) => {
     const chat = find(id);
-    if (chat.started) throw new Error('This chat has started. Open a new chat to use another agent or folder.');
+    mustBeNew(chat);
     const changes: Partial<ChatRecord> = {};
     if (place?.engineId !== undefined) {
       if (!registry.hasEngine(validateString(place.engineId, 100))) throw new Error(`Unknown engine: ${place.engineId}`);
@@ -78,10 +89,32 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     if (place?.folder !== undefined) {
       const folder = validateString(place.folder, 1000);
       if (!path.isAbsolute(folder) || !await isFolder(folder)) throw new Error('This folder does not exist.');
-      changes.folder = folder;
+      Object.assign(changes, { folder, worktree: undefined });
     }
     forget(chat);
-    return index.change(chat.id, changes);
+    const placed = index.change(chat.id, changes);
+    if (chat.worktree && !placed?.worktree) void worktrees.letGo(chat.worktree.id);
+    return placed;
+  });
+
+  ipc.handle('chats:whyNoWorktree', async (_event, id) => worktrees.refusalOf(find(id).folder ?? await getDefaultFolder()));
+
+  ipc.handle('chats:makeWorktree', async (_event, id) => {
+    const chat = find(id);
+    mustBeNew(chat);
+    if (chat.worktree) return chat;
+    moving.add(chat.id);
+    try {
+      const folder = chat.folder ?? await getDefaultFolder();
+      const made = await worktrees.make(folder);
+      forget(chat);
+      const moved = index.change(chat.id, { folder: made.folder, worktree: { id: made.id, folder } });
+      // The chat was deleted in the meantime.
+      if (!moved) void worktrees.letGo(made.id);
+      return moved;
+    } finally {
+      moving.delete(chat.id);
+    }
   });
 
   ipc.handle('chats:setTabs', async (_event, open, active) => {
@@ -101,7 +134,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
   });
 
   /** What the last list had to offer. Only a chat from there can be opened, so the interface names no folder. */
-  let offered: { engineId: string; folder: string; chats: AgentChat[] } | null = null;
+  let offered: { engineId: string; folder: string; worktree?: ChatRecord['worktree']; chats: AgentChat[] } | null = null;
 
   /** The chats that the agent of this chat keeps itself, in the folder of this chat. */
   ipc.handle('chats:listFromAgent', async (_event, id) => {
@@ -112,19 +145,19 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     if (!engine.listOwnChats) throw new Error(`${engine.name} cannot list its chats.`);
     if (!await isFolder(folder)) throw new Error("This chat's folder does not exist any more.");
     const list = await engine.listOwnChats(folder);
-    offered = { engineId: engine.id, folder, chats: list.chats };
+    offered = { engineId: engine.id, folder, worktree: chat.worktree, chats: list.chats };
     return { ...list, agentName: engine.name, folder };
   });
 
   ipc.handle('chats:openFromAgent', async (_event, ownId) => {
     const own = offered?.chats.find((each) => each.id === ownId);
     if (!offered || !own) throw new Error('This chat is not in the list any more. Open the list again.');
-    const { engineId, folder } = offered;
+    const { engineId, folder, worktree } = offered;
     // At once, so that a second press does not open it twice.
     offered = { ...offered, chats: offered.chats.filter((each) => each !== own) };
     const id = `chat-${randomUUID()}`;
     const { tellsHistory } = await registry.getEngine(engineId).adoptChat!(id, own.id);
-    index.add({ id, title: own.title || 'New chat', engineId, folder, started: true });
+    index.add({ id, title: own.title || 'New chat', engineId, folder, worktree, started: true });
     return { id, tellsHistory };
   });
 

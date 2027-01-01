@@ -2,6 +2,7 @@
  * Workspace Settings Tab
  */
 import { renderCopies } from '../copies.js';
+import { renderWorktrees } from '../worktrees.js';
 import { renderInputWithAction, renderInput, renderSection } from '../../../modules/ui-components.js';
 
 export function renderWorkspaceTab() {
@@ -33,6 +34,7 @@ export function renderWorkspaceTab() {
         content: environmentContent
     })}
             ${renderCopies()}
+            ${renderWorktrees()}
             ${renderSection({
         title: 'Session Matrix',
         subtitle: 'Manage identity isolation and history persistent.',

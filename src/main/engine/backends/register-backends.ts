@@ -17,9 +17,11 @@ import { runCommand } from '../../checks/run-command.js';
 import { withChecks } from '../../checks/turn-hooks.js';
 import { Handovers } from '../../handover/handover.js';
 import { withReviewRules } from '../../handover/review-rules.js';
+import { STILL_MAKING } from '../../ipc/chats.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
+import { Worktrees } from '../../worktrees/worktrees.js';
 import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
 import { ACP_AGENTS, readAddedAgents } from './acp-agents.js';
 import type { AcpAgent } from './acp-agents.js';
@@ -92,7 +94,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -104,7 +106,18 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   // Copied before config sync adds the API keys saved in DRAM, so an agent gets only what the
   // user's own environment holds.
   const env = { ...process.env };
-  const folderGuard = createFolderGuard(createFolderApprovals(stateManager));
+  const worktrees = new Worktrees({
+    place: path.join(app.getPath('userData'), 'worktrees'),
+    root: path.join(os.homedir(), '.dram', 'copies'),
+    data: app.getPath('userData'),
+    home: os.homedir(),
+    env,
+    index,
+    debugLog
+  });
+  const moving: ChatDeps['moving'] = new Set();
+  const getFolder = (chatId: string) => getChatFolder(index, chatId, stateManager);
+  const folderGuard = createFolderGuard(createFolderApprovals(stateManager, (file) => worktrees.originOf(file)));
   const toolServers = createToolServers({
     file: path.join(os.homedir(), '.dram', 'mcp.json'),
     stateManager,
@@ -119,14 +132,14 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     data: app.getPath('userData'),
     home: os.homedir(),
     env,
-    getFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    getFolder,
     isOn: () => stateManager.get(KEEP_COPIES_KEY) !== false,
     send: (news) => windowManager.sendToRenderer('changes:turn', news),
     debugLog
   });
   const doneChecks = new DoneChecks({
     saved: { get: () => readSavedChecks(stateManager.get(CHECKS_KEY)), set: (all) => stateManager.set(CHECKS_KEY, all) },
-    getFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    getFolder,
     // Without the API keys that are saved in DRAM, as for an agent.
     run: (command, folder, signal) => runCommand(command, folder, signal, env),
     readPrints,
@@ -134,11 +147,16 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     tell: (news) => windowManager.sendToRenderer('checks:changed', news),
     debugLog
   });
-  index.on('removed', ({ id, folder }) => {
+  index.on('removed', ({ id, folder, worktree }) => {
     doneChecks.forget(id).catch((err) => debugLog('[Checks] Could not forget a check:', err.message));
     if (folder) turnRecorder.forgetChat(folder, id).catch((err) => debugLog('[Copies] Could not forget a chat:', err.message));
+    if (worktree) void worktrees.letGo(worktree.id);
   });
-  setTimeout(() => { void turnRecorder.cleanUp(); }, CLEAN_UP_AFTER_MS).unref();
+  void worktrees.dropUnfinished();
+  setTimeout(() => {
+    void turnRecorder.cleanUp();
+    void worktrees.cleanUp();
+  }, CLEAN_UP_AFTER_MS).unref();
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
     send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
     askUser: withReviewRules(async (question, signal) => {
@@ -152,10 +170,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getStartFolder: () => getStartFolder(agent.id),
     folderGuard,
     toolServers,
-    getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    getWorkingFolder: getFolder,
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
-    turnRecorder: withChecks(turnRecorder, doneChecks),
+    turnRecorder: worktrees.watch(withChecks(turnRecorder, doneChecks)),
     env,
     version: app.getVersion(),
     debugLog
@@ -193,14 +211,18 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   backendRegistry.useChats({
     engineOf: (chatId) => index.get(chatId)?.engineId ?? null,
     enginesInUse: () => index.tabs.open.flatMap((id) => index.get(id)?.engineId ?? []),
-    settle: (chatId, id) => { if (index.get(chatId)?.engineId === null) index.change(chatId, { engineId: id }); }
+    settle: (chatId, id) => { if (index.get(chatId)?.engineId === null) index.change(chatId, { engineId: id }); },
+    // It must never go to the project in place of the copy.
+    whyWait: (chatId) => (moving.has(chatId) ? STILL_MAKING : null)
   });
   const chats = {
     index,
     messages: createChatFiles<ChatMessage>(path.join(chatFolder, 'messages')),
     registry: backendRegistry,
-    getDefaultFolder: () => getWorkingFolder(stateManager)
+    getDefaultFolder: () => getWorkingFolder(stateManager),
+    worktrees,
+    moving
   };
   const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
-  return { chats, library, turnRecorder, doneChecks, handovers };
+  return { chats, library, turnRecorder, doneChecks, handovers, worktrees };
 }

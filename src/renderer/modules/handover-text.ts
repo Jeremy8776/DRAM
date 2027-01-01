@@ -29,8 +29,10 @@ export function agentRemark({ id, canReview, usesFolder }: OfferedAgent, ownId: 
 }
 
 /** What the chat says after a turn of a review, or empty. */
-export function reviewRemark({ files, problem }: Pick<TurnNews, 'files' | 'problem'>): string {
+export function reviewRemark({ files, problem }: Pick<TurnNews, 'files' | 'problem'>, isInCopy = false): string {
+    if (problem && isInCopy) return '';
     if (problem) return `DRAM cannot tell whether this review changed the folder. ${problem}`;
+    if (files > 0 && isInCopy) return `${filesText(files)} changed during this review, in its separate copy of the project and not in your own folder.`;
     return files > 0
         ? `${filesText(files)} changed in the folder during this review. It was this agent, you or another app. "Changes" shows what changed, and can undo it.`
         : '';

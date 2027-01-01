@@ -8,6 +8,7 @@ import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModels
 import { addSystemMessage } from '../utils.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
 import { setupCopies } from '../../components/settings/copies.js';
+import { setupWorktrees } from '../../components/settings/worktrees.js';
 
 // Import specialized listener modules
 import { setupVoiceSettingsListeners, populateAudioDevices } from './voice-settings-listeners.js';
@@ -242,6 +243,7 @@ export function setupSettingsListeners(on) {
     });
 
     setupCopies(on);
+    setupWorktrees(on);
 
     on(elements.settingAdvancedMode, 'change', async (e) => {
         const enabled = e.target.checked;

@@ -4,12 +4,12 @@ import { engineOf, getEngines } from '../modules/chat-engines.js';
 import { listChats, reopen } from '../modules/chats.js';
 import { humanizeError } from '../modules/errors.js';
 import { state } from '../modules/state.js';
-import { deleteTab, switchTab } from '../modules/tabs.js';
+import { switchTab } from '../modules/tabs.js';
 import { showAgentChats } from './agent-chats.js';
 import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { showToast } from './dialog-toast.js';
 import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
-import { showConfirmDialog } from './dialog.js';
+import { askToDeleteChat } from './worktree-dialogs.js';
 
 const time = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const report = (err: unknown) => { showToast({ message: humanizeError(err), type: 'error' }); };
@@ -19,13 +19,8 @@ async function openChat(id: string) {
     if (await reopen(id)) switchTab(id);
 }
 
-async function askToDelete({ id, title }: ChatRecord) {
-    const isSure = await showConfirmDialog({
-        title: 'Delete this chat?',
-        message: `"${title}" will be gone for good. Files that the agent made stay where they are.`,
-        type: 'danger', confirmText: 'Delete', cancelText: 'Keep'
-    });
-    if (isSure) await deleteTab(id);
+async function askToDelete(chat: ChatRecord) {
+    await askToDeleteChat(chat);
     await showSavedChats();
 }
 
@@ -35,7 +30,7 @@ function addRow(list: HTMLElement, chat: ChatRecord) {
     openButton.type = 'button';
     add(openButton, 'span', 'saved-chat-title', chat.title);
     const agent = getEngines().find(({ id }) => id === chat.engineId)?.name;
-    add(openButton, 'span', 'saved-chat-about', [time.format(chat.updatedAt), agent, chat.folder].filter(Boolean).join(' · '));
+    add(openButton, 'span', 'saved-chat-about', [time.format(chat.updatedAt), agent, chat.worktree ? `Separate copy of ${chat.worktree.folder}` : chat.folder].filter(Boolean).join(' · '));
     openButton.addEventListener('click', () => { openChat(chat.id).catch(report); });
 
     const deleteButton = add(row, 'button', 'saved-chat-delete', 'Delete') as HTMLButtonElement;

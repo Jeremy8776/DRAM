@@ -8,6 +8,8 @@ import { renderAttachmentPreview } from '../renderer.js';
 import { isVoiceActive, stopAndSend } from '../voice-mode.js';
 import { state } from '../state.js';
 import { addSystemMessage } from '../utils.js';
+import { isMaking } from '../worktrees.js';
+import { showToast } from '../../components/dialog-toast.js';
 import {
     getActiveModelUploadPolicy,
     imageUploadBlockedMessage,
@@ -205,6 +207,11 @@ async function appendAttachments(files) {
 }
 
 async function sendDraft() {
+    // The words stay in the message box.
+    if (isMaking(state.currentSessionId)) {
+        showToast({ message: 'DRAM still makes the separate copy. Send the message when it is ready.', type: 'info' });
+        return;
+    }
     await sendMessage();
     if (elements.messageInput) elements.messageInput.style.height = '36px';
     refreshCommandMenu();

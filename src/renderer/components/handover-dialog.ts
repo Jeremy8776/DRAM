@@ -12,6 +12,7 @@ import type { OfferedAgent } from '../modules/handover-text.js';
 import { sendText } from '../modules/send-text.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
+import { NO_SANDBOX, withCopyWords } from '../modules/worktree-text.js';
 import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { showToast } from './dialog-toast.js';
 import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
@@ -41,7 +42,7 @@ function drawAgents(select: HTMLSelectElement, agents: OfferedAgent[], ownId: st
 export async function showHandover(chatId: string, first: HandoverKind = 'continue'): Promise<void> {
     const opener = document.activeElement as HTMLElement | null;
     const ownId = engineIdOf(chatId);
-    const agents = await findAgents();
+    const [agents, whyNoCopy] = await Promise.all([findAgents(), window.dram.chats.whyNoWorktree(chatId).catch(plainError)]);
     closeDialog();
     const overlay = createDialogOverlay();
     const box = add(overlay, 'div', 'dialog-box dialog-choice handover-dialog');
@@ -49,7 +50,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', 'Hand over');
     add(box, 'h3', 'dialog-choice-title', 'Hand this work over');
-    add(box, 'p', 'dialog-choice-message', `A new chat opens in the same folder, ${sessionOf(chatId)?.folder || getDefaultFolder()}. This one stays as it is.`);
+    const intro = add(box, 'p', 'dialog-choice-message');
 
     const form = add(box, 'form', 'agents-form') as HTMLFormElement;
     const kinds = add(form, 'fieldset', 'handover-kinds');
@@ -65,6 +66,13 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     const agentField = add(form, 'label', 'agents-field');
     add(agentField, 'span', 'agents-heading', 'Agent');
     const agent = add(agentField, 'select', 'mono-input') as HTMLSelectElement;
+    const copyField = add(form, 'label', 'handover-kind');
+    const copy = add(copyField, 'input', '') as HTMLInputElement;
+    Object.assign(copy, { type: 'checkbox', checked: whyNoCopy === null, disabled: whyNoCopy !== null });
+    const copyWords = add(copyField, 'span', 'handover-kind-words');
+    add(copyWords, 'span', 'handover-kind-name', 'Work in a separate copy of the project');
+    add(copyWords, 'span', 'agents-note', whyNoCopy ? `${whyNoCopy} The reviewer works in your own folder.`
+        : `So an agent that edits without asking does not change your own folder. Files that git ignores, such as installed packages, are not in the copy, so the reviewer may not be able to run the tests. ${NO_SANDBOX}`);
     const textField = add(form, 'label', 'agents-field');
     add(textField, 'span', 'agents-heading', 'What it is told');
     const text = add(textField, 'textarea', 'mono-input handover-text') as HTMLTextAreaElement;
@@ -89,11 +97,26 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     /** Each way keeps the user's changes while they look at another one. */
     const briefs = new Map<HandoverKind, Brief>();
     let kind = first;
+    const isInCopy = () => kind === 'review' && copy.checked && Boolean(agents.find(({ id }) => id === agent.value)?.usesFolder);
+    const showPlace = () => {
+        copyField.hidden = kind !== 'review' || !agents.find(({ id }) => id === agent.value)?.usesFolder;
+        intro.textContent = `A new chat opens in ${isInCopy() ? 'a separate copy of' : 'the same folder,'} ${sessionOf(chatId)?.folder || getDefaultFolder()}. This one stays as it is.`;
+    };
+    /** Only when the text of this kind is on screen. */
+    const fitWords = () => {
+        const brief = briefs.get(kind);
+        if (!brief || text.disabled) return;
+        const words = withCopyWords(text.value, isInCopy());
+        if (words === text.value) return;
+        text.value = words;
+        briefs.set(kind, { ...brief, text: words });
+    };
     const isReady = () => briefs.has(kind) && agent.value !== '';
 
     const show = async () => {
         const mine = kind;
         drawAgents(agent, agents, ownId, mine);
+        showPlace();
         let brief = briefs.get(mine);
         if (!brief) {
             text.value = '';
@@ -111,6 +134,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         }
         text.disabled = false;
         text.value = brief.text;
+        fitWords();
         text.scrollTop = 0;
         leftOut.hidden = brief.leftOut.length === 0;
         leftOutTitle.textContent = `Left out (${brief.leftOut.length})`;
@@ -128,16 +152,18 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         const brief = briefs.get(kind);
         if (brief) briefs.set(kind, { ...brief, text: text.value });
     });
+    for (const field of [agent, copy]) field.addEventListener('change', () => { showPlace(); fitWords(); });
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (send.disabled || !isReady()) return;
         const words = text.value;
+        const inCopy = isInCopy();
         if (!words.trim()) return say('Write something for the new agent first.', 'bad');
         const fields = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea, button')];
         for (const field of fields) field.disabled = true;
-        say(`Starting ${agents.find(({ id }) => id === agent.value)?.name}.`);
+        say(`${inCopy ? 'Making the separate copy, and starting' : 'Starting'} ${agents.find(({ id }) => id === agent.value)?.name}.`);
         try {
-            const id = await window.dram.handover.start(chatId, kind, agent.value);
+            const id = await window.dram.handover.start(chatId, kind, agent.value, inCopy);
             // Closed in the meantime, so the user does not want it any more.
             if (!box.isConnected) return void window.dram.chats.remove(id);
             await reopen(id);
@@ -146,6 +172,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
             sendText(id, words, 'brief');
         } catch (err) {
             for (const field of fields) field.disabled = false;
+            copy.disabled = whyNoCopy !== null;
             say(plainError(err), 'bad');
         }
     });

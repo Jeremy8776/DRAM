@@ -15,7 +15,7 @@ export function noteChanges({ chatId, id, files, problem }: TurnNews): void {
     if (!session) return;
     showChanges(session, { chatId, id, files, problem });
     if (session.from?.kind !== 'review') return;
-    const remark = reviewRemark({ files, problem });
+    const remark = reviewRemark({ files, problem }, Boolean(session.worktree));
     // The same reason after each turn says nothing new.
     if (remark && !(problem && session.messages.some(({ content }) => content === remark))) addMessageTo(chatId, 'note', remark);
 }

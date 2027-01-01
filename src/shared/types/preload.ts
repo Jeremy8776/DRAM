@@ -5,6 +5,7 @@ import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } fro
 import type { Brief, HandoverKind } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
+import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 
 export type Unsubscribe = () => void;
 
@@ -53,6 +54,10 @@ export interface ChatsApi {
   create(id: string, title: string): Promise<ChatRecord>;
   rename(id: string, title: string): Promise<ChatRecord>;
   place(id: string, place: { engineId?: string; folder?: string }): Promise<ChatRecord>;
+  /** Why this chat cannot have a separate copy of its project, or null. */
+  whyNoWorktree(id: string): Promise<string | null>;
+  /** Moves the chat to a new separate copy of its project. To leave it, place the chat in another folder. */
+  makeWorktree(id: string): Promise<ChatRecord>;
   setTabs(open: string[], active: string): Promise<void>;
   remove(id: string): Promise<void>;
   getMessages(id: string): Promise<ChatMessage[]>;
@@ -102,7 +107,19 @@ export interface HandoverApi {
   /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. */
   build(chatId: string, kind: HandoverKind): Promise<Brief>;
   /** Starts the agent and adds the new chat, which is empty. Returns its id. */
-  start(chatId: string, kind: HandoverKind, engineId: string): Promise<string>;
+  start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree: boolean): Promise<string>;
+}
+
+/** Separate copies of a project. `seen` comes from the last look, and names what the user agreed to. */
+export interface WorktreesApi {
+  list(): Promise<WorktreeSummary[]>;
+  /** What is only in the copy. */
+  look(id: string): Promise<WorktreeWork>;
+  lines(id: string, path: string): Promise<FileLines>;
+  bringBack(id: string, seen: string): Promise<UndoResult>;
+  remove(id: string, seen: string): Promise<void>;
+  /** Shows the folder in the computer's own file window. */
+  open(id: string): Promise<void>;
 }
 
 export interface CanvasApi {
@@ -134,6 +151,7 @@ export interface DramBridgeApi {
   changes: ChangesApi;
   checks: ChecksApi;
   handover: HandoverApi;
+  worktrees: WorktreesApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

@@ -64,7 +64,7 @@ function moveAlong(body: HTMLElement, event: KeyboardEvent): void {
     next.focus();
 }
 
-function addLine(body: HTMLElement, path: string, line: DiffLine, isStop: boolean): void {
+function addLine(body: HTMLElement, path: string, line: DiffLine, isStop: boolean, canNote: boolean): void {
     if (line.type === 'gap') {
         add(body, 'div', 'changes-gap', '...');
         return;
@@ -72,7 +72,9 @@ function addLine(body: HTMLElement, path: string, line: DiffLine, isStop: boolea
     const row = add(body, 'div', `changes-line ${line.type}`);
     const number = line.after ?? line.before;
     // What an agent reports has no line numbers, so there is nothing to point at.
-    if (number !== undefined) {
+    if (number !== undefined && !canNote) {
+        add(row, 'span', 'changes-number', String(number));
+    } else if (number !== undefined) {
         const button = add(row, 'button', 'changes-number', String(number)) as HTMLButtonElement;
         button.type = 'button';
         button.tabIndex = isStop ? 0 : -1;
@@ -84,7 +86,8 @@ function addLine(body: HTMLElement, path: string, line: DiffLine, isStop: boolea
     add(row, 'code', 'changes-text', line.text);
 }
 
-export function showLines(body: HTMLElement, path: string, { lines, isCut, isOnlyLineEnds }: FileLines): void {
+/** Without `canNote`, for a place that covers the message box. */
+export function showLines(body: HTMLElement, path: string, { lines, isCut, isOnlyLineEnds }: FileLines, { canNote } = { canNote: true }): void {
     body.replaceChildren();
     if (isOnlyLineEnds) add(body, 'p', 'changes-hint', 'Only the ends of the lines changed. The words are the same.');
     if (lines.length === 0 && !isOnlyLineEnds) add(body, 'p', 'changes-hint', 'There are no lines to show. The file is empty, or it is not text.');
@@ -92,7 +95,7 @@ export function showLines(body: HTMLElement, path: string, { lines, isCut, isOnl
     list.addEventListener('keydown', (event) => moveAlong(list, event));
     const firstWithNumber = lines.findIndex((line) => line.type !== 'gap');
     const more = (from: number) => {
-        lines.slice(from, from + AT_ONCE).forEach((line, i) => addLine(list, path, line, from + i === firstWithNumber));
+        lines.slice(from, from + AT_ONCE).forEach((line, i) => addLine(list, path, line, from + i === firstWithNumber, canNote));
         const rest = lines.length - from - AT_ONCE;
         if (rest > 0) {
             const button = add(body, 'button', 'agents-link', `Show more (${rest.toLocaleString('en-GB')} lines left)`) as HTMLButtonElement;

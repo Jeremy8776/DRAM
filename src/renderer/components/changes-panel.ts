@@ -14,6 +14,7 @@ import { CHANGES_EVENT } from '../modules/changes.js';
 import { filesText, resultText, turnText, undoPlan } from '../modules/changes-text.js';
 import { engineOf } from '../modules/chat-engines.js';
 import { state } from '../modules/state.js';
+import { addFile, addFileToRead } from './changes-file.js';
 import { showLines } from './changes-lines.js';
 import { showChoiceDialog } from './dialog-choice.js';
 import { add } from './dialog-utils.js';
@@ -136,25 +137,6 @@ function drawWithoutCopies(body: HTMLElement, chatId: string, turnId: string | n
     }
 }
 
-/** `onOpen` runs each time it opens, also now when it starts open. */
-function addFile(parent: HTMLElement, path: string, about: string, isOpen: boolean, onOpen: (content: HTMLElement) => void) {
-    const box = add(parent, 'section', 'changes-file');
-    const head = add(box, 'div', 'changes-file-head');
-    const toggle = add(head, 'button', 'changes-file-name') as HTMLButtonElement;
-    toggle.type = 'button';
-    add(toggle, 'span', 'changes-path', path).title = path;
-    if (about) add(toggle, 'span', 'changes-about', about);
-    const content = add(box, 'div', 'changes-file-body');
-    const setOpen = (isNowOpen: boolean) => {
-        content.hidden = !isNowOpen;
-        toggle.setAttribute('aria-expanded', String(isNowOpen));
-        if (isNowOpen) onOpen(content);
-    };
-    toggle.addEventListener('click', () => setOpen(content.hidden));
-    setOpen(isOpen);
-    return { head, content };
-}
-
 function drawTurn(body: HTMLElement, chatId: string, turn: TurnChanges): void {
     const { id, isMixed, isLate, notCopied, canPutBack } = turn;
     const files = inReadingOrder(turn.files);
@@ -187,16 +169,8 @@ function drawTurn(body: HTMLElement, chatId: string, turn: TurnChanges): void {
 function drawFile(body: HTMLElement, chatId: string, turnId: string, file: ChangedFile, isOpen: boolean): void {
     const { path, kind, added, removed, state: now, why } = file;
     const count = added === null ? 'not text' : `+${added} -${removed}`;
-    let isLoaded = false;
-    const { head } = addFile(body, path, [KINDS[kind], count, STATES[now]].filter(Boolean).join(', '), isOpen, (content) => {
-        if (isLoaded) return;
-        isLoaded = true;
-        content.textContent = 'Reading the lines.';
-        api().lines(chatId, turnId, path).then((lines) => showLines(content, path, lines), (err) => {
-            isLoaded = false;
-            content.textContent = plainError(err);
-        });
-    });
+    const about = [KINDS[kind], count, STATES[now]].filter(Boolean).join(', ');
+    const { head } = addFileToRead(body, path, about, isOpen, () => api().lines(chatId, turnId, path));
     if (why) head.title = why;
     if (now === 'as-left' || now === 'later') {
         addButton(head, 'Undo', () => void askToUndo(chatId, turnId, [path])).setAttribute('aria-label', `Undo ${path}`);

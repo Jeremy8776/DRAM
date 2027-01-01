@@ -15,13 +15,13 @@ import type { UndoRecord } from './turn-records.js';
 
 const ONLY_CASE = 'Only the upper and lower case of its name changed. This computer sees both names as one file.';
 
-/** Each changed file with its state now. */
-export async function describeFiles(store: CopyStore, changes: CountedChange[]): Promise<ChangedFile[]> {
+/** Each changed file with its state now. `folder` can be another one than the store's own, with the same files in it. */
+export async function describeFiles(store: CopyStore, changes: CountedChange[], folder = store.folder): Promise<ChangedFile[]> {
   const twins = sameButForCase(changes.map((change) => change.path));
   return inBatches(changes, async ({ path, before, after, added, removed }): Promise<ChangedFile> => {
     const file = { path, kind: !before ? 'added' as const : !after ? 'deleted' as const : 'changed' as const, added, removed };
     if (twins.has(path)) return { ...file, state: 'blocked', why: ONLY_CASE };
-    const found = await lookAt(store.folder, path);
+    const found = await lookAt(folder, path);
     if (found.why !== undefined) return { ...file, state: 'blocked', why: found.why };
     const now = keyOf(found.entry);
     if (now === keyOf(after)) return { ...file, state: 'as-left' };
@@ -40,14 +40,14 @@ interface Step {
  * Brings each file from `from` to `to`. `overwrite` names, for a file with other content, the content that the user
  * agreed to lose. `note` must save its record before this goes on.
  */
-export async function putBack(store: CopyStore, steps: Step[], overwrite: Record<string, string>, note: (record: UndoRecord) => Promise<void>, now: () => number): Promise<UndoResult> {
+export async function putBack(store: CopyStore, steps: Step[], overwrite: Record<string, string>, note: (record: UndoRecord) => Promise<void>, now: () => number, folder = store.folder): Promise<UndoResult> {
   const result: UndoResult = { done: [], left: [] };
   const twins = sameButForCase(steps.map((step) => step.path));
   const ready: (PathChange & { key: string })[] = [];
   await inBatches(steps, async ({ path, from, to }) => {
     const leave = (why: string) => { result.left.push({ path, why }); };
     if (twins.has(path)) return leave(ONLY_CASE);
-    const found = await lookAt(store.folder, path);
+    const found = await lookAt(folder, path);
     if (found.why !== undefined) return leave(found.why);
     const key = keyOf(found.entry);
     if (key === keyOf(to)) return;
@@ -64,7 +64,7 @@ export async function putBack(store: CopyStore, steps: Step[], overwrite: Record
   await note({ at: now(), tree: await store.keepEntries(files), files });
   for (const { path, after, key } of ready) {
     try {
-      await putFile(store.folder, path, key, after && { entry: after, content: await store.read(after) });
+      await putFile(folder, path, key, after && { entry: after, content: await store.read(after) });
       result.done.push(path);
     } catch (err) {
       result.left.push({ path, why: err.message });

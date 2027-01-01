@@ -4,6 +4,7 @@
  */
 import fs from 'fs/promises';
 import path from 'path';
+import { gitFolders } from '../git-folders.js';
 
 /** Folders that a tool fills and can fill again. A `.gitignore` in the folder can bring them back. */
 const ALWAYS = ['node_modules/', '.venv/', 'venv/', '__pycache__/'];
@@ -40,7 +41,10 @@ export async function readIgnoreRules(folder: string): Promise<string[]> {
     const inner = path.relative(each, folder).split(path.sep).join('/');
     const lines = inner ? await readLines(path.join(each, '.gitignore')) : [];
     const isTop = await fs.stat(path.join(each, '.git')).then(() => true, () => false);
-    if (isTop) lines.unshift(...await readLines(path.join(each, '.git', 'info', 'exclude')));
+    if (isTop) {
+      const git = await gitFolders(path.join(each, '.git')).catch(() => null);
+      if (git) lines.unshift(...await readLines(path.join(git.shared, 'info', 'exclude')));
+    }
     above.unshift(inner ? lines.map((line) => moveRuleDown(line, inner)).filter((line) => line !== null) : lines);
     if (isTop) return [...ALWAYS, ...above.flat()];
     // No project, so what lies above has nothing to do with this folder.

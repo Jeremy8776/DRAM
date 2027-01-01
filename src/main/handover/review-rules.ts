@@ -1,8 +1,8 @@
 /**
  * What an agent may do in a review chat: every request to change a file is refused, without asking the user.
  *
- * shortcut: an agent that does not ask cannot be held back. DRAM looks at the folder after each turn, and says if it
- * changed (renderer/modules/changes.ts). A separate copy of the folder for each chat would keep the work safe.
+ * shortcut: an agent that does not ask cannot be held back. So a review works in a separate copy of the project unless
+ * the user says otherwise, and DRAM looks at the folder after each turn and says if it changed (renderer/modules/changes.ts).
  */
 import type { PermissionQuestion } from '../engine/backends/acp-permission.js';
 

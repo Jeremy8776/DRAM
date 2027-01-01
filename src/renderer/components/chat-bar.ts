@@ -13,7 +13,10 @@ import { humanizeError } from '../modules/errors.js';
 import { state } from '../modules/state.js';
 import { isWaiting } from '../modules/turns.js';
 import { addSystemMessage } from '../modules/utils.js';
+import { NO_SANDBOX } from '../modules/worktree-text.js';
+import { forgetReasons, isMaking, whyNoWorktree } from '../modules/worktrees.js';
 import { showAgents } from './agents-window.js';
+import { showBringBack } from './bring-back.js';
 import { toggleChanges } from './changes-panel.js';
 import { showCheckDialog } from './check-dialog.js';
 import { showChoiceDialog } from './dialog-choice.js';
@@ -21,6 +24,7 @@ import { add } from './dialog-utils.js';
 import { showToast } from './dialog-toast.js';
 import { showHandover, takeFindingsBack } from './handover-dialog.js';
 import { showSavedChats } from './saved-chats.js';
+import { askToMakeWorktree, mayLeaveWorktree } from './worktree-dialogs.js';
 
 const STARTED = 'This chat has started. Open a new chat to use another agent or folder.';
 
@@ -74,7 +78,32 @@ async function chooseFolder(chatId: string, folder: string) {
     const { canceled, filePaths } = await window.dram.dialog.showOpenDialog({
         title: 'Folder for this chat', defaultPath: folder || undefined, properties: ['openDirectory']
     });
-    if (!canceled && filePaths?.[0]) await placeChat(chatId, { folder: filePaths[0] });
+    if (!canceled && filePaths?.[0]) await moveChat(chatId, filePaths[0]);
+}
+
+async function moveChat(chatId: string, folder: string) {
+    const worktree = state.sessions.find(({ id }) => id === chatId)?.worktree;
+    if (!worktree || await mayLeaveWorktree(worktree.id)) await placeChat(chatId, { folder });
+}
+
+/** The folder, and if the chat works in a separate copy of it. */
+function addPlace(bar: HTMLElement, { id, folder, started, worktree }: ChatRecord) {
+    const own = worktree?.folder || folder || getDefaultFolder();
+    const why = started || worktree ? null : whyNoWorktree(id);
+    bar.append(makeButton('Folder', lastPart(own), why ? `${own}\nNo separate copy: ${why}` : own, started, () => chooseFolder(id, own)));
+    const about = worktree ? `This chat works in ${folder}, a separate copy of the project. ${NO_SANDBOX}` : '';
+    if (started) {
+        if (worktree) add(bar, 'span', 'chat-bar-mark', 'Separate copy').title = about;
+    } else if (isMaking(id)) {
+        const button = makeButton('Separate copy', 'is being made', 'A large project takes a while', false, async () => { });
+        button.disabled = true;
+        bar.append(button);
+    } else if (worktree || why === null) {
+        const button = makeButton('Separate copy', worktree ? 'on' : 'off', about || 'Let the agent work in a copy of the project, so that your own folder stays as it is', false,
+            () => (worktree ? moveChat(id, worktree.folder) : askToMakeWorktree(id)));
+        button.setAttribute('aria-pressed', String(Boolean(worktree)));
+        bar.append(button);
+    }
 }
 
 /** A button that works on the chat as it is, whether it has started or not. */
@@ -104,12 +133,9 @@ function render() {
     const focused = [...bar.children].indexOf(document.activeElement!);
     const engine = engineOf(chat.id);
     const isReview = chat.from?.kind === 'review';
-    const folder = chat.folder || getDefaultFolder();
     const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
     bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${chat.started ? '. Press to add or manage agents' : ''}${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, chat.started, () => chooseAgent(chat.id), showAgents));
-    if (engine?.usesFolder) {
-        bar.append(makeButton('Folder', lastPart(folder), folder, chat.started, () => chooseFolder(chat.id, folder)));
-    }
+    if (engine?.usesFolder) addPlace(bar, chat);
     if (isReview) {
         const mark = add(bar, 'span', 'chat-bar-mark', 'Review only');
         mark.title = 'DRAM refuses every edit that this agent asks for, and tells you if the folder changed all the same';
@@ -125,6 +151,10 @@ function render() {
         done.addEventListener('click', () => showCheckDialog(chat.id));
     }
     if (engine?.usesFolder) addAction(bar, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
+    const { worktree } = chat;
+    if (chat.started && engine?.usesFolder && worktree && !isReview) {
+        addAction(bar, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
+    }
     if (chat.started && isReview) {
         addAction(bar, 'findings', 'Use findings', 'Put this review in the message box of the chat that it is about', () => whenDone(chat.id, () => takeFindingsBack(chat.id)));
     }
@@ -134,7 +164,7 @@ function render() {
 
 export function initChatBar() {
     document.getElementById('btn-saved-chats')?.addEventListener('click', () => { void showSavedChats(); });
-    window.addEventListener('dram:session:changed', render);
+    window.addEventListener('dram:session:changed', () => { forgetReasons(); render(); });
     window.addEventListener('dram:chat:changed', render);
     window.addEventListener(CHECK_EVENT, render);
     render();

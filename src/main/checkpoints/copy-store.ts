@@ -47,6 +47,24 @@ export async function inBatches<T, R>(items: T[], run: (item: T) => Promise<R>, 
   return results;
 }
 
+/**
+ * Finds the link that a file lies behind. Git walks through a Windows junction as if it were a folder, and what is
+ * there can be anywhere on the computer.
+ */
+export function linkFinder(root: string): (file: string) => Promise<string | null> {
+  const known = new Map<string, Promise<string | null>>([['.', Promise.resolve(null)]]);
+  const look = (folder: string): Promise<string | null> => {
+    let answer = known.get(folder);
+    if (!answer) {
+      answer = look(path.posix.dirname(folder)).then(async (above) => above
+        ?? (await fs.lstat(path.join(root, folder)).then((stat) => stat.isSymbolicLink(), () => false) ? `${folder}/` : null));
+      known.set(folder, answer);
+    }
+    return answer;
+  };
+  return (file) => look(path.posix.dirname(file));
+}
+
 export class CopyStore {
   /** The user's folder. */
   readonly folder: string;
@@ -169,7 +187,7 @@ export class CopyStore {
     const isNew = new Map<string, boolean>();
     for (const line of output.toString('utf8').split('\0')) if (line) isNew.set(line.slice(2), line.startsWith('?'));
 
-    const isLink = this.linkFinder();
+    const isLink = linkFinder(this.folder);
     const notCopied = new Set<string>();
     const wanted: string[] = [];
     const drop: string[] = [];
@@ -215,24 +233,6 @@ export class CopyStore {
     } catch (err) {
       return err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'gone' : null;
     }
-  }
-
-  /**
-   * Finds the link that a file lies behind. Git walks through a Windows junction as if it were a folder, and what is
-   * there can be anywhere on the computer.
-   */
-  private linkFinder(): (file: string) => Promise<string | null> {
-    const known = new Map<string, Promise<string | null>>([['.', Promise.resolve(null)]]);
-    const look = (folder: string): Promise<string | null> => {
-      let answer = known.get(folder);
-      if (!answer) {
-        answer = look(path.posix.dirname(folder)).then(async (above) => above
-          ?? (await fs.lstat(path.join(this.folder, folder)).then((stat) => stat.isSymbolicLink(), () => false) ? `${folder}/` : null));
-        known.set(folder, answer);
-      }
-      return answer;
-    };
-    return (file) => look(path.posix.dirname(file));
   }
 
   private async keepTree(signal?: AbortSignal, index?: string): Promise<string> {

@@ -94,6 +94,8 @@ const dramApi = {
         create: (id, title) => safeInvoke('chats:create', id, title),
         rename: (id, title) => safeInvoke('chats:rename', id, title),
         place: (id, place) => safeInvoke('chats:place', id, place),
+        whyNoWorktree: (id) => safeInvoke('chats:whyNoWorktree', id),
+        makeWorktree: (id) => safeInvoke('chats:makeWorktree', id),
         setTabs: (open, active) => safeInvoke('chats:setTabs', open, active),
         remove: (id) => safeInvoke('chats:remove', id),
         getMessages: (id) => safeInvoke('chats:getMessages', id),
@@ -146,7 +148,16 @@ const dramApi = {
     },
     handover: {
         build: (chatId, kind) => safeInvoke('handover:build', chatId, kind),
-        start: (chatId, kind, engineId) => safeInvoke('handover:start', chatId, kind, engineId)
+        start: (chatId, kind, engineId, inNewWorktree) => safeInvoke('handover:start', chatId, kind, engineId, inNewWorktree)
+    },
+
+    worktrees: {
+        list: () => safeInvoke('worktrees:list'),
+        look: (id) => safeInvoke('worktrees:look', id),
+        lines: (id, path) => safeInvoke('worktrees:lines', id, path),
+        bringBack: (id, seen) => safeInvoke('worktrees:bringBack', id, seen),
+        remove: (id, seen) => safeInvoke('worktrees:remove', id, seen),
+        open: (id) => safeInvoke('worktrees:open', id)
     },
     agents: {
         list: () => safeInvoke('agents:list'),

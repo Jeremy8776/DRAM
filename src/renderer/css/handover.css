@@ -26,6 +26,10 @@
     cursor: pointer;
 }
 
+.handover-kind[hidden] {
+    display: none;
+}
+
 .handover-kind input {
     flex-shrink: 0;
     margin: 3px 0 0;

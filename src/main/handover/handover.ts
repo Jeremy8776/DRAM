@@ -1,5 +1,5 @@
 /**
- * Hands the work of a chat to a new chat in the same folder.
+ * Hands the work of a chat to a new chat in the same folder, or in a separate copy of it.
  *
  * Invariants:
  * - A brief is made from what was said and done, never from an earlier brief. A chat that came from another one is read
@@ -17,6 +17,7 @@ import type { DoneChecks } from '../checks/done-check.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
+import type { Worktrees } from '../worktrees/worktrees.js';
 import { makeBrief } from './brief.js';
 import type { BriefFile, BriefSource } from './brief.js';
 
@@ -33,6 +34,7 @@ export interface HandoverDeps {
   recorder: { workOf(chatIds: string[]): Promise<Work> };
   checks: Pick<DoneChecks, 'list'>;
   getDefaultFolder(): Promise<string>;
+  worktrees: Pick<Worktrees, 'make'>;
   /** Takes the secrets of tool servers out of a text. */
   hide(text: string): string;
 }
@@ -64,7 +66,7 @@ export class Handovers {
   }
 
   /** The agent runs before the chat is there, so that a failure leaves nothing behind. */
-  async start(chatId: string, kind: HandoverKind, engineId: string): Promise<string> {
+  async start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree = false): Promise<string> {
     const chat = this.find(chatId);
     const { index, registry } = this.deps;
     const engine = registry.getEngine(engineId);
@@ -74,7 +76,9 @@ export class Handovers {
     await registry.startEngine(engine);
     if (!engine.isConnected()) throw new Error(engine.getNotReadyReason?.() || `${engine.name} is not ready.`);
     const title = Object.values(TITLES).reduce((text, prefix) => (prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text), chat.title);
-    return index.add({ id: `chat-${randomUUID()}`, title: `${TITLES[kind]}${title}`.slice(0, MAX_TITLE), engineId, folder, from: { chatId, kind } }).id;
+    const made = inNewWorktree ? await this.deps.worktrees.make(folder) : null;
+    const place = made ? { folder: made.folder, worktree: { id: made.id, folder } } : { folder, ...(chat.worktree ? { worktree: chat.worktree } : {}) };
+    return index.add({ id: `chat-${randomUUID()}`, title: `${TITLES[kind]}${title}`.slice(0, MAX_TITLE), engineId, ...place, from: { chatId, kind } }).id;
   }
 
   private find(chatId: string): ChatRecord {

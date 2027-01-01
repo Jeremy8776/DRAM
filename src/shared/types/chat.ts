@@ -2,6 +2,7 @@
 import type { ReplyChanges } from './changes.js';
 import type { ChatOrigin } from './handover.js';
 import type { MessagePart } from './message-parts.js';
+import type { ChatWorktree } from './worktrees.js';
 
 export interface ChatRecord {
   /** Also the session key that engines see. */
@@ -11,6 +12,8 @@ export interface ChatRecord {
   engineId: string | null;
   /** Null until an agent opens it. Until then the chat uses the workspace from Settings. */
   folder: string | null;
+  /** Set while the chat works in a separate copy of a project. `folder` is then inside that copy. */
+  worktree?: ChatWorktree;
   /** True once the agent has answered. From then on its engine and folder stay as they are. */
   started: boolean;
   /** Set when the work came here from another chat. */

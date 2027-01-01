@@ -73,7 +73,7 @@ async function setup(t, chats) {
     registry.useChats({ engineOf: (id) => index.get(id)?.engineId ?? null, enginesInUse: () => [], settle: () => { } });
     const handlers = {};
     const notices = { show() { }, clear() { } };
-    registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, { index, messages: {}, registry, getDefaultFolder: async () => work }, notices);
+    registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, { index, messages: {}, registry, getDefaultFolder: async () => work, moving: new Set() }, notices);
     return { index, adopted, work, call: (name, ...args) => handlers[name](null, ...args) };
 }
 

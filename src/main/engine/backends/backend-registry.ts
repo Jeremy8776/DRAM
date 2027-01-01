@@ -37,6 +37,8 @@ export interface ChatDirectory {
   enginesInUse(): string[];
   /** A message goes to this engine, so the chat stays with it. */
   settle(chatId: string, engineId: string): void;
+  /** Why a message cannot go out at this moment, or null. */
+  whyWait?(chatId: string): string | null;
 }
 
 /** Methods that are about one chat, which `sessionKey` or `key` names. */
@@ -243,8 +245,12 @@ export class BackendRegistry extends EventEmitter {
     const { method, params } = request;
     const chatId = CHAT_METHOD.test(String(method)) ? params?.sessionKey ?? params?.key : undefined;
     const engine = this.engineFor(chatId);
+    if (method === 'chat.send' && typeof chatId === 'string') {
+      const why = this.chats.whyWait?.(chatId);
+      if (why) throw new Error(why);
+      this.chats.settle(chatId, engine.id);
+    }
     this.used.add(engine);
-    if (method === 'chat.send' && typeof chatId === 'string') this.chats.settle(chatId, engine.id);
     return engine.executeRequest(request, onUpdate);
   }
 
