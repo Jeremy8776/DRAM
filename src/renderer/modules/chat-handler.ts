@@ -197,6 +197,15 @@ export function handleAgentEvent(payload) {
         appendRunWorklog(runId, summary, sessionId);
     }
 
+    if (stream === 'plan' && runId && Array.isArray(payload?.data?.entries)) {
+        const marks = { completed: '[x]', in_progress: '[>]' };
+        const plan = ['[PLAN]', ...payload.data.entries.map((entry) => `  ${marks[entry.status] || '[ ]'} ${entry.content}`)].join('\n');
+        const nextThinking = [getThinkingBuffer(runId), plan].filter(Boolean).join('\n\n');
+        setThinkingBuffer(runId, nextThinking);
+        if (isCurrentTab) updateThinkingDrawer('system activity', nextThinking);
+        appendRunWorklog(runId, plan, sessionId);
+    }
+
     if (stream === 'lifecycle' && payload?.data?.phase === 'fallback' && runId) {
         const { model } = payload.data;
         const modelLabel = typeof model === 'string'
@@ -438,7 +447,7 @@ export function handleChatEvent(payload, options = {}) {
                     }
                 });
             }
-            if (isCurrentTab) import('./renderer.js').then(m => m.updateMessageCost(lastMsg, { cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }));
+            if (isCurrentTab) import('./renderer.js').then(m => m.updateMessageCost(lastMsg, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }));
         }
     }
 }

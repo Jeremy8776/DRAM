@@ -234,7 +234,7 @@ export function updateMessageCost(msg, usage) {
     if (div) {
         const metaEl = div.querySelector('.message-meta');
         if (metaEl && usage) {
-            const costStr = formatCost(usage.cost);
+            const costStr = usage.cost === null ? 'cost not reported' : formatCost(usage.cost);
             const tokensStr = `${(usage.inputTokens || 0).toLocaleString()}+${(usage.outputTokens || 0).toLocaleString()} tokens`;
             metaEl.innerHTML = `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`;
         }
