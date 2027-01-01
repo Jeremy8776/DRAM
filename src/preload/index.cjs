@@ -151,6 +151,10 @@ const dramApi = {
         start: (chatId, kind, engineId, inNewWorktree) => safeInvoke('handover:start', chatId, kind, engineId, inNewWorktree)
     },
 
+    compare: {
+        start: (chatId, left, right) => safeInvoke('compare:start', chatId, left, right)
+    },
+
     worktrees: {
         list: () => safeInvoke('worktrees:list'),
         look: (id) => safeInvoke('worktrees:look', id),

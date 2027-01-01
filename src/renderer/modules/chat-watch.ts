@@ -13,6 +13,7 @@ import { hasFailedCheck, isChecking } from './checks.js';
 import { hasFailed, isNews, statusOf } from './chat-status.js';
 import type { ChatStatus } from './chat-status.js';
 import { elements } from './elements.js';
+import { isShown } from './panes.js';
 import { questionOf } from './questions.js';
 import { state } from './state.js';
 import { isWaiting } from './turns.js';
@@ -25,7 +26,7 @@ export const statusOfChat = (id: string): ChatStatus => known.get(id) ?? 'idle';
 
 /** Another window in front counts as not looking, also when DRAM can be seen behind it. */
 function isLookedAt(id: string): boolean {
-    return id === state.currentSessionId && document.hasFocus() && Boolean(elements.viewChatContainer?.classList.contains('active'));
+    return isShown(id) && document.hasFocus() && Boolean(elements.viewChatContainer?.classList.contains('active'));
 }
 
 function forget(id: string): void {

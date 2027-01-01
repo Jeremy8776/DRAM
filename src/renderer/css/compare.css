@@ -1,0 +1,169 @@
+/* Two agents beside each other (modules/panes.ts, components/compare-heads.ts, components/compare-dialog.ts). */
+
+.panes {
+    flex: 1;
+    min-height: 0;
+    container: panes / inline-size;
+}
+
+.panes-row {
+    display: flex;
+    height: 100%;
+}
+
+.pane {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+}
+
+.pane .scroll-canvas {
+    width: 100%;
+    min-height: 0;
+}
+
+.panes:not(.is-split) :is(.pane-head, #pane-right) {
+    display: none;
+}
+
+.panes.is-split .hero-text {
+    display: none;
+}
+
+.panes.is-split #pane-left {
+    border-right: 1px solid var(--border);
+}
+
+.panes.is-split :is(.check-row-place, .question-card-place):not(:empty) {
+    padding: 0 var(--space-4);
+}
+
+.pane-head {
+    display: flex;
+    flex-shrink: 0;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px var(--space-4);
+    border-top: 2px solid transparent;
+    border-bottom: 1px solid var(--border);
+}
+
+/* The chat that the rows around the message box are about. */
+.pane.is-current .pane-head {
+    border-top-color: var(--accent);
+}
+
+.pane-words {
+    min-width: 0;
+}
+
+.pane-title {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+}
+
+.pane-name {
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: var(--font-weight-medium);
+    color: var(--text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pane-status,
+.pane-facts {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.pane-status {
+    flex-shrink: 0;
+}
+
+.pane-head[data-status='failed'] .pane-status {
+    color: #f87171;
+}
+
+.pane-head[data-status='blocked'] .pane-status {
+    color: var(--color-warning);
+}
+
+.pane-facts {
+    overflow-wrap: anywhere;
+}
+
+.pane-keep {
+    flex-shrink: 0;
+}
+
+.chat-tab.beside {
+    color: var(--text-primary);
+    border-color: var(--accent-subtle);
+}
+
+.tell-both {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    max-width: 850px;
+    padding-bottom: var(--space-2);
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.tell-both[hidden] {
+    display: none;
+}
+
+.tell-both input {
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.tell-both input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.compare-agents {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+.compare-dialog .agents-note {
+    margin: 0;
+}
+
+/* No room for two lists: the one in use is open, and the head of the other one opens that. */
+@container panes (max-width: 620px) {
+    .panes-row {
+        flex-direction: column;
+    }
+
+    .panes.is-split #pane-left {
+        border-right: 0;
+    }
+
+    .pane:not(.is-current) {
+        flex: none;
+        cursor: pointer;
+    }
+
+    .pane:not(.is-current) :is(.scroll-canvas, .check-row-place, .question-card-place) {
+        display: none;
+    }
+}

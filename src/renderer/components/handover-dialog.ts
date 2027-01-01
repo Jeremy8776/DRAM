@@ -21,7 +21,7 @@ import { putInMessage } from './message-box.js';
 const sessionOf = (chatId: string) => state.sessions.find(({ id }) => id === chatId);
 
 /** The agents that are on this computer, with what each one can do. */
-async function findAgents(): Promise<OfferedAgent[]> {
+export async function findAgents(): Promise<OfferedAgent[]> {
     const [{ engines }] = await Promise.all([window.dram.gateway.getEngines(), listChats()]);
     const ready = new Set(engines.filter(({ isAvailable }) => isAvailable).map(({ id }) => id));
     return getEngines().filter(({ id }) => ready.has(id));

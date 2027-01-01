@@ -22,7 +22,8 @@ function addButton(parent: HTMLElement, text: string, tone: 'yes' | 'no', onPres
     return button;
 }
 
-export async function showBringBack(chatId: string, worktreeId: string): Promise<void> {
+/** `onDone` runs when everything is in the project. */
+export async function showBringBack(chatId: string, worktreeId: string, onDone = () => { }): Promise<void> {
     const opener = document.activeElement as HTMLElement | null;
     closeDialog();
     const overlay = createDialogOverlay();
@@ -47,6 +48,7 @@ export async function showBringBack(chatId: string, worktreeId: string): Promise
             const words = result.left.length ? resultText(result, 'brought back') : `${filesText(result.done.length)} brought back`;
             addMessageTo(chatId, 'note', `${words.replace(/\.$/, '')}. ${result.left.length ? '' : `The changes are in ${project} now, and they are not committed.`}`.trim());
             closeDialog();
+            if (result.left.length === 0) onDone();
         } catch (err) {
             await draw(plainError(err));
         }

@@ -89,6 +89,7 @@ export class ChatIndex extends EventEmitter {
     const record = this.get(id);
     const { chats, open, active } = this.saved;
     this.write({ chats: chats.filter((chat) => chat.id !== id), open: open.filter((each) => each !== id), active: active === id ? null : active });
+    if (record?.pair && this.get(record.pair.with)) this.change(record.pair.with, { pair: undefined });
     if (record) this.emit('removed', record);
   }
 

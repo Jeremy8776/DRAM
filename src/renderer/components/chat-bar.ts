@@ -7,10 +7,12 @@
 import type { ChatRecord } from '../../shared/types/chat.js';
 import { engineIdOf, engineOf } from '../modules/chat-engines.js';
 import { CHECK_EVENT, checkOf } from '../modules/checks.js';
-import { getDefaultFolder, getProblem, placeChat } from '../modules/chats.js';
+import { getDefaultFolder, getProblem, placeChat, reopen } from '../modules/chats.js';
 import { elements } from '../modules/elements.js';
 import { humanizeError } from '../modules/errors.js';
+import { otherSide } from '../modules/pairs.js';
 import { state } from '../modules/state.js';
+import { switchTab } from '../modules/tabs.js';
 import { isWaiting } from '../modules/turns.js';
 import { addSystemMessage } from '../modules/utils.js';
 import { NO_SANDBOX } from '../modules/worktree-text.js';
@@ -19,6 +21,7 @@ import { showAgents } from './agents-window.js';
 import { showBringBack } from './bring-back.js';
 import { toggleChanges } from './changes-panel.js';
 import { showCheckDialog } from './check-dialog.js';
+import { showCompare } from './compare-dialog.js';
 import { showChoiceDialog } from './dialog-choice.js';
 import { add } from './dialog-utils.js';
 import { showToast } from './dialog-toast.js';
@@ -27,23 +30,27 @@ import { showSavedChats } from './saved-chats.js';
 import { askToMakeWorktree, mayLeaveWorktree } from './worktree-dialogs.js';
 
 const STARTED = 'This chat has started. Open a new chat to use another agent or folder.';
+const COMPARED = 'This chat is one side of a comparison, so its agent and folder stay as they are.';
+
+/** Why the agent and the folder cannot change, or null. */
+const lockOf = ({ started, pair }: ChatRecord) => (pair ? COMPARED : started ? STARTED : null);
 
 const current = () => state.sessions.find(({ id }) => id === state.currentSessionId);
 const lastPart = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
 
-function makeButton(label: string, value: string, title: string, isLocked: boolean, onPress: () => Promise<void>, onLocked?: () => Promise<void>) {
+function makeButton(label: string, value: string, title: string, lock: string | null, onPress: () => Promise<void>, onLocked?: () => Promise<void>) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'chat-bar-button';
-    button.title = isLocked ? `${title}\n${STARTED}` : title;
-    button.disabled = isLocked && !onLocked;
+    button.title = lock ? `${title}\n${lock}` : title;
+    button.disabled = lock !== null && !onLocked;
     const name = document.createElement('span');
     name.className = 'chat-bar-label';
     name.textContent = label;
     button.append(name, value);
     const report = (err: unknown) => { showToast({ message: humanizeError(err), type: 'error' }); };
     button.addEventListener('click', () => {
-        if (isLocked) {
+        if (lock) {
             onLocked?.().catch(report);
             return;
         }
@@ -87,23 +94,31 @@ async function moveChat(chatId: string, folder: string) {
 }
 
 /** The folder, and if the chat works in a separate copy of it. */
-function addPlace(bar: HTMLElement, { id, folder, started, worktree }: ChatRecord) {
+function addPlace(bar: HTMLElement, chat: ChatRecord) {
+    const { id, folder, worktree } = chat;
+    const lock = lockOf(chat);
     const own = worktree?.folder || folder || getDefaultFolder();
-    const why = started || worktree ? null : whyNoWorktree(id);
-    bar.append(makeButton('Folder', lastPart(own), why ? `${own}\nNo separate copy: ${why}` : own, started, () => chooseFolder(id, own)));
+    const why = lock || worktree ? null : whyNoWorktree(id);
+    bar.append(makeButton('Folder', lastPart(own), why ? `${own}\nNo separate copy, and no Compare: ${why}` : own, lock, () => chooseFolder(id, own)));
     const about = worktree ? `This chat works in ${folder}, a separate copy of the project. ${NO_SANDBOX}` : '';
-    if (started) {
+    if (lock) {
         if (worktree) add(bar, 'span', 'chat-bar-mark', 'Separate copy').title = about;
     } else if (isMaking(id)) {
-        const button = makeButton('Separate copy', 'is being made', 'A large project takes a while', false, async () => { });
+        const button = makeButton('Separate copy', 'is being made', 'A large project takes a while', null, async () => { });
         button.disabled = true;
         bar.append(button);
     } else if (worktree || why === null) {
-        const button = makeButton('Separate copy', worktree ? 'on' : 'off', about || 'Let the agent work in a copy of the project, so that your own folder stays as it is', false,
+        const button = makeButton('Separate copy', worktree ? 'on' : 'off', about || 'Let the agent work in a copy of the project, so that your own folder stays as it is', null,
             () => (worktree ? moveChat(id, worktree.folder) : askToMakeWorktree(id)));
         button.setAttribute('aria-pressed', String(Boolean(worktree)));
         bar.append(button);
+        addAction(bar, 'compare', 'Compare', 'Give one message to two agents, each in its own separate copy, and keep the result you like', () => whenDone(id, () => showCompare(id)));
     }
+}
+
+/** The other side of this comparison was closed. */
+async function showBothSides(chatId: string, other: string) {
+    if (await reopen(other)) switchTab(chatId);
 }
 
 /** A button that works on the chat as it is, whether it has started or not. */
@@ -134,7 +149,7 @@ function render() {
     const engine = engineOf(chat.id);
     const isReview = chat.from?.kind === 'review';
     const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
-    bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${chat.started ? '. Press to add or manage agents' : ''}${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, chat.started, () => chooseAgent(chat.id), showAgents));
+    bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${lockOf(chat) ? '. Press to add or manage agents' : ''}${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, lockOf(chat), () => chooseAgent(chat.id), showAgents));
     if (engine?.usesFolder) addPlace(bar, chat);
     if (isReview) {
         const mark = add(bar, 'span', 'chat-bar-mark', 'Review only');
@@ -151,8 +166,11 @@ function render() {
         done.addEventListener('click', () => showCheckDialog(chat.id));
     }
     if (engine?.usesFolder) addAction(bar, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
-    const { worktree } = chat;
-    if (chat.started && engine?.usesFolder && worktree && !isReview) {
+    const { worktree, pair } = chat;
+    const isBeside = otherSide(chat.id) !== null;
+    if (pair && !isBeside) addAction(bar, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));
+    // While both sides are shown, each one has "Keep this one".
+    if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview) {
         addAction(bar, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
     }
     if (chat.started && isReview) {

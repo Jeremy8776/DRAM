@@ -1,16 +1,16 @@
-/** How the check of the chat on screen goes, above its message box. Nothing is shown when there is no news. */
+/** How the check of a chat on screen goes, above the message box or under its own list. Nothing is shown when there is no news. */
 import type { CheckResult } from '../../shared/types/checks.js';
 import { plainError } from '../modules/agent-text.js';
 import { CHECK_EVENT, resultOf, stopCheck } from '../modules/checks.js';
 import { checkTitle } from '../modules/check-text.js';
-import { state } from '../modules/state.js';
+import { placesFor } from '../modules/panes.js';
 import { openChanges } from './changes-panel.js';
 import { showToast } from './dialog-toast.js';
 import { add } from './dialog-utils.js';
 import { showHandover } from './handover-dialog.js';
 
-/** What the row shows now. An agent's news must not close an output that the user opened. */
-let drawn = '';
+/** What each place shows now. An agent's news must not close an output that the user opened. */
+const drawn = new Map<HTMLElement, string>();
 
 async function stopAll(chatId: string): Promise<void> {
     await stopCheck(chatId);
@@ -41,17 +41,16 @@ function addActions(row: HTMLElement, chatId: string, { phase, canSend }: CheckR
     addAction('Close', () => stopCheck(chatId));
 }
 
-function render(): void {
-    const place = document.getElementById('check-row');
-    if (!place) return;
-    const chatId = state.currentSessionId;
-    const result = resultOf(chatId);
+const render = () => placesFor('check-row').forEach(([place, chatId]) => draw(place, chatId));
+
+function draw(place: HTMLElement, chatId: string | null): void {
+    const result = chatId === null ? null : resultOf(chatId);
     const title = result ? checkTitle(result) : '';
     const wanted = title ? JSON.stringify([chatId, result]) : '';
-    if (wanted === drawn) return;
-    drawn = wanted;
+    if (wanted === (drawn.get(place) ?? '')) return;
+    drawn.set(place, wanted);
     place.replaceChildren();
-    if (!result || !title) return;
+    if (chatId === null || !result || !title) return;
 
     const row = add(place, 'section', 'check-row');
     row.dataset.phase = result.phase;

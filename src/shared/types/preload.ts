@@ -1,7 +1,7 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
-import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } from './chat.js';
+import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
 import type { Brief, HandoverKind } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
@@ -110,6 +110,11 @@ export interface HandoverApi {
   start(chatId: string, kind: HandoverKind, engineId: string, inNewWorktree: boolean): Promise<string>;
 }
 
+export interface CompareApi {
+  /** Starts both agents, and adds two chats in two equal copies of this chat's project. Nothing is sent. */
+  start(chatId: string, left: string, right: string): Promise<StartedComparison>;
+}
+
 /** Separate copies of a project. `seen` comes from the last look, and names what the user agreed to. */
 export interface WorktreesApi {
   list(): Promise<WorktreeSummary[]>;
@@ -151,6 +156,7 @@ export interface DramBridgeApi {
   changes: ChangesApi;
   checks: ChecksApi;
   handover: HandoverApi;
+  compare: CompareApi;
   worktrees: WorktreesApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;

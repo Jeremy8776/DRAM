@@ -1,5 +1,5 @@
 /**
- * Knows which chats are waiting for a reply, and shows it in the chat on screen.
+ * Knows which chats are waiting for a reply, and shows it in the chats on screen.
  *
  * Invariants:
  * - A turn belongs to one chat. What happens in it never changes what another chat shows.
@@ -7,8 +7,8 @@
  *   never ends one, because an agent may work for an hour. A long silence is only reported.
  */
 import { announceActivity } from './chat-activity.js';
+import { shownPanes } from './panes.js';
 import { hideTypingIndicator, showTypingIndicator, updateTypingStatus } from './renderer.js';
-import { state } from './state.js';
 
 interface Turn {
     requestId: string;
@@ -26,14 +26,39 @@ const SILENT = 'nothing heard for 5 minutes, still waiting...';
 
 let turns: Turn[] = [];
 
+/** How long each chat waited for its agent. `since` is set while it waits. */
+const times = new Map<string, { done: number; since: number | null }>();
+
+/** In milliseconds, without the wait that goes on now. Null when DRAM has seen no turn end here. */
+export const workedFor = (sessionId: string): number | null => times.get(sessionId)?.done || null;
+
+function startClock(sessionId: string): void {
+    const time = times.get(sessionId) ?? { done: 0, since: null };
+    time.since ??= performance.now();
+    times.set(sessionId, time);
+}
+
+function stopClock(sessionId: string): void {
+    const time = times.get(sessionId);
+    // A second message can still wait.
+    if (!time || time.since === null || isWaiting(sessionId)) return;
+    time.done += performance.now() - time.since;
+    time.since = null;
+}
+
 const find = (id: string) => (id ? turns.find(({ requestId, runId }) => id === requestId || id === runId) : undefined);
 
-/** Shows the indicator when the chat on screen waits for a reply, and hides it when it does not. */
+/** Shows the indicator when a chat on screen waits for a reply, and hides it when it does not. */
 export function showTurn(): void {
-    const turn = turns.find(({ sessionId }) => sessionId === state.currentSessionId);
-    if (!turn) return hideTypingIndicator();
-    showTypingIndicator(turn.agentName);
-    updateTypingStatus(turn.status, turn.isFallback);
+    for (const { chatId } of shownPanes()) {
+        const turn = turns.find(({ sessionId }) => sessionId === chatId);
+        if (!turn) {
+            hideTypingIndicator(chatId);
+            continue;
+        }
+        showTypingIndicator(turn.agentName, chatId);
+        updateTypingStatus(turn.status, turn.isFallback, chatId);
+    }
 }
 
 function setStatus(turn: Turn, status: string, isFallback = false): void {
@@ -50,6 +75,7 @@ function listen(turn: Turn): void {
 export function beginTurn(turn: Pick<Turn, 'requestId' | 'runId' | 'sessionId' | 'agentName'>): void {
     const added = { ...turn, status: WORKING, isFallback: false };
     turns.push(added);
+    startClock(added.sessionId);
     listen(added);
     showTurn();
     announceActivity();
@@ -91,6 +117,7 @@ function endWhere(matches: (turn: Turn) => boolean): Turn[] {
     const ended = turns.filter(matches);
     for (const turn of ended) clearTimeout(turn.silence);
     turns = turns.filter((turn) => !ended.includes(turn));
+    for (const turn of ended) stopClock(turn.sessionId);
     showTurn();
     if (ended.length > 0) announceActivity();
     return ended;

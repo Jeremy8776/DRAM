@@ -39,6 +39,12 @@ const MAKE_TIMEOUT_MS = 10 * 60_000;
 const QUIET_TIMEOUT_MS = 15_000;
 const REMOVED = '.removed';
 
+/** A new copy, and the folder in it that the chat had in the project. */
+export interface MadeWorktree {
+  id: string;
+  folder: string;
+}
+
 export interface WorktreeDeps {
   /** What DRAM knows of each copy, and its content at the start. */
   place: string;
@@ -92,8 +98,37 @@ export class Worktrees {
   }
 
   /** Gives the same folder inside a new copy. A failure leaves nothing behind. */
-  async make(folder: string): Promise<{ id: string; folder: string }> {
+  async make(folder: string): Promise<MadeWorktree> {
     const { program, project } = await this.lookAt(folder);
+    const { record, inner } = await this.build(program, project);
+    this.records.set(record.id, record);
+    return { id: record.id, folder: inner };
+  }
+
+  /**
+   * Two copies with the same content. The project can change while they are made, so the second one is made from the
+   * first, where nobody has been yet. Both belong to the project.
+   */
+  async makeTwo(folder: string): Promise<[MadeWorktree, MadeWorktree]> {
+    const { program, project } = await this.lookAt(folder);
+    const first = await this.build(program, project);
+    try {
+      const second = await this.build(program, { ...project, commit: first.record.commit }, first.record.root);
+      if (second.record.tree !== first.record.tree) {
+        await this.discard(second.record);
+        throw new NoCopies('Something changed the first copy while DRAM made the second one, so they are not the same. Try again.');
+      }
+      // Only now, because a copy that DRAM knows and no chat uses can be cleaned up.
+      for (const { record } of [first, second]) this.records.set(record.id, record);
+      return [{ id: first.record.id, folder: first.inner }, { id: second.record.id, folder: second.inner }];
+    } catch (err) {
+      await this.discard(first.record).catch((why) => this.deps.debugLog('[Worktrees] Could not clean up the first of two copies:', why.message));
+      throw err;
+    }
+  }
+
+  /** `from` is where the files come from: the project, or a copy of it. */
+  private async build(program: string, project: Project, from = project.top): Promise<{ record: WorktreeRecord; inner: string }> {
     const signal = AbortSignal.timeout(MAKE_TIMEOUT_MS);
     const id = `${nameOf(project.top)}-${randomBytes(3).toString('hex')}`;
     await fs.mkdir(this.deps.root, { recursive: true });
@@ -102,13 +137,13 @@ export class Worktrees {
     // First, so that what a crash leaves half done is found again.
     await writeRecord(this.deps.place, record);
     try {
-      const { tree } = await this.storeOf(program, record, project.top).take(signal);
-      const { git } = await openProject(program, this.deps.place, project.top, this.deps.env);
+      const { tree } = await this.storeOf(program, record, from).take(signal);
+      const { git } = await openProject(program, this.deps.place, from, this.deps.env);
       await git(['worktree', 'add', '-q', '--no-checkout', '--detach', root, project.commit], { signal });
       await git(['worktree', 'lock', '--reason', LOCK, root], { signal });
       const worktree = await openProject(program, this.deps.place, root, this.deps.env);
       const store = createGit(program, path.join(this.deps.place, id, 'git'), root, this.deps.env);
-      await layOut({ from: project.top, project: git, to: root, worktree: worktree.git, store, tree }, signal);
+      await layOut({ from, project: git, to: root, worktree: worktree.git, store, tree }, signal);
 
       const inner = path.join(root, project.inner);
       if (!(await fs.stat(inner).catch(() => null))?.isDirectory()) throw new NoCopies('Git ignores this folder in its project, or it is empty. So it would not be in a separate copy.');
@@ -116,8 +151,7 @@ export class Worktrees {
       const start = await this.storeOf(program, record).take(signal);
       Object.assign(record, { isReady: true, tree: start.tree, outside: await this.marksOf(root, start) });
       await writeRecord(this.deps.place, record);
-      this.records.set(id, record);
-      return { id, folder: inner };
+      return { record, inner };
     } catch (err) {
       await this.discard(record).catch((why) => this.deps.debugLog('[Worktrees] Could not clean up a copy that failed:', why.message));
       if (signal.aborted) throw new NoCopies('Making a separate copy took too long. Name what you do not need in a .gitignore file in the project.');

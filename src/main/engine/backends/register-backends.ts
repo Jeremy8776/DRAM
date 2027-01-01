@@ -15,6 +15,7 @@ import { DoneChecks } from '../../checks/done-check.js';
 import { readPrints } from '../../checks/protected-files.js';
 import { runCommand } from '../../checks/run-command.js';
 import { withChecks } from '../../checks/turn-hooks.js';
+import { Comparisons } from '../../compare/comparisons.js';
 import { Handovers } from '../../handover/handover.js';
 import { withReviewRules } from '../../handover/review-rules.js';
 import { STILL_MAKING } from '../../ipc/chats.js';
@@ -94,7 +95,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -224,5 +225,6 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     moving
   };
   const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
-  return { chats, library, turnRecorder, doneChecks, handovers, worktrees };
+  const comparisons = new Comparisons({ ...chats, worktrees, checks: doneChecks });
+  return { chats, library, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

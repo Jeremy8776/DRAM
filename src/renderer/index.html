@@ -73,6 +73,10 @@
 
                 <div class="chat-canvas-container">
                     <div class="chat-main">
+                        <!-- The chat on screen, or the two sides of a comparison (modules/panes.ts, components/compare-heads.ts) -->
+                        <div id="panes" class="panes"><div class="panes-row">
+                        <section id="pane-left" class="pane is-current">
+                        <header id="pane-head-left" class="pane-head"></header>
                         <div class="scroll-canvas" id="message-container">
                             <div class="hero-text" id="hero-welcome">
                                 <h1 class="logo"><img src="dram://app/logo.svg" alt="DRAM" height="120"
@@ -84,6 +88,16 @@
 
                             </div>
                         </div>
+                        <div id="check-row-left" class="check-row-place"></div>
+                        <div id="question-card-left" class="question-card-place" aria-live="polite"></div>
+                        </section>
+                        <section id="pane-right" class="pane">
+                        <header id="pane-head-right" class="pane-head"></header>
+                        <div class="scroll-canvas" id="message-container-right"></div>
+                        <div id="check-row-right" class="check-row-place"></div>
+                        <div id="question-card-right" class="question-card-place" aria-live="polite"></div>
+                        </section>
+                        </div></div>
 
                         <div class="input-zone">
                             <div id="preview-area" class="preview-strip"></div>
@@ -114,6 +128,8 @@
                             <div id="check-row" class="check-row-place"></div>
                             <!-- What the agent of this chat asks (components/question-card.ts) -->
                             <div id="question-card" class="question-card-place" aria-live="polite"></div>
+                            <!-- Who gets the message while two agents are compared (components/compare-heads.ts) -->
+                            <label id="tell-both" class="tell-both" hidden><input type="checkbox"><span></span></label>
                             <div class="command-container">
                                 <textarea id="message-input" placeholder="Ask DRAM Engine..."></textarea>
                                 <div id="voice-inline-ui" class="voice-inline-ui hidden">

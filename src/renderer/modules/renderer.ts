@@ -7,13 +7,26 @@ import { elements } from './elements.js';
 import { renderMarkdown } from './markdown.js';
 import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
+import { isShown, listOf, shownPanes } from './panes.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
 import { filesText } from './changes-text.js';
 let codeBlockCounter = 0;
 const MAX_CODE_BLOCK_REGISTRY = 600;
 const codeBlockRegistry = new Map();
-let canvasCodeActionsBound = false;
+const boundLists = new WeakSet();
+
+/** The chat that holds a message. */
+const chatOf = (msg) => state.sessions.find(({ messages }) => messages.includes(msg))?.id ?? state.currentSessionId;
+
+/** A message on screen, in whichever chat. */
+function findOnScreen(msg) {
+    for (const { list } of shownPanes()) {
+        const div = list?.querySelector(`[data-id="${msg.id}"]`);
+        if (div) return div;
+    }
+    return null;
+}
 
 function normalizeLanguageTag(language) {
     const lower = String(language || '').trim().toLowerCase();
@@ -75,9 +88,9 @@ async function openCodeBlockInCanvas(codeId, button = null) {
     }
 }
 
-function ensureCanvasCodeActionsBound() {
-    if (canvasCodeActionsBound || !elements.messages) return;
-    elements.messages.addEventListener('click', (event) => {
+function ensureCanvasCodeActionsBound(list) {
+    if (boundLists.has(list)) return;
+    list.addEventListener('click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
         const button = target.closest('.btn-open-canvas-code');
@@ -87,7 +100,7 @@ function ensureCanvasCodeActionsBound() {
         if (!codeId) return;
         void openCodeBlockInCanvas(codeId, button);
     });
-    canvasCodeActionsBound = true;
+    boundLists.add(list);
 }
 
 function renderCodeBlock(language, code) {
@@ -113,9 +126,11 @@ function renderCodeBlock(language, code) {
 </div>`;
 }
 
+/** Draws a message at the end of its chat, when that is on screen. */
 export function renderMessage(msg) {
-    if (!elements.messages) return;
-    ensureCanvasCodeActionsBound();
+    const list = listOf(chatOf(msg));
+    if (!list) return;
+    ensureCanvasCodeActionsBound(list);
 
     const hero = document.getElementById('hero-welcome');
     if (hero) hero.classList.add('hidden');
@@ -134,17 +149,15 @@ export function renderMessage(msg) {
 
     div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
     // Above the typing indicator, so that its stop button stays in view while a long reply streams.
-    elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
+    const typing = typingIndicators.get(list);
+    list.insertBefore(div, typing?.parentNode === list ? typing : null);
     if (msg.usage) updateMessageCost(msg, msg.usage);
     updateChangesButton(msg);
     updateWorkButton(msg);
 }
 
 export function updateMessageElement(msg) {
-    if (!elements.messages) return;
-    ensureCanvasCodeActionsBound();
-
-    const div = elements.messages.querySelector(`[data-id="${msg.id}"]`);
+    const div = findOnScreen(msg);
     if (div) {
         const roleLabel = msg.role === 'user' ? '<span class="system-label">USER // </span>' : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
         const contentEl = div.querySelector('.message-content');
@@ -153,15 +166,14 @@ export function updateMessageElement(msg) {
         const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
         if (contentEl) contentEl.innerHTML = `${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}`;
-        elements.messages.scrollTop = elements.messages.scrollHeight;
+        const list = div.parentElement;
+        list.scrollTop = list.scrollHeight;
     }
 }
 
 export function updateMessageCost(msg, usage) {
     msg.usage = usage;
-    if (!elements.messages) return;
-
-    const div = elements.messages.querySelector(`[data-id="${msg.id}"]`);
+    const div = findOnScreen(msg);
     if (div) {
         const metaEl = div.querySelector('.message-meta');
         if (metaEl && usage) {
@@ -180,7 +192,7 @@ export function updateMessageCost(msg, usage) {
 export function updateChangesButton(msg) {
     if (!msg.changes) return;
     addMetaButton(msg, 'changes-button', `${filesText(msg.changes.files)} changed`, 'Show the changes, and undo them', () => {
-        import('../components/changes-panel.js').then(({ openChanges }) => openChanges(state.currentSessionId, msg.changes.id));
+        import('../components/changes-panel.js').then(({ openChanges }) => openChanges(chatOf(msg), msg.changes.id));
     });
 }
 
@@ -190,7 +202,7 @@ export function updateWorkButton(msg) {
 }
 
 function addMetaButton(msg, name, label, title, onPress) {
-    const metaEl = label && elements.messages?.querySelector(`[data-id="${msg.id}"] .message-meta`);
+    const metaEl = label && findOnScreen(msg)?.querySelector('.message-meta');
     if (!metaEl) return;
     let button = metaEl.querySelector(`.${name}`);
     if (!button) {
@@ -214,9 +226,10 @@ export function addMessageTo(sessionId, role, content, { streaming = false, scro
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
     announceActivity();
-    if (sessionId === state.currentSessionId) {
+    if (isShown(sessionId)) {
         renderMessage(msg);
-        if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
+        const list = listOf(sessionId);
+        if (scroll && list) list.scrollTop = list.scrollHeight;
     }
     return msg;
 }
@@ -224,17 +237,20 @@ export function addMessageTo(sessionId, role, content, { streaming = false, scro
 // ===== Typing Indicator =====
 import { getIcon } from './icons.js';
 
-let typingIndicatorEl = null;
+/** By the list that shows it. */
+const typingIndicators = new WeakMap();
 
-export function showTypingIndicator(modelName = 'DRAM') {
-    if (typingIndicatorEl) return; // Already showing
+export function showTypingIndicator(modelName = 'DRAM', chatId = state.currentSessionId) {
+    const list = listOf(chatId);
+    if (!list || typingIndicators.has(list)) return;
 
     const hero = document.getElementById('hero-welcome');
     if (hero) hero.classList.add('hidden');
 
     const div = document.createElement('div');
     div.className = 'message assistant typing';
-    div.id = 'typing-indicator';
+    // Two chats can wait at once, and an id is for one element.
+    if (!document.getElementById('typing-indicator')) div.id = 'typing-indicator';
     const safeModelName = escapeHtml(modelName);
     div.innerHTML = `
         <div class="message-content">
@@ -260,9 +276,9 @@ export function showTypingIndicator(modelName = 'DRAM') {
         });
     }
 
-    elements.messages.appendChild(div);
-    typingIndicatorEl = div;
-    elements.messages.scrollTop = elements.messages.scrollHeight;
+    list.appendChild(div);
+    typingIndicators.set(list, div);
+    list.scrollTop = list.scrollHeight;
 }
 
 function cancelGeneration() {
@@ -274,16 +290,17 @@ function cancelGeneration() {
     });
 }
 
-export function hideTypingIndicator() {
-    if (typingIndicatorEl) {
-        typingIndicatorEl.remove();
-        typingIndicatorEl = null;
-    }
+function removeTyping(list) {
+    typingIndicators.get(list)?.remove();
+    typingIndicators.delete(list);
 }
 
-export function updateTypingStatus(status, isFallback = false) {
-    if (!typingIndicatorEl) return;
-    const statusEl = typingIndicatorEl.querySelector('.typing-status');
+export function hideTypingIndicator(chatId = state.currentSessionId) {
+    removeTyping(listOf(chatId));
+}
+
+export function updateTypingStatus(status, isFallback = false, chatId = state.currentSessionId) {
+    const statusEl = typingIndicators.get(listOf(chatId))?.querySelector('.typing-status');
     if (statusEl) {
         statusEl.classList.toggle('fallback-active', isFallback);
         statusEl.textContent = isFallback ? `[RECOVERY] ${status}` : status;
@@ -295,23 +312,32 @@ export function clearMessages({ keepTyping = false } = {}) {
     clearMessageView({ keepTyping });
 }
 
-/** Takes the messages off the screen. The chat keeps them. */
-export function clearMessageView({ keepTyping = false } = {}) {
-    const hero = document.getElementById('hero-welcome');
+/** Takes the messages of the chat in use off the screen. The chat keeps them. */
+function clearMessageView({ keepTyping = false } = {}) {
+    if (!keepTyping) closeWork();
+    clearList(elements.messages, keepTyping);
+}
 
+function clearList(list, keepTyping = false) {
     // Selectively remove messages while keeping the hero structure
-    if (!keepTyping) {
-        hideTypingIndicator();
-        closeWork();
-    }
-    const messages = elements.messages.querySelectorAll('.message:not(.typing)');
-    messages.forEach(m => m.remove());
+    if (!keepTyping) removeTyping(list);
+    list.querySelectorAll('.message:not(.typing)').forEach((message) => message.remove());
     // DRAM's own notes are about the chat that was on screen.
-    if (!keepTyping) elements.messages.querySelectorAll(':scope > .system-label').forEach((note) => note.remove());
+    if (!keepTyping) list.querySelectorAll(':scope > .system-label').forEach((note) => note.remove());
+    document.getElementById('hero-welcome')?.classList.remove('hidden');
+}
 
-    if (hero) {
-        hero.classList.remove('hidden');
-    }
+/** Draws every chat on screen again, from what was said in it. */
+export function drawPanes() {
+    closeWork();
+    const panes = shownPanes();
+    for (const { list } of panes) clearList(list);
+    for (const { chatId } of panes) state.sessions.find(({ id }) => id === chatId)?.messages.forEach((msg) => renderMessage(msg));
+}
+
+/** Goes to the last message of every chat on screen. */
+export function scrollPanes() {
+    for (const { list } of shownPanes()) list.scrollTop = list.scrollHeight;
 }
 
 function getAttachmentExtension(att) {

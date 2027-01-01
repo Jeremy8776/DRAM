@@ -3,11 +3,14 @@ import type { ChangedFile } from '../../shared/types/changes.js';
 import type { WorktreeWork } from '../../shared/types/worktrees.js';
 import { filesText } from './changes-text.js';
 
-export const NO_SANDBOX = 'It is not a sandbox. An agent can still reach your other files and the history of the project if you allow it, or if it does not ask.';
+export const NO_SANDBOX = 'A separate copy is not a sandbox. An agent can still reach your other files and the history of the project if you allow it, or if it does not ask.';
+
+/** What a copy does not have. */
+export const NOT_IN_COPY = 'Files that git ignores, such as installed packages, are not in it, unless the project names them in a .worktreeinclude file.';
 
 export const ABOUT = [
     'DRAM makes a copy of the whole project in another folder, as it is now, with the changes that are not committed yet. The agent works there, and your own folder stays as it is until you bring the work back.',
-    'Files that git ignores, such as installed packages, are not in it, unless the project names them in a .worktreeinclude file.',
+    NOT_IN_COPY,
     NO_SANDBOX
 ].join('\n\n');
 

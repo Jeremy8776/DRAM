@@ -4,6 +4,7 @@ import { addMessageTo } from './renderer.js';
 import { beginTurn } from './turns.js';
 import { trackRun } from './chat-handler.js';
 import { usesDramModel } from './session-info.js';
+import { chatsToTell } from './pairs.js';
 import { convertToWav } from './voice-utils.js';
 import { buildOutboundMessageWithContext } from './socket.js';
 import { getActiveModelInfo } from './rate-limits.js';
@@ -92,7 +93,8 @@ export async function handleRecorderStopped(params) {
                     return;
                 }
 
-                addMessageTo(sessionKey, 'user', messageText);
+                const chatIds = chatsToTell(sessionKey);
+                for (const chatId of chatIds) addMessageTo(chatId, 'user', messageText);
                 const outboundMessage = await buildOutboundMessageWithContext(messageText);
                 const activeModelInfo = getActiveModelInfo();
                 const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
@@ -102,20 +104,22 @@ export async function handleRecorderStopped(params) {
                     window.dram.socket.send({ type: 'req', id: `voice-think-${Date.now()}`, method: 'sessions.patch', params: { key: sessionKey, thinkingLevel } });
                 }
 
-                const requestId = `voice-${crypto.randomUUID()}`;
-                trackRun(requestId, sessionKey);
-                beginTurn({ requestId, runId: requestId, sessionId: sessionKey, agentName: 'Assistant' });
-                window.dram.socket.send({
-                    type: 'req',
-                    id: requestId,
-                    method: 'chat.send',
-                    params: {
-                        sessionKey: sessionKey,
-                        message: outboundMessage,
-                        idempotencyKey: requestId,
-                        thinking: thinkingLevel
-                    }
-                });
+                for (const chatId of chatIds) {
+                    const requestId = `voice-${crypto.randomUUID()}`;
+                    trackRun(requestId, chatId);
+                    beginTurn({ requestId, runId: requestId, sessionId: chatId, agentName: 'Assistant' });
+                    window.dram.socket.send({
+                        type: 'req',
+                        id: requestId,
+                        method: 'chat.send',
+                        params: {
+                            sessionKey: chatId,
+                            message: outboundMessage,
+                            idempotencyKey: requestId,
+                            thinking: thinkingLevel
+                        }
+                    });
+                }
                 showVoiceThinking();
                 if (isVoiceActive) startRecording();
             } catch (err) {

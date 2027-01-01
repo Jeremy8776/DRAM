@@ -16,6 +16,7 @@ import { calculateCost, addSystemMessage, translateGatewayError } from './utils.
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
 import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
 import { rememberChat } from './chats.js';
+import { isShown } from './panes.js';
 import { usesDramModel } from './session-info.js';
 import { endTurn, heardFrom } from './turns.js';
 import { resolveKnownSessionId, isLocalModelIdentifier } from './agent-utils.js';
@@ -60,6 +61,7 @@ function getRunSessionId(runId, payloadSessionKey = null) {
     return resolveKnownSessionId(key) || resolveKnownSessionId(payloadSessionKey);
 }
 
+/** The chat that the user works in. Its work goes to the drawer, and its words to the voice. */
 function isCurrentVisibleSession(sessionId) {
     return sessionId === state.currentSessionId;
 }
@@ -84,13 +86,13 @@ export function showRunActivity() {
 }
 
 /** The message that a run writes to. Its first word or step makes the message. */
-function replyOf(runId, session, isOnScreen) {
+function replyOf(runId, session) {
     let reply = replies.get(runId);
     if (!reply) {
         reply = { id: crypto.randomUUID(), runId, role: 'assistant', content: '', streaming: true, parts: [], meta: {} };
         if (runId) replies.set(runId, reply);
         session.messages.push(reply);
-        if (isOnScreen) renderMessage(reply);
+        renderMessage(reply);
         announceActivity();
     }
     return reply;
@@ -102,20 +104,18 @@ function addWork(runId, sessionId, add) {
     const before = replies.get(runId)?.parts || [];
     const parts = add(before);
     if (!session || parts === before) return;
-    const isOnScreen = isCurrentVisibleSession(sessionId);
-    const reply = replyOf(runId, session, isOnScreen);
+    const reply = replyOf(runId, session);
     reply.parts = parts;
     rememberChat(sessionId, { soon: true });
-    if (!isOnScreen) return;
-    updateWorkButton(reply);
-    followWork(reply);
+    if (isShown(sessionId)) updateWorkButton(reply);
+    if (isCurrentVisibleSession(sessionId)) followWork(reply);
 }
 
 /** Nothing more will be added to this reply, so a step that still ran is not finished. */
-function closeReply(reply, isOnScreen) {
+function closeReply(reply, isCurrent) {
     reply.streaming = false;
     announceActivity();
-    if (isOnScreen) followWork(reply);
+    if (isCurrent) followWork(reply);
 }
 
 /** The engine is gone. Whatever its chat was waiting for will not come. */
@@ -257,13 +257,13 @@ export function handleChatEvent(payload) {
         if (isCurrentTab && !hasWork(reply?.parts)) settleWork();
         if (isCurrentTab && isVoiceModeActive()) import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
 
-        reply ||= replyOf(runId, targetSession, isCurrentTab);
+        reply ||= replyOf(runId, targetSession);
         // Some engines send the whole text again each time.
         const nextChunk = content.startsWith(reply.content) ? content.slice(reply.content.length) : content;
         if (nextChunk) {
             reply.content += nextChunk;
             reply.parts = addText(reply.parts, nextChunk, payload?.message?.id);
-            if (isCurrentTab) updateMessageElement(reply);
+            if (isShown(sessionId)) updateMessageElement(reply);
             if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false);
         }
         rememberChat(sessionId, { soon: true });
@@ -282,10 +282,8 @@ export function handleChatEvent(payload) {
                     if (previewText) reply.content = previewText;
                 }
             }
-            if (isCurrentTab) {
-                void processTtsStreaming(null, true);
-                updateMessageElement(reply);
-            }
+            if (isCurrentTab) void processTtsStreaming(null, true);
+            if (isShown(sessionId)) updateMessageElement(reply);
         }
 
         if (reply && runId) {

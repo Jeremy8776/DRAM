@@ -7,7 +7,10 @@ import { STATUS_TEXT } from './chat-status.js';
 import { statusOfChat } from './chat-watch.js';
 import { dropQuestions } from './questions.js';
 import { state } from './state.js';
-import { clearMessageView, renderMessage } from './renderer.js';
+import { drawPanes, scrollPanes } from './renderer.js';
+import { closeWork } from './work-drawer.js';
+import { otherSide, sideName } from './pairs.js';
+import { arrange, isShown } from './panes.js';
 import { showRunActivity } from './chat-handler.js';
 import { stopChat } from './socket.js';
 import { showTurn } from './turns.js';
@@ -15,14 +18,12 @@ import { escapeHtml } from './utils.js';
 
 const elements = {
     tabsList: null,
-    btnAddTab: null,
-    scrollCanvas: null
+    btnAddTab: null
 };
 
 export function initTabs() {
     elements.tabsList = document.getElementById('chat-tabs-list');
     elements.btnAddTab = document.getElementById('btn-add-tab');
-    elements.scrollCanvas = document.getElementById('message-container');
     if (elements.btnAddTab) {
         elements.btnAddTab.addEventListener('click', () => {
             createNewTab();
@@ -71,27 +72,16 @@ export function switchTab(sessionId) {
     state.currentSessionId = sessionId;
     state.sessionKey = sessionId;
     saveTabs();
+    const isNew = arrange();
     window.dispatchEvent(new CustomEvent('dram:session:changed', { detail: { sessionId } }));
 
-    // Update active model/state if needed
-    const nextSession = state.sessions.find(s => s.id === sessionId);
-
-    // UI Updates
-    clearMessageView();
-
-    // Rerender messages for this session
-    if (nextSession && nextSession.messages) {
-        nextSession.messages.forEach(renderMessage);
-    }
+    if (isNew) drawPanes();
+    // The drawer is about the chat in use.
+    else closeWork();
     showTurn();
     showRunActivity();
-
     renderTabs();
-
-    // Scroll to bottom
-    if (elements.scrollCanvas) {
-        elements.scrollCanvas.scrollTop = elements.scrollCanvas.scrollHeight;
-    }
+    if (isNew) scrollPanes();
 }
 
 /** Closes the tab. The chat stays in the list of saved chats. */
@@ -108,11 +98,15 @@ export function removeTab(sessionId, event = null) {
     stopChat(sessionId);
     dropQuestions(sessionId);
     const wasActive = state.currentSessionId === sessionId;
+    const wasShown = isShown(sessionId);
+    const other = otherSide(sessionId);
     const [closed] = state.sessions.splice(index, 1);
 
     if (wasActive) {
-        const nextTarget = state.sessions[Math.max(0, index - 1)];
-        switchTab(nextTarget.id);
+        switchTab(other ?? state.sessions[Math.max(0, index - 1)].id);
+    } else if (wasShown) {
+        // The chat in use has the screen for itself now.
+        switchTab(state.currentSessionId);
     } else {
         saveTabs();
         renderTabs();
@@ -135,11 +129,11 @@ export function renderTabs() {
     const mark = (status) => (status === 'idle' ? ''
         : `<span class="chat-mark ${status}" role="img" aria-label="${STATUS_TEXT[status]}" title="${STATUS_TEXT[status]}"></span>`);
     elements.tabsList.innerHTML = state.sessions.map((session, index) => `
-        <div class="chat-tab ${session.id === state.currentSessionId ? 'active' : ''}" 
+        <div class="chat-tab ${session.id === state.currentSessionId ? 'active' : isShown(session.id) ? 'beside' : ''}" 
              data-id="${escapeHtml(session.id)}"
              data-index="${index}"
              draggable="true">
-            ${mark(statusOfChat(session.id))}<span class="tab-name">${escapeHtml(session.name)}</span>
+            ${mark(statusOfChat(session.id))}<span class="tab-name">${escapeHtml(session.pair ? `${sideName(session.id)}: ${session.name}` : session.name)}</span>
             <span class="tab-close" data-id="${escapeHtml(session.id)}">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
                     <line x1="18" y1="6" x2="6" y2="18"></line>

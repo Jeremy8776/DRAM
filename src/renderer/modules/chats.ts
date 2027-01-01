@@ -30,9 +30,9 @@ export const getDefaultFolder = () => defaultFolder;
 
 // ---- Opening ---------------------------------------------------------------
 
-function toSession({ id, title, engineId, folder, started, from, worktree }: ChatRecord) {
+function toSession({ id, title, engineId, folder, started, from, worktree, pair }: ChatRecord) {
     return {
-        id, name: title, engineId, folder, started, from, worktree, messages: [] as any[], isUnreadable: false,
+        id, name: title, engineId, folder, started, from, worktree, pair, messages: [] as any[], isUnreadable: false,
         sessionCost: 0, sessionInputTokens: 0, sessionOutputTokens: 0, localRequestCount: 0,
         localProviderRequests: {}, localModelUsage: {}, sessionStartedAt: Date.now()
     };
@@ -73,7 +73,7 @@ export async function loadChats(wanted: string | null = null): Promise<void> {
 
     api().onChanged((chat) => {
         const session = find(chat.id);
-        if (session) Object.assign(session, { name: chat.title, engineId: chat.engineId, folder: chat.folder, started: chat.started, from: chat.from, worktree: chat.worktree });
+        if (session) Object.assign(session, { name: chat.title, engineId: chat.engineId, folder: chat.folder, started: chat.started, from: chat.from, worktree: chat.worktree, pair: chat.pair });
         announceChange();
     });
     window.dram.gateway.onEngineChanged(({ engineId }) => {

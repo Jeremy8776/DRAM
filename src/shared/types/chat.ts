@@ -18,8 +18,24 @@ export interface ChatRecord {
   started: boolean;
   /** Set when the work came here from another chat. */
   from?: ChatOrigin;
+  /** Set while it is compared with another chat, which got the same start. Gone when the other chat is deleted. */
+  pair?: ChatPair;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Two chats that are shown side by side. Each one names the other. */
+export interface ChatPair {
+  /** The id of the other chat. */
+  with: string;
+  side: 'left' | 'right';
+}
+
+export interface StartedComparison {
+  /** The two new chats, the left one first. */
+  ids: [string, string];
+  /** What did not come along, or null. */
+  problem: string | null;
 }
 
 export interface ChatMessage {

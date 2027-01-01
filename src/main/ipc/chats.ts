@@ -74,6 +74,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
   const mustBeNew = (chat: ChatRecord) => {
     if (chat.started) throw new Error('This chat has started. Open a new chat to use another agent or folder.');
     if (moving.has(chat.id)) throw new Error(STILL_MAKING);
+    if (chat.pair) throw new Error('This chat is one side of a comparison, so its agent and folder stay as they are.');
   };
 
   /** Only before the agent has answered, because a new agent or folder would know nothing of what was said. */

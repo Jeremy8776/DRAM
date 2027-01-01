@@ -1,5 +1,6 @@
 /**
- * The question of the chat on screen, above its message box. Other chats and the rest of DRAM stay usable.
+ * The question of a chat on screen, above the message box, or under its own list while two chats are compared. Other
+ * chats and the rest of DRAM stay usable.
  *
  * Invariants:
  * - The card takes no focus, because the user may be typing. So a stray Enter or Escape answers nothing.
@@ -9,6 +10,7 @@
 import { onActivity } from '../modules/chat-activity.js';
 import { answerQuestion, questionOf } from '../modules/questions.js';
 import type { ChatQuestion } from '../modules/questions.js';
+import { placesFor } from '../modules/panes.js';
 import { state } from '../modules/state.js';
 import { addButtons, addWords } from './dialog-choice.js';
 import { add } from './dialog-utils.js';
@@ -17,7 +19,8 @@ const SETTLE_MS = 500;
 
 /** Kept while the question is open, so that a half-typed secret is still there after a look at another chat. */
 const cards = new Map<string, HTMLElement>();
-let shownAt = 0;
+/** When each card came on screen last. */
+const shownAt = new WeakMap<HTMLElement, number>();
 
 function fillSecret(card: HTMLElement, { title, confirmText }: ChatQuestion, answer: (value: string | null) => void): void {
     const form = add(card, 'form', 'question-card-secret') as HTMLFormElement;
@@ -43,7 +46,7 @@ function makeCard(question: ChatQuestion): HTMLElement {
     card.setAttribute('aria-label', question.title);
     addWords(add(card, 'div', 'question-card-words'), question);
     const answer = (value: string | null) => {
-        if (performance.now() - shownAt >= SETTLE_MS) answerQuestion(question.requestId, value);
+        if (performance.now() - (shownAt.get(card) ?? Infinity) >= SETTLE_MS) answerQuestion(question.requestId, value);
     };
     if (question.kind === 'secret') {
         fillSecret(card, question, answer);
@@ -57,19 +60,19 @@ function makeCard(question: ChatQuestion): HTMLElement {
 }
 
 function render(): void {
-    const place = document.getElementById('question-card');
-    if (!place) return;
-    const question = questionOf(state.currentSessionId);
     for (const id of cards.keys()) if (!state.sessions.some((session) => questionOf(session.id)?.requestId === id)) cards.delete(id);
-    if (!question) {
-        place.replaceChildren();
-        return;
+    for (const [place, chatId] of placesFor('question-card')) {
+        const question = chatId === null ? undefined : questionOf(chatId);
+        if (!question) {
+            place.replaceChildren();
+            continue;
+        }
+        let card = cards.get(question.requestId);
+        if (!card) cards.set(question.requestId, card = makeCard(question));
+        if (place.firstElementChild === card) continue;
+        shownAt.set(card, performance.now());
+        place.replaceChildren(card);
     }
-    let card = cards.get(question.requestId);
-    if (!card) cards.set(question.requestId, card = makeCard(question));
-    if (place.firstElementChild === card) return;
-    shownAt = performance.now();
-    place.replaceChildren(card);
 }
 
 export function initQuestionCard(): void {

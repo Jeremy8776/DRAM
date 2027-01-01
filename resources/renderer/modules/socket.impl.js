@@ -12,6 +12,7 @@ import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
 
 import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/chat-handler.js';
+import { chatsToTell, whoReadsNoImages } from '../../../modules/pairs.js';
 import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
 import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
 import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
@@ -857,7 +858,13 @@ export async function sendMessage() {
     if (!state.connected || (!text && !hasAttachments)) return;
     // The user may open another chat while this message is prepared.
     const { sessionKey } = state;
+    const chatIds = chatsToTell(sessionKey);
 
+    const blind = imageAttachments.length > 0 && whoReadsNoImages(chatIds);
+    if (blind) {
+        addSystemMessage(elements, `${blind} cannot read images, and both sides must get the same message. Nothing was sent. Take the image out, or send to one side.`);
+        return;
+    }
     if (imageAttachments.length > 0) {
         const uploadPolicy = await getActiveModelUploadPolicy();
         if (!uploadPolicy.supportsImages) {
@@ -917,19 +924,18 @@ export async function sendMessage() {
 
     // Show typing indicator immediately
     const activeModelInfo = getActiveModelInfo();
-    const activeModelName = engineOf(sessionKey)?.name || activeModelInfo.name || state.models.primary.name || 'DRAM';
-    const requestId = `send-${crypto.randomUUID()}`;
-    const idempotencyKey = `dram-${crypto.randomUUID()}`;
+    const newRequestId = () => `send-${crypto.randomUUID()}`;
+    const newRunId = () => `dram-${crypto.randomUUID()}`;
     const reasoningSetting = await window.dram.storage.get('settings.thinkLevel').catch(() => 'medium');
     const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
     const thinkingLevel = resolveThinkingMetaForModel(activeModelId, reasoningSetting);
     const requestParamsBase = {
         sessionKey,
         message: outboundMessage,
-        idempotencyKey,
+        idempotencyKey: newRunId(),
         thinking: thinkingLevel
     };
-    const fitResult = fitImageAttachmentsForTransport(requestId, requestParamsBase, imageAttachments);
+    const fitResult = fitImageAttachmentsForTransport(newRequestId(), requestParamsBase, imageAttachments);
     if (!fitResult.fits) {
         addSystemMessage(
             elements,
@@ -953,35 +959,39 @@ export async function sendMessage() {
 
     const attachments = fitResult.attachmentsPayload;
 
-    // Add user message to UI
-    addMessageTo(sessionKey, 'user', text, { meta: { images: imageAttachments.map((a) => a.data).filter(Boolean) } });
+    const sendTo = (chatId) => {
+        const requestId = newRequestId();
+        const idempotencyKey = newRunId();
+        addMessageTo(chatId, 'user', text, { meta: { images: imageAttachments.map((a) => a.data).filter(Boolean) } });
+        trackRun(idempotencyKey, chatId);
+        const agentName = engineOf(chatId)?.name || activeModelInfo.name || state.models.primary.name || 'DRAM';
+        beginTurn({ requestId, runId: idempotencyKey, sessionId: chatId, agentName });
 
-    trackRun(idempotencyKey, sessionKey);
-    beginTurn({ requestId, runId: idempotencyKey, sessionId: sessionKey, agentName: activeModelName });
-
-    // Keep session-level thinking in sync with request-level thinking to avoid stale overrides.
-    if (usesDramModel(sessionKey)) {
-        sendGatewayRequest('sessions.patch', { key: sessionKey, thinkingLevel }, 'sessions-patch-thinking');
-    }
-
-    try {
-        window.dram.socket.send({
-            type: 'req',
-            id: requestId,
-            method: 'chat.send',
-            params: {
-                sessionKey,
-                message: outboundMessage,
-                attachments: attachments.length > 0 ? attachments : undefined,
-                idempotencyKey,
-                thinking: thinkingLevel
-            }
-        });
-    } catch (err) {
-        endTurn(requestId);
-        addSystemMessage(elements, `Failed to send message: ${err?.message || err}`);
-        return;
-    }
+        // Keep session-level thinking in sync with request-level thinking to avoid stale overrides.
+        if (usesDramModel(chatId)) {
+            sendGatewayRequest('sessions.patch', { key: chatId, thinkingLevel }, 'sessions-patch-thinking');
+        }
+        try {
+            window.dram.socket.send({
+                type: 'req',
+                id: requestId,
+                method: 'chat.send',
+                params: {
+                    sessionKey: chatId,
+                    message: outboundMessage,
+                    attachments: attachments.length > 0 ? attachments : undefined,
+                    idempotencyKey,
+                    thinking: thinkingLevel
+                }
+            });
+            return true;
+        } catch (err) {
+            endTurn(requestId);
+            addSystemMessage(elements, `Failed to send message: ${err?.message || err}`);
+            return false;
+        }
+    };
+    if (!chatIds.map(sendTo).includes(true)) return;
 
     void recordCanvasUploadHistory(
         [...imageAttachments, ...fileAttachments].map((att) => ({
@@ -1015,6 +1025,8 @@ export function cancelActiveRequest() {
  */
 export function stopChat(sessionKey) {
     if (endTurns((id) => id === sessionKey).length === 0) return false;
-    if (state.connected) sendGatewayRequest('chat.abort', { sessionKey }, 'abort');
+    // Also while `state.connected` is false. That is about the chat on screen, and is false for a moment after each
+    // change to a chat of another engine, while this chat's agent works on.
+    sendGatewayRequest('chat.abort', { sessionKey }, 'abort');
     return true;
 }

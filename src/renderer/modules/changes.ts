@@ -29,7 +29,7 @@ function showChanges(session: any, { chatId, id, files, problem }: TurnNews): vo
     if (reply) {
         reply.changes = changes;
         rememberChat(chatId);
-        if (chatId === state.currentSessionId) updateChangesButton(reply);
+        updateChangesButton(reply);
     } else {
         addMessageTo(chatId, 'note', `The agent said nothing, but changed ${filesText(count)}.`, { changes });
     }

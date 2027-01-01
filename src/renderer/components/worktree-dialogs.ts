@@ -39,23 +39,26 @@ export async function mayLeaveWorktree(worktreeId: string): Promise<boolean> {
 
 const gone = (title: string) => `"${title}" will be gone for good.`;
 
-/** Deletes a chat after a question. Its copy goes along only when it holds nothing, or when the user says so. */
-export async function askToDeleteChat({ id, title, worktree }: ChatRecord): Promise<void> {
+/**
+ * Deletes a chat after a question. Its copy goes along only when it holds nothing, or when the user says so.
+ * `lead` takes the place of the sentence that names the chat.
+ */
+export async function askToDeleteChat({ id, title, worktree }: ChatRecord, { ask = 'Delete this chat?', lead = gone(title), no = '' } = {}): Promise<void> {
     const work = worktree && await lookAt(worktree.id);
     if (!work?.hasWork || work.isShared) {
         const about = !worktree ? 'Files that the agent made stay where they are.'
             : !work ? `DRAM cannot tell if its separate copy holds work, so it keeps the copy. ${KEPT}`
                 : work.isShared ? 'Its separate copy stays, because another chat works there too.'
                     : 'Its separate copy goes too. It holds nothing that the project does not have.';
-        const isSure = await showConfirmDialog({ title: 'Delete this chat?', message: `${gone(title)} ${about}`, type: 'danger', confirmText: 'Delete', cancelText: 'Keep' });
+        const isSure = await showConfirmDialog({ title: ask, message: `${lead} ${about}`, type: 'danger', confirmText: 'Delete', cancelText: no || 'Keep' });
         if (isSure) await deleteTab(id);
         return;
     }
     const answer = await showChoiceDialog({
-        title: 'Delete this chat?',
-        message: `${gone(title)}\n\nIts separate copy holds ${workText(work)}. If you delete the copy too, that is lost for good.`,
+        title: ask,
+        message: `${lead}\n\nIts separate copy holds ${workText(work)}. If you delete the copy too, that is lost for good.`,
         choices: [
-            { id: 'no', label: 'Cancel', tone: 'no', lasting: false },
+            { id: 'no', label: no || 'Cancel', tone: 'no', lasting: false },
             { id: 'both', label: 'Delete the chat and the copy', tone: 'no', lasting: false },
             { id: 'chat', label: 'Delete the chat, keep the copy', tone: 'yes', lasting: false }
         ]

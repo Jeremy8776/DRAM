@@ -107,6 +107,13 @@ test('stop reaches only the chat on screen, and a late ending does not end the n
     assert.equal(isWaiting(), true);
 });
 
+test('Stop reaches the agent while the chat on screen is still connecting', () => {
+    ask('a', 'one');
+    state.connected = false;
+    cancelActiveRequest();
+    assert.deepEqual(sent.map(({ method, params }) => [method, params]), [['chat.abort', { sessionKey: 'a' }]]);
+});
+
 test('an engine may use its own id for a run', () => {
     ask('a', 'one');
     confirmTurn('send-one', 'their-id');
