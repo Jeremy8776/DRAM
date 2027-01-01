@@ -5,10 +5,8 @@
 import { state } from './state.js';
 import { elements } from './elements.js';
 import {
-    addMessage,
     updateMessageElement,
-    hideTypingIndicator,
-    updateTypingStatus,
+    addMessageTo,
     updateTypingWorklog,
     renderMessage,
     updateThinkingDrawer,
@@ -17,6 +15,7 @@ import {
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
 import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
+import { endTurn, heardFrom } from './turns.js';
 import { resolveKnownSessionId, getAssistantProgressLabel, isLocalModelIdentifier } from './agent-utils.js';
 
 // Track which runId belongs to which sessionKey
@@ -49,18 +48,18 @@ const thinkingBuffer = new Map();
 const worklogBuffer = new Map();
 const worklogLastEntry = new Map();
 const MAX_WORKLOG_CHARS = 16000;
+// The message that each run writes to. The user may send another one below it while it still grows.
+const replies = new Map();
 
 function isVoiceModeActive() {
     return document.body.classList.contains('voice-active');
 }
 
+/** Null when the event names a chat that is not open, so that its text never lands in another chat. */
 function getRunSessionId(runId, payloadSessionKey = null) {
-    if (!runId) {
-        return resolveKnownSessionId(payloadSessionKey) || state.currentSessionId;
-    }
-    return resolveKnownSessionId(runToSession.get(runId))
-        || resolveKnownSessionId(payloadSessionKey)
-        || state.currentSessionId;
+    const key = runToSession.get(runId) || payloadSessionKey;
+    if (!key) return state.currentSessionId;
+    return resolveKnownSessionId(key) || resolveKnownSessionId(payloadSessionKey);
 }
 
 function isCurrentVisibleSession(sessionId) {
@@ -98,6 +97,7 @@ function clearRunTransientState(runId) {
     thinkingBuffer.delete(runId);
     worklogBuffer.delete(runId);
     worklogLastEntry.delete(runId);
+    replies.delete(runId);
     activeRuns.delete(runId);
     runToSession.delete(runId);
     // Avoid hiding the drawer for completions from background sessions.
@@ -116,6 +116,14 @@ function setThinkingBuffer(runId, text) {
     thinkingBuffer.set(runId, text);
 }
 
+/** Shows the thinking of the chat on screen, after the user opened another one. */
+export function showRunActivity() {
+    hideThinkingDrawer(true);
+    for (const [runId, text] of thinkingBuffer) {
+        if (text && isCurrentVisibleSession(runToSession.get(runId))) updateThinkingDrawer('thinking', text);
+    }
+}
+
 /**
  * Handle agent-specific events (tool calls, thinking, fallback).
  */
@@ -124,10 +132,14 @@ export function handleAgentEvent(payload) {
     const runId = payload?.runId;
     const payloadSessionKey = payload?.sessionKey || payload?.data?.sessionKey || null;
     const sessionId = getRunSessionId(runId, payloadSessionKey);
+    if (!sessionId) return;
     const isCurrentTab = isCurrentVisibleSession(sessionId);
     const shouldRenderWorklog = isCurrentTab && !isVoiceModeActive();
 
-    if (runId) trackRun(runId, sessionId);
+    if (runId) {
+        trackRun(runId, sessionId);
+        heardFrom(runId);
+    }
 
     if (stream === 'assistant' && runId) {
         const data = payload?.data;
@@ -211,14 +223,16 @@ export function handleAgentEvent(payload) {
         const modelLabel = typeof model === 'string'
             ? (model.includes('/') ? model.split('/').pop() : model)
             : 'fallback model';
-        updateTypingStatus(`using ${modelLabel} (fallback)`, true);
-        import('./renderer.js').then(m => m.updateInfobar({ model }));
-        addSystemMessage(elements, `RESILIENCE: Primary model failed. Switched to ${modelLabel}.`);
+        heardFrom(runId, `using ${modelLabel} (fallback)`, true);
+        if (isCurrentTab) {
+            import('./renderer.js').then(m => m.updateInfobar({ model }));
+            addSystemMessage(elements, `RESILIENCE: Primary model failed. Switched to ${modelLabel}.`);
+        }
         appendRunWorklog(runId, `fallback -> ${modelLabel}`, sessionId);
     }
 
     if (stream === 'lifecycle' && payload?.data?.phase === 'start' && runId) {
-        updateTypingStatus('working through response...', false);
+        heardFrom(runId, 'working through response...');
         appendRunWorklog(runId, 'planning response', sessionId);
         
         // Initialize thinking buffer with start message for the drawer
@@ -249,9 +263,7 @@ export function handleAgentEvent(payload) {
 /**
  * Processes chat-related events (streaming chunks, errors, completion).
  */
-export function handleChatEvent(payload, options = {}) {
-    const typedOptions = options as { onComplete?: () => void };
-    const { onComplete } = typedOptions;
+export function handleChatEvent(payload) {
     const extractTextContent = (value) => {
         if (typeof value === 'string') return value;
         if (Array.isArray(value)) {
@@ -277,20 +289,36 @@ export function handleChatEvent(payload, options = {}) {
         extractTextContent(payload?.thought)
         || extractTextContent(payload?.delta?.thought)
     );
-    const done = payload?.done || payload?.delta?.done;
     const runId = payload?.runId;
     const state_event = payload?.state;
+    const done = payload?.done || payload?.delta?.done || state_event === 'final' || state_event === 'aborted';
     const errorMessage = payload?.errorMessage;
     const payloadSessionKey = payload?.sessionKey || null;
 
-    if (runId) trackRun(runId, getRunSessionId(runId, payloadSessionKey));
-
     const sessionId = getRunSessionId(runId, payloadSessionKey);
-    const targetSession = state.sessions.find(s => s.id === (sessionId || state.currentSessionId));
-    const isCurrentTab = targetSession?.id === state.currentSessionId;
-    const targetMessages = targetSession?.messages || [];
+    const targetSession = state.sessions.find(s => s.id === sessionId);
+    const isFailure = state_event === 'error' || Boolean(errorMessage);
+    if (!targetSession) {
+        if (done || isFailure) clearRunTransientState(runId);
+        return;
+    }
+    if (runId) {
+        trackRun(runId, sessionId);
+        heardFrom(runId);
+    }
+    const isCurrentTab = isCurrentVisibleSession(sessionId);
+    const targetMessages = targetSession.messages;
 
-    if (payload?.meta) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
+    const endRun = () => {
+        endTurn(runId);
+        if (isCurrentTab) {
+            updateTypingWorklog('');
+            import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
+        }
+        clearRunTransientState(runId);
+    };
+
+    if (payload?.meta && isCurrentTab) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
 
     if (thought) {
         const currentThinking = getThinkingBuffer(runId);
@@ -302,43 +330,14 @@ export function handleChatEvent(payload, options = {}) {
         }
     }
 
-    if (state_event === 'error' || errorMessage) {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        resetTtsBuffer();
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
-        const friendlyError = translateGatewayError(errorMessage || 'An unknown error occurred.');
-        addMessage('assistant', friendlyError, false);
-        return;
-    }
+    const lastMsg = targetMessages[targetMessages.length - 1];
+    let reply = replies.get(runId) || (lastMsg?.role === 'assistant' && lastMsg.streaming && !runId ? lastMsg : null);
 
-    if (state_event === 'final' && !content) {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
-
-        const msgContent = payload?.message?.content;
-        if (msgContent) {
-            const text = Array.isArray(msgContent) ? msgContent.map(c => c.text || '').join('') : msgContent;
-            if (text) {
-                const canvasPayload = extractCanvasPayloadFromMessage(text);
-                const textForDisplay = canvasPayload ? (buildCanvasPreviewMessage(canvasPayload) || text) : text;
-                if (document.body.classList.contains('voice-active') && isCurrentTab) {
-                    const msg = { id: crypto.randomUUID(), role: 'assistant', content: textForDisplay, streaming: false };
-                    targetMessages.push(msg);
-                    renderMessage(msg);
-                    void processTtsStreaming(textForDisplay, true);
-                } else {
-                    addMessage('assistant', textForDisplay, false);
-                    if (isCurrentTab) import('./voice-mode.js').then(m => m.queueVoiceResponse(textForDisplay));
-                }
-                if (runId) maybeRenderAssistantCanvas(runId, text, isCurrentTab);
-            }
-        }
+    if (isFailure) {
+        if (reply) reply.streaming = false;
+        if (isCurrentTab) resetTtsBuffer();
+        endRun();
+        addMessageTo(sessionId, 'assistant', translateGatewayError(errorMessage || 'An unknown error occurred.'));
         return;
     }
 
@@ -348,106 +347,98 @@ export function handleChatEvent(payload, options = {}) {
         const currentThinking = getThinkingBuffer(runId);
         const INITIAL_MSG = 'Initializing DRAM logic sequence...';
         if (!currentThinking || currentThinking === INITIAL_MSG) { 
-             hideThinkingDrawer();
+             if (isCurrentTab) hideThinkingDrawer();
         }
         
         if (isCurrentTab && isVoiceModeActive()) import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        if (runId && onComplete) onComplete();
 
-        const lastMsg = targetMessages[targetMessages.length - 1];
-        if (lastMsg && lastMsg.role === 'assistant' && lastMsg.streaming) {
+        if (reply) {
             let nextChunk = content;
-            if (typeof nextChunk === 'string' && typeof lastMsg.content === 'string' && nextChunk.startsWith(lastMsg.content)) {
-                nextChunk = nextChunk.slice(lastMsg.content.length);
+            if (typeof nextChunk === 'string' && typeof reply.content === 'string' && nextChunk.startsWith(reply.content)) {
+                nextChunk = nextChunk.slice(reply.content.length);
             }
             if (nextChunk) {
-                lastMsg.content += nextChunk;
-                if (isCurrentTab) updateMessageElement(lastMsg);
+                reply.content += nextChunk;
+                if (isCurrentTab) updateMessageElement(reply);
                 if (document.body.classList.contains('voice-active') && isCurrentTab) void processTtsStreaming(nextChunk, false);
             }
         } else {
-            const msg = { id: crypto.randomUUID(), role: 'assistant', content, streaming: true };
-            targetMessages.push(msg);
+            reply = { id: crypto.randomUUID(), role: 'assistant', content, streaming: true };
+            if (runId) replies.set(runId, reply);
+            targetMessages.push(reply);
             if (isCurrentTab) {
-                renderMessage(msg);
+                renderMessage(reply);
                 if (document.body.classList.contains('voice-active')) void processTtsStreaming(content, false);
             }
         }
     }
 
-    if (done || state_event === 'final') {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        const lastMsg = targetMessages[targetMessages.length - 1];
-        if (lastMsg) {
-            lastMsg.streaming = false;
-            const originalAssistantContent = typeof lastMsg.content === 'string' ? lastMsg.content : '';
-            if (lastMsg.role === 'assistant' && originalAssistantContent) {
+    if (done) {
+        if (reply) {
+            reply.streaming = false;
+            const originalAssistantContent = typeof reply.content === 'string' ? reply.content : '';
+            if (originalAssistantContent) {
                 const canvasPayload = extractCanvasPayloadFromMessage(originalAssistantContent);
                 if (canvasPayload) {
                     const previewText = buildCanvasPreviewMessage(canvasPayload);
-                    if (previewText) lastMsg.content = previewText;
+                    if (previewText) reply.content = previewText;
                 }
             }
             if (isCurrentTab) {
                 void processTtsStreaming(null, true);
-                updateMessageElement(lastMsg);
+                updateMessageElement(reply);
             }
         }
 
-        if (lastMsg?.role === 'assistant' && runId) {
+        if (reply && runId) {
             const sourceContent = extractTextContent(payload?.content)
                 || extractTextContent(payload?.delta?.content)
                 || extractTextContent(payload?.message?.content)
                 || '';
-            const contentForCanvas = sourceContent || String(lastMsg.content || '');
+            const contentForCanvas = sourceContent || String(reply.content || '');
             if (contentForCanvas) maybeRenderAssistantCanvas(runId, contentForCanvas, isCurrentTab);
         }
 
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
+        endRun();
 
         const usage = payload?.meta?.usage || payload?.usage;
-        if (usage && lastMsg) {
+        if (usage) {
             const model = payload?.meta?.model || state.currentActiveModelId || state.models.primary.id || 'unknown';
             const gatewayCost = Number(usage.cost);
             const cost = !isNaN(gatewayCost) ? gatewayCost : calculateCost(model, usage.inputTokens || 0, usage.outputTokens || 0);
 
-            if (targetSession) {
-                targetSession.sessionCost = (targetSession.sessionCost || 0) + cost;
-                targetSession.sessionInputTokens = (targetSession.sessionInputTokens || 0) + (usage.inputTokens || 0);
-                targetSession.sessionOutputTokens = (targetSession.sessionOutputTokens || 0) + (usage.outputTokens || 0);
-                targetSession.localRequestCount = (targetSession.localRequestCount || 0) + 1;
+            targetSession.sessionCost = (targetSession.sessionCost || 0) + cost;
+            targetSession.sessionInputTokens = (targetSession.sessionInputTokens || 0) + (usage.inputTokens || 0);
+            targetSession.sessionOutputTokens = (targetSession.sessionOutputTokens || 0) + (usage.outputTokens || 0);
+            targetSession.localRequestCount = (targetSession.localRequestCount || 0) + 1;
 
-                import('./usage-data.js').then(usageMod => {
-                    const provider = usageMod.getProviderForModel(model);
-                    const providerRequests = { ...targetSession.localProviderRequests };
-                    const existingProviderEntry = providerRequests[provider];
-                    const providerUsage = (existingProviderEntry && typeof existingProviderEntry === 'object')
-                        ? { ...existingProviderEntry } : { requests: Number(existingProviderEntry || 0), inputTokens: 0, outputTokens: 0 };
-                    providerUsage.requests += 1;
-                    providerUsage.inputTokens += (usage.inputTokens || 0);
-                    providerUsage.outputTokens += (usage.outputTokens || 0);
-                    providerRequests[provider] = providerUsage;
-                    targetSession.localProviderRequests = providerRequests;
+            import('./usage-data.js').then(usageMod => {
+                const provider = usageMod.getProviderForModel(model);
+                const providerRequests = { ...targetSession.localProviderRequests };
+                const existingProviderEntry = providerRequests[provider];
+                const providerUsage = (existingProviderEntry && typeof existingProviderEntry === 'object')
+                    ? { ...existingProviderEntry } : { requests: Number(existingProviderEntry || 0), inputTokens: 0, outputTokens: 0 };
+                providerUsage.requests += 1;
+                providerUsage.inputTokens += (usage.inputTokens || 0);
+                providerUsage.outputTokens += (usage.outputTokens || 0);
+                providerRequests[provider] = providerUsage;
+                targetSession.localProviderRequests = providerRequests;
 
-                    if (isLocalModelIdentifier(model, provider)) {
-                        const localModelKey = (typeof model === 'string' && model.trim()) ? model.trim() : `${provider || 'local'}/local`;
-                        const localModelUsage = { ...(targetSession.localModelUsage || {}) };
-                        const existingLocalEntry = localModelUsage[localModelKey];
-                        const localEntry = (existingLocalEntry && typeof existingLocalEntry === 'object')
-                            ? { ...existingLocalEntry } : { provider: provider || 'local', requests: 0, inputTokens: 0, outputTokens: 0 };
-                        localEntry.provider = provider || localEntry.provider || 'local';
-                        localEntry.requests += 1;
-                        localEntry.inputTokens += (usage.inputTokens || 0);
-                        localEntry.outputTokens += (usage.outputTokens || 0);
-                        localModelUsage[localModelKey] = localEntry;
-                        targetSession.localModelUsage = localModelUsage;
-                    }
-                });
-            }
-            if (isCurrentTab) import('./renderer.js').then(m => m.updateMessageCost(lastMsg, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }));
+                if (isLocalModelIdentifier(model, provider)) {
+                    const localModelKey = (typeof model === 'string' && model.trim()) ? model.trim() : `${provider || 'local'}/local`;
+                    const localModelUsage = { ...(targetSession.localModelUsage || {}) };
+                    const existingLocalEntry = localModelUsage[localModelKey];
+                    const localEntry = (existingLocalEntry && typeof existingLocalEntry === 'object')
+                        ? { ...existingLocalEntry } : { provider: provider || 'local', requests: 0, inputTokens: 0, outputTokens: 0 };
+                    localEntry.provider = provider || localEntry.provider || 'local';
+                    localEntry.requests += 1;
+                    localEntry.inputTokens += (usage.inputTokens || 0);
+                    localEntry.outputTokens += (usage.outputTokens || 0);
+                    localModelUsage[localModelKey] = localEntry;
+                    targetSession.localModelUsage = localModelUsage;
+                }
+            });
+            if (reply) import('./renderer.js').then(m => m.updateMessageCost(reply, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }));
         }
     }
 }

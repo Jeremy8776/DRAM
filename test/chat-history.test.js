@@ -1,32 +1,8 @@
-/** Saved messages arriving late, and the place of the typing indicator. Uses a tiny stand-in for the page. */
+/** Saved messages arriving late, and the place of the typing indicator. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-class Node {
-    constructor() { this.children = []; this.parentNode = null; this.className = ''; this.dataset = {}; this.style = {}; }
-    get classList() { return { add() { }, remove() { } }; }
-    /** escapeHtml writes text and reads it back as HTML. */
-    set textContent(text) { this.innerHTML = String(text); }
-    addEventListener() { }
-    querySelector() { return null; }
-    /** Understands only what renderer.ts asks for. */
-    querySelectorAll(selector) {
-        assert.equal(selector, '.message:not(.typing)');
-        return this.children.filter(({ className }) => /\bmessage\b/.test(className) && !/\btyping\b/.test(className));
-    }
-    appendChild(child) { return this.insertBefore(child, null); }
-    insertBefore(child, before) {
-        child.remove();
-        this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, child);
-        child.parentNode = this;
-    }
-    remove() {
-        if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((each) => each !== this);
-        this.parentNode = null;
-    }
-}
-globalThis.window = new Node();
-globalThis.document = { createElement: () => new Node(), getElementById: () => null, querySelector: () => null, addEventListener() { }, body: new Node() };
+import { Node } from './helpers/fake-page.mjs';
 
 const { elements } = await import('../runtime/renderer/modules/elements.js');
 const { state } = await import('../runtime/renderer/modules/state.js');

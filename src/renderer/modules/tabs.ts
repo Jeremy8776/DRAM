@@ -2,7 +2,10 @@
  * DRAM - Tab System Module
  */
 import { state } from './state.js';
-import { clearMessages, renderMessage } from './renderer.js';
+import { clearMessageView, renderMessage } from './renderer.js';
+import { showRunActivity } from './chat-handler.js';
+import { stopChat } from './socket.js';
+import { showTurn } from './turns.js';
 import { escapeHtml } from './utils.js';
 
 const elements = {
@@ -66,7 +69,6 @@ export function createNewTab(id = null, name = null) {
 }
 
 export function switchTab(sessionId) {
-    // Save current active session state if needed (state.messages is now a concept of the current session)
     state.currentSessionId = sessionId;
     state.sessionKey = sessionId;
     window.dispatchEvent(new CustomEvent('dram:session:changed', { detail: { sessionId } }));
@@ -75,14 +77,14 @@ export function switchTab(sessionId) {
     const nextSession = state.sessions.find(s => s.id === sessionId);
 
     // UI Updates
-    if (typeof clearMessages === 'function') clearMessages();
+    clearMessageView();
 
     // Rerender messages for this session
     if (nextSession && nextSession.messages) {
-        nextSession.messages.forEach(msg => {
-            if (typeof renderMessage === 'function') renderMessage(msg);
-        });
+        nextSession.messages.forEach(renderMessage);
     }
+    showTurn();
+    showRunActivity();
 
     renderTabs();
 
@@ -100,6 +102,8 @@ export function removeTab(sessionId, event) {
     const index = state.sessions.findIndex(s => s.id === sessionId);
     if (index === -1) return;
 
+    // Nobody could see or stop an agent that goes on in a closed chat.
+    stopChat(sessionId);
     const wasActive = state.currentSessionId === sessionId;
     state.sessions.splice(index, 1);
 

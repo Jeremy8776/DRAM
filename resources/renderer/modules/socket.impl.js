@@ -3,7 +3,7 @@
  */
 import { state } from '../../../modules/state.js';
 import { elements } from '../../../modules/elements.js';
-import { addMessage, clearMessages, renderAttachmentPreview, updateInfobar, showTypingIndicator, hideTypingIndicator, updateTypingStatus } from '../../../modules/renderer.js';
+import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updateInfobar } from '../../../modules/renderer.js';
 import { expectHistory, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
@@ -12,6 +12,7 @@ import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
 
 import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/chat-handler.js';
+import { beginTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
 import { logger } from '../../../modules/logger.js';
 
 const log = logger('Socket');
@@ -564,7 +565,7 @@ export function handleMessage(data) {
             handleAgentEvent(msg);
             break;
         case 'chat': // Keep for backward compatibility
-            handleChatEvent(msg, { onComplete: clearRequestTimeout });
+            handleChatEvent(msg);
             break;
         case 'connected':
             clearConnectTimeout();
@@ -643,14 +644,14 @@ function handleResponse(msg) {
 
             // Some gateway builds return chat frames as direct responses instead of events.
             if (hasChatPayload) {
-                handleChatEvent(msg.payload, { onComplete: () => clearRequestTimeout(msg.id) });
+                handleChatEvent({ runId: msg.id, ...msg.payload });
                 return;
             }
 
             const runId = typeof msg.payload?.runId === 'string' ? msg.payload.runId : '';
             if (runId) {
-                trackRun(runId, state.sessionKey);
-                updateTypingStatus('processing response...');
+                confirmTurn(msg.id, runId);
+                heardFrom(runId, 'processing response...');
             }
             return;
         }
@@ -675,11 +676,8 @@ function handleResponse(msg) {
 
         if (isChatRequest) {
             // Chat-related error: show translated message in the conversation
-            hideTypingIndicator();
-            clearRequestTimeout(msg.id);
-
-            const friendlyMessage = translateGatewayError(msg.error);
-            addMessage('assistant', friendlyMessage, false);
+            const turn = endTurn(msg.id);
+            if (turn) addMessageTo(turn.sessionId, 'assistant', translateGatewayError(msg.error));
 
             log.warn('Chat request failed:', msg.error?.code, msg.error?.message);
         } else {
@@ -728,9 +726,8 @@ function handleEvent(msg) {
     switch (msg.event) {
         case 'chat':
             try {
-                handleChatEvent(msg.payload, { onComplete: clearRequestTimeout });
+                handleChatEvent(msg.payload);
             } catch (err) {
-                hideTypingIndicator();
                 log.error('Chat event handler failed:', err?.message || err);
             }
             break;
@@ -748,41 +745,6 @@ function handleEvent(msg) {
         case 'voice:wake_changed':
             // Custom event for voice status
             break;
-    }
-}
-
-// Track pending requests for timeout handling
-const pendingRequests = new Map();
-const REQUEST_TIMEOUT = 300000; // 5 minutes
-
-/**
- * Set a timeout for a pending request.
- */
-function setRequestTimeout(requestId) {
-    if (!requestId) return;
-    clearRequestTimeout(requestId);
-    const timeout = setTimeout(() => {
-        hideTypingIndicator();
-        pendingRequests.delete(requestId);
-        addSystemMessage(elements, 'Request timed out. The model took too long to respond.');
-        if (currentRequestId === requestId) currentRequestId = null;
-    }, REQUEST_TIMEOUT);
-    pendingRequests.set(requestId, timeout);
-}
-
-/**
- * Clear the timeout for a specific request.
- */
-function clearRequestTimeout(requestId) {
-    if (!requestId) {
-        pendingRequests.forEach(timeout => clearTimeout(timeout));
-        pendingRequests.clear();
-        return;
-    }
-    const timeout = pendingRequests.get(requestId);
-    if (timeout) {
-        clearTimeout(timeout);
-        pendingRequests.delete(requestId);
     }
 }
 
@@ -823,9 +785,6 @@ export function loadHistory() {
     setTimeout(() => { historyLoadPending = false; }, 5000);
 }
 
-// Track current request for cancellation
-let currentRequestId = null;
-
 /**
  * Start a new clean chat session.
  */
@@ -835,6 +794,7 @@ export function resetChat() {
     console.log('[Socket] Resetting chat session:', state.sessionKey);
 
     sendGatewayRequest('sessions.reset', { key: state.sessionKey }, 'reset');
+    endTurns(state.currentSessionId);
 
     // Clear local state and UI immediately
     clearMessages();
@@ -867,6 +827,8 @@ export async function sendMessage() {
     let hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
 
     if (!state.connected || (!text && !hasAttachments)) return;
+    // The user may open another chat while this message is prepared.
+    const { sessionKey } = state;
 
     if (imageAttachments.length > 0) {
         const uploadPolicy = await getActiveModelUploadPolicy();
@@ -928,24 +890,23 @@ export async function sendMessage() {
     // Show typing indicator immediately
     const activeModelInfo = getActiveModelInfo();
     const activeModelName = activeModelInfo.name || state.models.primary.name || 'DRAM';
-    currentRequestId = `send-${Date.now()}`;
-    const idempotencyKey = `dram-${Date.now()}`;
+    const requestId = `send-${crypto.randomUUID()}`;
+    const idempotencyKey = `dram-${crypto.randomUUID()}`;
     const reasoningSetting = await window.dram.storage.get('settings.thinkLevel').catch(() => 'medium');
     const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
     const thinkingLevel = resolveThinkingMetaForModel(activeModelId, reasoningSetting);
     const requestParamsBase = {
-        sessionKey: state.sessionKey,
+        sessionKey,
         message: outboundMessage,
         idempotencyKey,
         thinking: thinkingLevel
     };
-    const fitResult = fitImageAttachmentsForTransport(currentRequestId, requestParamsBase, imageAttachments);
+    const fitResult = fitImageAttachmentsForTransport(requestId, requestParamsBase, imageAttachments);
     if (!fitResult.fits) {
         addSystemMessage(
             elements,
             `Message is too large to send (${formatAttachmentSize(fitResult.requestBytes)} > ${formatAttachmentSize(MAX_OUTBOUND_REQUEST_BYTES)}). Reduce attachment/context size and try again.`
         );
-        currentRequestId = null;
         return;
     }
     if (fitResult.droppedImages.length > 0) {
@@ -959,34 +920,30 @@ export async function sendMessage() {
     imageAttachments = fitResult.keptImages;
     hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
     if (!text && !hasAttachments) {
-        currentRequestId = null;
         return;
     }
 
     const attachments = fitResult.attachmentsPayload;
 
     // Add user message to UI
-    addMessage('user', text, false, true, { images: imageAttachments.map((a) => a.data).filter(Boolean) });
+    addMessageTo(sessionKey, 'user', text, { meta: { images: imageAttachments.map((a) => a.data).filter(Boolean) } });
 
-    trackRun(currentRequestId, state.sessionKey);
-    showTypingIndicator(activeModelName, currentRequestId);
-
-    // Set timeout for this request
-    setRequestTimeout(currentRequestId);
+    trackRun(idempotencyKey, sessionKey);
+    beginTurn({ requestId, runId: idempotencyKey, sessionId: sessionKey, agentName: activeModelName });
 
     // Keep session-level thinking in sync with request-level thinking to avoid stale overrides.
     sendGatewayRequest('sessions.patch', {
-        key: state.sessionKey,
+        key: sessionKey,
         thinkingLevel
     }, 'sessions-patch-thinking');
 
     try {
         window.dram.socket.send({
             type: 'req',
-            id: currentRequestId,
+            id: requestId,
             method: 'chat.send',
             params: {
-                sessionKey: state.sessionKey,
+                sessionKey,
                 message: outboundMessage,
                 attachments: attachments.length > 0 ? attachments : undefined,
                 idempotencyKey,
@@ -994,10 +951,8 @@ export async function sendMessage() {
             }
         });
     } catch (err) {
-        hideTypingIndicator();
-        clearRequestTimeout(currentRequestId);
+        endTurn(requestId);
         addSystemMessage(elements, `Failed to send message: ${err?.message || err}`);
-        currentRequestId = null;
         return;
     }
 
@@ -1021,15 +976,18 @@ export async function sendMessage() {
 }
 
 /**
- * Cancel the currently active chat request.
+ * Stop the agent in the chat on screen.
  */
 export function cancelActiveRequest() {
-    if (!currentRequestId || !state.connected) return;
+    if (stopChat(state.currentSessionId)) addSystemMessage(elements, 'GENERATION STOPPED');
+}
 
-    // Send abort request to engine
-    sendGatewayRequest('chat.abort', { sessionKey: state.sessionKey, runId: currentRequestId }, 'abort');
-
-    clearRequestTimeout(currentRequestId);
-    addSystemMessage(elements, 'GENERATION STOPPED');
-    currentRequestId = null;
+/**
+ * Stop everything that runs or waits in one chat. Returns false when nothing did.
+ * No run is named, because an engine that does not know the name stops nothing.
+ */
+export function stopChat(sessionKey) {
+    if (endTurns(sessionKey).length === 0) return false;
+    if (state.connected) sendGatewayRequest('chat.abort', { sessionKey }, 'abort');
+    return true;
 }

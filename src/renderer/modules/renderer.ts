@@ -130,6 +130,7 @@ export function renderMessage(msg) {
     div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
     // Above the typing indicator, so that its stop button stays in view while a long reply streams.
     elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
+    if (msg.usage) updateMessageCost(msg, msg.usage);
 }
 
 export function updateMessageElement(msg) {
@@ -150,6 +151,7 @@ export function updateMessageElement(msg) {
 }
 
 export function updateMessageCost(msg, usage) {
+    msg.usage = usage;
     if (!elements.messages) return;
 
     const div = elements.messages.querySelector(`[data-id="${msg.id}"]`);
@@ -164,10 +166,17 @@ export function updateMessageCost(msg, usage) {
 }
 
 export function addMessage(role, content, streaming = false, scroll = true, meta = {}) {
+    return addMessageTo(state.currentSessionId, role, content, { streaming, scroll, meta });
+}
+
+/** Adds to one chat, and draws the message only when that chat is on screen. */
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {} } = {}) {
     const msg = { id: crypto.randomUUID(), role, content, streaming, meta };
-    state.messages.push(msg);
-    renderMessage(msg);
-    if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
+    state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
+    if (sessionId === state.currentSessionId) {
+        renderMessage(msg);
+        if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
+    }
     return msg;
 }
 
@@ -176,7 +185,7 @@ import { getIcon } from './icons.js';
 
 let typingIndicatorEl = null;
 
-export function showTypingIndicator(modelName = 'DRAM', _runId = null) {
+export function showTypingIndicator(modelName = 'DRAM') {
     if (typingIndicatorEl) return; // Already showing
 
     const hero = document.getElementById('hero-welcome');
@@ -222,7 +231,6 @@ function cancelGeneration() {
             m.cancelActiveRequest();
         }
     });
-    hideTypingIndicator();
 }
 
 export function hideTypingIndicator() {
@@ -236,11 +244,8 @@ export function updateTypingStatus(status, isFallback = false) {
     if (!typingIndicatorEl) return;
     const statusEl = typingIndicatorEl.querySelector('.typing-status');
     if (statusEl) {
-        statusEl.textContent = status;
-        if (isFallback) {
-            statusEl.classList.add('fallback-active');
-            statusEl.textContent = '[RECOVERY] ' + status;
-        }
+        statusEl.classList.toggle('fallback-active', isFallback);
+        statusEl.textContent = isFallback ? `[RECOVERY] ${status}` : status;
     }
 }
 
@@ -321,12 +326,19 @@ export function hideThinkingDrawer(force = false) {
 
 export function clearMessages({ keepTyping = false } = {}) {
     state.messages = [];
+    clearMessageView({ keepTyping });
+}
+
+/** Takes the messages off the screen. The chat keeps them. */
+export function clearMessageView({ keepTyping = false } = {}) {
     const hero = document.getElementById('hero-welcome');
 
     // Selectively remove messages while keeping the hero structure
     if (!keepTyping) hideTypingIndicator();
     const messages = elements.messages.querySelectorAll('.message:not(.typing)');
     messages.forEach(m => m.remove());
+    // DRAM's own notes are about the chat that was on screen.
+    if (!keepTyping) elements.messages.querySelectorAll(':scope > .system-label').forEach((note) => note.remove());
 
     if (hero) {
         hero.classList.remove('hidden');

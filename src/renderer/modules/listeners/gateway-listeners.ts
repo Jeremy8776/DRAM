@@ -4,6 +4,8 @@
 import { state } from '../state.js';
 import { elements } from '../elements.js';
 import { connect } from '../socket.js';
+import { addMessageTo } from '../renderer.js';
+import { endTurns } from '../turns.js';
 import { updateConnectionUI } from '../connection-ui.js';
 import { humanizeError } from '../errors.js';
 import { getOnboardingComplete } from '../onboarding-state.js';
@@ -95,6 +97,18 @@ export function setupGatewayListeners(on) {
     on(elements.connectionForm, 'submit', (e) => { e.preventDefault(); connect(); });
 }
 
+/**
+ * No reply can arrive any more, so no chat may go on waiting for one.
+ * An engine that knows why it stopped says so just after this, and ends its own turns. So wait a moment.
+ */
+function reportLostTurns() {
+    setTimeout(() => {
+        for (const sessionId of endTurns()) {
+            addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**');
+        }
+    }, 500);
+}
+
 export function handleConnectionStatus(status) {
     if (isShuttingDown) return;
     state.connecting = false;
@@ -102,6 +116,7 @@ export function handleConnectionStatus(status) {
     if (status === 'disconnected') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
+        reportLostTurns();
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();
@@ -119,6 +134,7 @@ export function handleConnectionStatus(status) {
     } else if (status === 'error') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
+        reportLostTurns();
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();

@@ -1,6 +1,8 @@
 import { elements } from './elements.js';
 import { state } from './state.js';
-import { addMessage, showTypingIndicator } from './renderer.js';
+import { addMessageTo } from './renderer.js';
+import { beginTurn } from './turns.js';
+import { trackRun } from './chat-handler.js';
 import { convertToWav } from './voice-utils.js';
 import { buildOutboundMessageWithContext } from './socket.js';
 import { getActiveModelInfo } from './rate-limits.js';
@@ -89,7 +91,7 @@ export async function handleRecorderStopped(params) {
                     return;
                 }
 
-                addMessage('user', messageText, false, true);
+                addMessageTo(sessionKey, 'user', messageText);
                 const outboundMessage = await buildOutboundMessageWithContext(messageText);
                 const activeModelInfo = getActiveModelInfo();
                 const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
@@ -105,18 +107,20 @@ export async function handleRecorderStopped(params) {
                     }
                 });
 
+                const requestId = `voice-${crypto.randomUUID()}`;
+                trackRun(requestId, sessionKey);
+                beginTurn({ requestId, runId: requestId, sessionId: sessionKey, agentName: 'Assistant' });
                 window.dram.socket.send({
                     type: 'req',
-                    id: `voice-${Date.now()}`,
+                    id: requestId,
                     method: 'chat.send',
                     params: {
                         sessionKey: sessionKey,
                         message: outboundMessage,
-                        idempotencyKey: 'voice-' + Date.now(),
+                        idempotencyKey: requestId,
                         thinking: thinkingLevel
                     }
                 });
-                showTypingIndicator('Assistant', `voice-${Date.now()}`);
                 showVoiceThinking();
                 if (isVoiceActive) startRecording();
             } catch (err) {
