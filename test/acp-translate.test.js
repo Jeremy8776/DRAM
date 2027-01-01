@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    addToTranscript, blockText, failTurn, finishTurn, startTurn, translateUpdate, turnUsage
+    addToTranscript, blockText, failTurn, finishTurn, readUsage, startTurn, translateUpdate, turnUsage
 } from '../runtime/main/engine/backends/acp-translate.js';
 import { permissionOutcome, permissionQuestion } from '../runtime/main/engine/backends/acp-permission.js';
 
@@ -111,6 +111,20 @@ test('a replayed conversation is rebuilt message by message', () => {
         [['user', 'Q'], ['assistant', 'AB'], ['assistant', 'C']]);
     assert.equal(blockText({ type: 'resource_link', uri: 'https://x', name: 'Page' }), 'Page');
     assert.equal(blockText({ type: 'image', data: 'AAAA' }), '[image]');
+});
+
+test('input tokens include cached input, however the agent reports it', () => {
+    const read = (usage) => { const { inputTokens, outputTokens } = readUsage(usage, null); return [inputTokens, outputTokens]; };
+    // Cache writes are left out of every part and appear only in the total. Thinking is part of the output.
+    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, thoughtTokens: 30, totalTokens: 22034 }), [21934, 100]);
+    // Every part is reported, and input leaves the cached parts out.
+    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, cachedReadTokens: 500, cachedWriteTokens: 20, totalTokens: 624 }), [524, 100]);
+    // Input already includes the cached part.
+    assert.deepEqual(read({ inputTokens: 504, outputTokens: 100, cachedReadTokens: 500, totalTokens: 604 }), [504, 100]);
+    // Thinking is counted apart from the output.
+    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100, thoughtTokens: 30, cachedReadTokens: 500, totalTokens: 634 }), [504, 130]);
+    // No usable total.
+    assert.deepEqual(read({ inputTokens: 4, outputTokens: 100 }), [4, 100]);
 });
 
 test('usage is what this turn added, and is unknown without an earlier total', () => {

@@ -18,7 +18,7 @@ import { permissionOutcome, permissionQuestion } from './acp-permission.js';
 import type { PermissionQuestion } from './acp-permission.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
-import { addToTranscript, failTurn, finishTurn, mergeToolCall, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
+import { addToTranscript, failTurn, finishTurn, mergeToolCall, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
 import type { ChatFrame, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
 
 const PROTOCOL_VERSION = 1;
@@ -364,11 +364,8 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private usageFields(session: Session, result: any): Record<string, any> {
-    const tokens = result?.usage;
-    if (!tokens) return {};
-    const total: TurnUsage = {
-      inputTokens: Number(tokens.inputTokens) || 0, outputTokens: Number(tokens.outputTokens) || 0, cost: session.cost
-    };
+    if (!result?.usage) return {};
+    const total = readUsage(result.usage, session.cost);
     const usage = turnUsage(session.usage, total);
     session.usage = total;
     return usage ? { usage, meta: { model: session.model || this.name } } : {};

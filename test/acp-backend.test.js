@@ -55,7 +55,7 @@ test('a prompt starts the agent, streams the reply and reports usage once', asyn
     assert.equal(backend.isConnected(), true);
     assert.deepEqual(chats('r1').map((payload) => payload.state), ['delta', 'delta', 'final']);
     assert.equal(textOf(chats('r1')[2]), 'Hi there');
-    assert.deepEqual(final.usage, { inputTokens: 10, outputTokens: 2, cost: null });
+    assert.deepEqual(final.usage, { inputTokens: 100, outputTokens: 2, cost: null });
     assert.equal(final.meta.model, 'Fake');
     assert.match(saved.main, /^s/);
 });

@@ -38,6 +38,7 @@ export interface TurnState {
 
 /** Tokens and cost of one turn. `cost` is null when the agent did not report it. */
 export interface TurnUsage {
+  /** Everything the model read, including what came from or went into the provider's cache. */
   inputTokens: number;
   outputTokens: number;
   cost: number | null;
@@ -196,6 +197,27 @@ export function addToTranscript(messages: TranscriptMessage[], update: any): Tra
   const continues = last && last.role === role && (last.messageId ?? null) === messageId;
   if (!continues) return [...messages, { role: role as TranscriptMessage['role'], content, messageId }];
   return [...messages.slice(0, -1), { ...last, content: last.content + content }];
+}
+
+/**
+ * Reads the running totals in ACP's `usage`.
+ *
+ * ACP does not say whether `inputTokens` includes cached input, and agents differ. Some also leave
+ * cache writes out, so the parts cannot simply be added up. `totalTokens` is the sum of every kind,
+ * so whatever it holds beyond input and output is cached input, or thinking that the agent counts
+ * apart from its output.
+ */
+export function readUsage(tokens: any, cost: number | null): TurnUsage {
+  const count = (key: string) => Math.max(0, Number(tokens?.[key]) || 0);
+  const inputTokens = count('inputTokens');
+  const outputTokens = count('outputTokens');
+  const thoughtTokens = count('thoughtTokens');
+  const cached = count('cachedReadTokens') + count('cachedWriteTokens');
+  const rest = Math.max(0, count('totalTokens') - inputTokens - outputTokens);
+  const thoughtIsApart = thoughtTokens > 0 && rest === thoughtTokens + cached;
+  return thoughtIsApart
+    ? { inputTokens: inputTokens + cached, outputTokens: outputTokens + thoughtTokens, cost }
+    : { inputTokens: inputTokens + rest, outputTokens, cost };
 }
 
 /**

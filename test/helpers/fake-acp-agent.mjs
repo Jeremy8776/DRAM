@@ -34,7 +34,9 @@ const behaviours = {
     async hello(sessionId) {
         say(sessionId, 'Hi ');
         say(sessionId, 'there');
-        return { stopReason: 'end_turn', usage: { inputTokens: 10 * ++prompts, outputTokens: 2 * prompts, totalTokens: 12 * prompts } };
+        // Running totals. As with a real agent, 90 more tokens per turn are cache writes, which only the total shows.
+        prompts++;
+        return { stopReason: 'end_turn', usage: { inputTokens: 10 * prompts, outputTokens: 2 * prompts, totalTokens: 102 * prompts } };
     },
     async echo(sessionId, prompt) {
         say(sessionId, JSON.stringify(prompt));
