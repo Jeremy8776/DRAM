@@ -1,57 +1,30 @@
 /**
- * DRAM Streaming TTS Handler
- * Manages buffering chunks of text and queuing them for voice output.
+ * Cuts a reply that is still coming in into sentences, and gives each to the voice as soon as it is whole.
+ *
+ * Invariant: the text that is left over is settled before anything is awaited. The next piece of the reply can come in
+ * the meantime, and would else read the same sentence again.
  */
 let ttsBuffer = '';
 
-/**
- * Resets the TTS buffer. Called on new requests or errors.
- */
+/** The whole sentences at the start of a text, and what is left. A line end closes a sentence too. */
+export function takeSentences(text: string) {
+    const sentences: string[] = [];
+    let rest = text;
+    for (let found; (found = rest.match(/^[\s\S]*?(?:[.!?]+["')\]*]*(?=\s)|\n)\s*/)); rest = rest.slice(found[0].length)) sentences.push(found[0].trim());
+    return { sentences: sentences.filter(Boolean), rest };
+}
+
+/** Forgets the start of a sentence. Called on new requests or errors. */
 export function resetTtsBuffer() {
     ttsBuffer = '';
 }
 
-/**
- * Processes a chunk of text for streaming TTS.
- * Buffers text until a sentence delimiter is found, then queues for voice response.
- * @param {string} content - The text chunk to process.
- * @param {boolean} isFinal - Whether this is the final chunk.
- */
-export async function processTtsStreaming(content, isFinal = false, onSentenceReady = null) {
-    if (!content && !isFinal) return;
-
-    // Helper to queue with callback
-    const queue = async (text) => {
-        const { queueVoiceResponse } = await import('./voice-mode.js');
-        queueVoiceResponse(text.trim(), (meta) => {
-            // Pass back to socket/renderer when playing
-            if (onSentenceReady) onSentenceReady(text, meta);
-        });
-    };
-
-    if (content) {
-        ttsBuffer += content;
-        // Check for sentence delimiters (. ? ! \n)
-        // Simple approach: Split on punctuation followed by space or end
-        const sentenceMatch = ttsBuffer.match(/.*?[.!?](\s+|$)/);
-
-        if (sentenceMatch) {
-            const sentence = sentenceMatch[0];
-            const rest = ttsBuffer.slice(sentence.length);
-
-            // Send sentence to voice queue
-            await queue(sentence);
-
-            ttsBuffer = rest;
-        }
-    }
-
-    if (isFinal && ttsBuffer.trim().length > 0) {
-        await queue(ttsBuffer);
-        ttsBuffer = '';
-    }
+/** Takes the next piece of a reply. With isFinal, what is left is a sentence too. */
+export async function processTtsStreaming(content: string | null, isFinal = false) {
+    const { sentences, rest } = takeSentences(ttsBuffer + (content || ''));
+    ttsBuffer = isFinal ? '' : rest;
+    if (isFinal && rest.trim()) sentences.push(rest.trim());
+    if (!sentences.length) return;
+    const { queueVoiceResponse } = await import('./voice-mode.js');
+    for (const sentence of sentences) void queueVoiceResponse(sentence);
 }
-
-
-
-

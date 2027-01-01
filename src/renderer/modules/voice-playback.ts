@@ -1,148 +1,118 @@
+/**
+ * Reads replies aloud in voice mode, one sentence after the other.
+ *
+ * Invariant: a reply is never silent without a reason on screen. The voice that the user chose comes first. When it
+ * cannot speak, the voice of this computer reads the reply, and the user is told why, once for each reason.
+ */
+import { sayWithComputer, stopComputerVoice } from './computer-voice.js';
 import { stripMarkdownForTTS } from './voice-utils.js';
-
-let audioQueue = [];
-let isPlayingAudio = false;
-let currentAudioSource = null;
+import { showToast } from '../components/dialog.js';
 
 type VoicePlaybackParams = {
     isVoiceActive?: boolean;
-    mediaRecorder?: MediaRecorder | null;
     updateStatus?: (status: string) => void;
+    /** DRAM does not start to speak while the user is in the middle of a sentence. */
+    isUserSpeaking?: () => boolean;
     audioContext?: AudioContext;
     analyser?: AnalyserNode | null;
 };
 
-/**
- * Queue a text segment for TTS playback.
- */
-export async function queueVoiceResponse(
-    text,
-    onPlay,
-    params: VoicePlaybackParams = {}
-) {
-    const { isVoiceActive } = params;
+const DEFAULT_ELEVENLABS_VOICE = '21m00Tcm4TlvDq8ikWAM';
 
-    if (!text || !isVoiceActive) {
-        if (onPlay && !isVoiceActive) onPlay({ duration: 0 });
-        return;
-    }
+let queue: string[] = [];
+let isPlayingAudio = false;
+let isReading = false;
+let currentAudioSource = null;
+let stopSound: (() => void) | null = null;
+const told = new Set<string>();
 
-    audioQueue.push({ text, onPlay });
+const stored = async (key: string, other: string) => await window.dram.storage.get(`settings.${key}`) || other;
 
-    if (!isPlayingAudio) {
-        processAudioQueue(params);
-    }
+/** Adds a sentence to what is read aloud. */
+export async function queueVoiceResponse(text: string, params: VoicePlaybackParams = {}) {
+    if (!text || !params.isVoiceActive || await window.dram.storage.get('settings.ttsEnabled') === false) return;
+    queue.push(text);
+    if (!isReading) await readQueue(params);
 }
 
-/**
- * Process the next item in the audio queue
- */
-async function processAudioQueue(params) {
-    const { mediaRecorder, updateStatus = () => { } } = params as VoicePlaybackParams;
-
-    if (audioQueue.length === 0) {
-        isPlayingAudio = false;
-        updateStatus('Listening (Auto-send on pause)');
-        if (mediaRecorder && mediaRecorder.state === 'paused') {
-            mediaRecorder.resume();
-        }
-        return;
-    }
-
-    isPlayingAudio = true;
-    const item = typeof audioQueue[0] === 'object' ? audioQueue.shift() : { text: audioQueue.shift() };
-    const rawText = item.text;
-    const onPlay = item.onPlay;
-
-    const text = stripMarkdownForTTS(rawText);
-
+async function readQueue({ updateStatus = () => { }, isUserSpeaking = () => false, audioContext, analyser }: VoicePlaybackParams) {
+    isReading = true;
     try {
-        updateStatus('Speaking...');
-
-        if (mediaRecorder && mediaRecorder.state === 'recording') {
-            mediaRecorder.pause();
+        while (queue.length) {
+            while (isUserSpeaking()) await new Promise((resolve) => setTimeout(resolve, 100));
+            const text = stripMarkdownForTTS(queue.shift() || '');
+            if (!/[\p{L}\p{N}]/u.test(text)) continue;
+            isPlayingAudio = true;
+            updateStatus('Speaking...');
+            await read(text, audioContext, analyser);
         }
-
-        // Get provider-specific voice
-        const ttsProvider = await window.dram.storage.get('settings.ttsProvider') || 'edge';
-        let voice;
-        if (ttsProvider === 'elevenlabs') {
-            const savedVoice = await window.dram.storage.get('settings.ttsVoiceElevenlabs') || '21m00Tcm4TlvDq8ikWAM';
-            // If custom is selected, use the custom voice ID
-            if (savedVoice === 'custom') {
-                voice = await window.dram.storage.get('settings.ttsVoiceElevenlabsCustom') || '21m00Tcm4TlvDq8ikWAM';
-            } else {
-                voice = savedVoice;
-            }
-        } else if (ttsProvider === 'openai') {
-            voice = await window.dram.storage.get('settings.ttsVoiceOpenAI') || 'nova';
-        } else {
-            voice = await window.dram.storage.get('settings.ttsVoiceEdge') || 'en-US-AriaNeural';
-        }
-        console.log(`[voice-playback] Calling generateTTS with provider=${ttsProvider}, voice=${voice}`);
-        const result = await window.dram.util.generateTTS(text, { voice, provider: ttsProvider });
-        console.log(`[voice-playback] generateTTS result.success=${result.success}, provider=${result.provider}`);
-
-        if (result.success && result.dataUri) {
-            await playAudioData(result.dataUri, onPlay, params);
-        } else {
-            console.error('TTS generation failed:', result.error || 'Unknown error');
-            if (onPlay) onPlay({ duration: 0 });
-        }
-    } catch (err) {
-        console.error('TTS Processing failed:', err.message || err);
-        if (onPlay) onPlay({ duration: 0 });
+    } finally {
+        isReading = isPlayingAudio = false;
+        updateStatus('');
     }
-
-    processAudioQueue(params);
 }
 
-/**
- * Helper to play audio data and wait for completion
- */
-async function playAudioData(dataUri, onPlay, params) {
-    const { audioContext, analyser } = params as VoicePlaybackParams;
-    if (!audioContext) return;
-
-    // Ensure audioContext is active
-    if (audioContext.state === 'suspended') {
-        await audioContext.resume();
-    }
-
-    return new Promise<void>((resolve) => {
-        const audio = new Audio(dataUri);
-
-        audio.onloadedmetadata = () => {
-            if (onPlay) onPlay({ duration: audio.duration });
-        };
-
-        if (analyser) {
-            try {
-                currentAudioSource = audioContext.createMediaElementSource(audio);
-                currentAudioSource.connect(analyser);
-                currentAudioSource.connect(audioContext.destination);
-            } catch (e) {
-                console.warn('Audio routing setup failed, playing directly:', e.message);
-            }
+async function read(text: string, audioContext?: AudioContext, analyser?: AnalyserNode | null) {
+    const provider = await stored('ttsProvider', 'edge');
+    let why = '';
+    if (provider !== 'computer') {
+        try {
+            const result = await window.dram.util.generateTTS(text, { provider, voice: await voiceOf(provider) });
+            if (!isPlayingAudio) return; // Voice mode was closed in the meantime.
+            if (result.success && result.dataUri) return await playSound(result.dataUri, audioContext, analyser);
+            why = result.error || 'The chosen voice could not speak.';
+        } catch (error) {
+            why = error.message;
         }
-
-        audio.onended = () => {
-            if (currentAudioSource) {
-                try {
-                    currentAudioSource.disconnect();
-                } catch (e) {
-                    console.debug('[voice-playback] disconnect failed (ignoring):', e.message);
-                }
-                currentAudioSource = null;
-            }
-            resolve();
-        };
-
-        audio.play().catch(err => {
-            console.error('[voice-playback] audio.play() failed:', err);
-            resolve();
+        if (!isPlayingAudio) return;
+    }
+    try {
+        await sayWithComputer(text, () => {
+            if (why) tell(`${why} This computer's voice reads the replies. You can choose a voice in Settings, Voice.`, 'info');
         });
-    });
+    } catch (error) {
+        tell(`This reply cannot be read aloud. ${why} ${error.message}`, 'error');
+    }
+}
+
+function tell(message: string, type: string) {
+    if (told.has(message)) return;
+    told.add(message);
+    showToast({ message, type });
+}
+
+async function voiceOf(provider: string) {
+    if (provider === 'openai') return stored('ttsVoiceOpenAI', 'nova');
+    if (provider !== 'elevenlabs') return stored('ttsVoiceEdge', 'en-US-AriaNeural');
+    const voice = await stored('ttsVoiceElevenlabs', DEFAULT_ELEVENLABS_VOICE);
+    return voice === 'custom' ? stored('ttsVoiceElevenlabsCustom', DEFAULT_ELEVENLABS_VOICE) : voice;
+}
+
+/** Plays the sound through the waveform and settles at its end. */
+async function playSound(dataUri: string, audioContext?: AudioContext, analyser?: AnalyserNode | null) {
+    if (audioContext?.state === 'suspended') await audioContext.resume();
+    const audio = new Audio(dataUri);
+    if (audioContext && analyser) {
+        try {
+            currentAudioSource = audioContext.createMediaElementSource(audio);
+            currentAudioSource.connect(analyser);
+            currentAudioSource.connect(audioContext.destination);
+        } catch (error) {
+            console.warn('Audio routing setup failed, playing directly:', error.message);
+        }
+    }
+    try {
+        await new Promise<void>((resolve, reject) => {
+            stopSound = () => { audio.pause(); resolve(); };
+            audio.onended = () => resolve();
+            audio.onerror = () => reject(new Error('The sound of the chosen voice could not be played.'));
+            audio.play().catch(reject);
+        });
+    } finally {
+        stopSound = null;
+        currentAudioSource?.disconnect();
+        currentAudioSource = null;
+    }
 }
 
 export function getPlaybackState() {
@@ -150,16 +120,8 @@ export function getPlaybackState() {
 }
 
 export function resetPlayback() {
-    audioQueue = [];
+    queue = [];
     isPlayingAudio = false;
-    if (currentAudioSource) {
-        try { currentAudioSource.disconnect(); } catch (e) { console.debug('[voice-playback] reset disconnect failed:', e.message); }
-        currentAudioSource = null;
-    }
+    stopSound?.();
+    stopComputerVoice();
 }
-
-
-
-
-
-

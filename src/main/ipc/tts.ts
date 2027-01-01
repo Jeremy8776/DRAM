@@ -3,15 +3,21 @@
  */
 import fsPromises from 'fs/promises';
 import { validateString } from '../ipc-validation.js';
+import { isSpeechService, speakWithService } from '../spoken.js';
 
-export function registerTtsHandlers(ipc, internalRequest) {
+export function registerTtsHandlers(ipc, internalRequest, secureStorage) {
     /**
      * Generate TTS for text
-     * Returns audio as data URI for security and simplicity
+     * Returns audio as data URI for security and simplicity.
+     * Without success, the window reads the text with the voice of this computer.
      */
     ipc.handle('util:generateTTS', async (_event, text, options) => {
         try {
             validateString(text, 100000);
+            if (isSpeechService(options?.provider)) {
+                const sound = await speakWithService(options.provider, text, String(options.voice || ''), (key) => secureStorage.get(key));
+                return { success: true, dataUri: `data:audio/mpeg;base64,${sound.toString('base64')}`, provider: options.provider };
+            }
 
             const params: any = { text };
             if (options && typeof options === 'object') {
@@ -19,9 +25,7 @@ export function registerTtsHandlers(ipc, internalRequest) {
                 if (options.provider) params.provider = options.provider;
             }
 
-            console.log(`[ipc:tts] generateTTS called with params=${JSON.stringify(params)}`);
             const response = await internalRequest('tts.convert', params);
-            console.log(`[ipc:tts] generateTTS response.ok=${response.ok}, provider=${response.data?.provider}`);
 
             if (response.ok && response.data?.audioPath) {
                 const audioPath = response.data.audioPath;
@@ -38,7 +42,8 @@ export function registerTtsHandlers(ipc, internalRequest) {
                 };
             }
 
-            return { success: false, error: response.error?.message || 'TTS failed' };
+            // The one voice that is made by the engine and not by DRAM.
+            return { success: false, error: 'The Microsoft Edge voice does not work with this agent.' };
         } catch (err) {
             console.error('util:generateTTS error:', err);
             return { success: false, error: err.message };
@@ -59,9 +64,3 @@ export function registerTtsHandlers(ipc, internalRequest) {
         }
     });
 }
-
-
-
-
-
-

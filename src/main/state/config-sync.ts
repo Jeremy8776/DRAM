@@ -567,7 +567,8 @@ export function setupConfigSync(stateManager, engineModules) {
             }
 
             const nextTts = { ...currentTts };
-            if (ttsProvider) nextTts.provider = ttsProvider;
+            // DRAM speaks with the voice of this computer itself, and the engine refuses a provider it does not know.
+            if (ttsProvider && ttsProvider !== 'computer') nextTts.provider = ttsProvider;
             if (edgeVoice) nextTts.edge = { ...currentTts.edge, voice: edgeVoice };
             if (openaiVoice) nextTts.openai = { ...currentTts.openai, voice: openaiVoice };
             if (elevenlabsVoice) nextTts.elevenlabs = { ...currentTts.elevenlabs, voiceId: elevenlabsVoice };

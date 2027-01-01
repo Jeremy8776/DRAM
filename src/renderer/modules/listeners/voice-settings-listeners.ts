@@ -61,10 +61,12 @@ export function setupVoiceSettingsListeners(on) {
         const { updateVoiceProviderUI, showSettingStatus, getCurrentTTSVoice } = await import('../../components/settings/tabs/voice.js');
         updateVoiceProviderUI();
 
-        await window.dram.util.setTtsProvider(val);
-
         const voice = getCurrentTTSVoice();
-        if (val === 'elevenlabs') {
+        // DRAM does this one itself, so no engine has to know of it.
+        if (val !== 'computer') await window.dram.util.setTtsProvider(val);
+        if (val === 'computer') {
+            // Nothing to tell.
+        } else if (val === 'elevenlabs') {
             await window.dram.gateway.patchConfig({
                 messages: { tts: { provider: val, elevenlabs: { voiceId: voice } } }
             });

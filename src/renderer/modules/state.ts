@@ -40,8 +40,6 @@ const rawState: any = {
     fallbackChain: [],
     lastRequestCost: null,
     gatewayRunning: false,
-    voiceStreamSupported: false,
-    voiceStreamCapabilityChecked: false,
     lastError: null
 };
 

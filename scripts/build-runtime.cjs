@@ -72,8 +72,8 @@ function main() {
   console.log('[build-runtime] Copying JS/CJS passthrough modules...');
   copyPassthroughCode(srcDir, runtimeDir);
 
-  console.log('[build-runtime] Copying static renderer assets...');
-  copyStaticAssets(path.join(srcDir, 'renderer'), path.join(runtimeDir, 'renderer'));
+  console.log('[build-runtime] Copying static assets...');
+  copyStaticAssets(srcDir, runtimeDir);
 
   console.log('[build-runtime] Runtime build complete.');
 }

@@ -81,7 +81,7 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
     registerDeviceHandlers(ipc, internalRequest);
     registerScheduleHandlers(ipc, internalRequest, () => backendRegistry.getCurrentEngine()?.name ?? null);
     registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog);
-    registerTtsHandlers(ipc, internalRequest);
+    registerTtsHandlers(ipc, internalRequest, secureStorage);
     registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog, dramEngine);
 }
 

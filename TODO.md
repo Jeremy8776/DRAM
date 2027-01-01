@@ -58,6 +58,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Open a chat that an agent keeps itself, such as one from its own terminal, when the agent supports `session/list` (`acp-session-list.ts`, `agent-chats.ts`). Only chats in the folder of the present chat are shown.
    - [x] The list of chats can be made wider or narrower: drag its border, or use the arrow keys on it. A double-click resets it, and DRAM keeps the width (`chat-list-width.ts`).
    - [x] Voice works with any agent, because DRAM turns speech into words itself (`speech.ts`). When no words come out, it says why. Tried in the real window with a spoken file on Windows.
+   - [x] Voice is fast: one local speech model stays loaded (`speech-worker.ts`, `.py`), and `voice-listener.ts` starts on the words at 0.3 s of quiet and sends them at 0.6 s. Words show while the user speaks. In the real window with a spoken file: 0.4 to 0.6 s from the last sound to the message, and 5.3 to 5.6 s before.
+   - [x] Replies are read aloud with any agent. DRAM asks OpenAI or ElevenLabs itself, or uses the voice of this computer, and says why when the chosen voice cannot speak. Not tried with a real service key.
+   - [ ] The user cannot talk over a spoken reply: DRAM does not listen while it speaks.
    - [ ] "Finished and not seen" is forgotten when DRAM quits.
    - [ ] A second chat that needs the same folder check or the same tool server waits for the first answer, and shows as working until then.
    - [ ] Try the chat list, the notifications and the agent's own chats with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used them. Check that the portable build shows notifications.

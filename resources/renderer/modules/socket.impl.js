@@ -403,7 +403,6 @@ export async function refreshCanvasContextChipForDraft(text) {
     setCanvasContextChip(meta);
 }
 
-let voiceCapabilityProbePromise = null;
 let canvasChipRefreshSequence = 0;
 let connectTimeoutId = null;
 
@@ -435,54 +434,6 @@ function markConnectedFromLiveTraffic(chatId) {
     }
 }
 
-function containsVoiceStreamCapability(value, seen = new Set(), depth = 0) {
-    if (depth > 8 || value == null) return false;
-    if (typeof value === 'string') {
-        return value.toLowerCase().includes('voice.stream');
-    }
-    if (typeof value !== 'object') return false;
-    if (seen.has(value)) return false;
-    seen.add(value);
-
-    if (Array.isArray(value)) {
-        for (const entry of value) {
-            if (containsVoiceStreamCapability(entry, seen, depth + 1)) return true;
-        }
-        return false;
-    }
-
-    for (const [key, entry] of Object.entries(value)) {
-        if (String(key).toLowerCase().includes('voice.stream')) return true;
-        if (containsVoiceStreamCapability(entry, seen, depth + 1)) return true;
-    }
-    return false;
-}
-
-function probeVoiceStreamCapability() {
-    if (state.voiceStreamCapabilityChecked) return;
-    if (voiceCapabilityProbePromise) return;
-
-    state.voiceStreamCapabilityChecked = true;
-    state.voiceStreamSupported = false;
-
-    voiceCapabilityProbePromise = (async () => {
-        try {
-            const status = await window.dram.util.getSkillStatusRaw?.();
-            if (containsVoiceStreamCapability(status)) {
-                state.voiceStreamSupported = true;
-                log.info('Gateway capability detected: voice.stream enabled');
-                return;
-            }
-            log.debug('Gateway capability probe: voice.stream not advertised; keeping disabled');
-        } catch (err) {
-            log.debug('Voice capability probe failed; leaving voice.stream disabled:', err?.message || err);
-        }
-    })().finally(() => {
-        voiceCapabilityProbePromise = null;
-    });
-}
-
-
 /**
  * Initiate connection to the DRAM Engine gateway.
  * Handles credential retrieval and UI status updates.
@@ -491,8 +442,6 @@ export async function connect() {
     if (state.connecting || state.connected) return;
     state.connecting = true;
     state.isConnectionWanted = true;
-    state.voiceStreamCapabilityChecked = false;
-    state.voiceStreamSupported = false;
     armConnectTimeout();
 
     // Immediate UI feedback across all indicators
@@ -582,7 +531,6 @@ export function handleMessage(data) {
             updateConnectionUI('connected');
             if (elements.connectionPanel) elements.connectionPanel.classList.add('hidden');
             loadHistory();
-            probeVoiceStreamCapability();
             break;
     }
 }
@@ -630,7 +578,6 @@ function handleResponse(msg) {
             updateConnectionUI('connected');
             if (msg.payload?.meta) updateInfobar(msg.payload.meta);
             loadHistory();
-            probeVoiceStreamCapability();
             return;
         }
 
@@ -676,19 +623,10 @@ function handleResponse(msg) {
             || msg.payload?.type === 'hello-ok'
             || msg.payload?.type === 'connect-ok';
         const errorMessage = String(msg.error?.message || '').toLowerCase();
-        const isVoiceStreamRequest = typeof msg.id === 'string' && msg.id.startsWith('vstream-');
-        const isUnknownMethod = errorMessage.includes('unknown method') || errorMessage.includes('method not found');
         const isTransientDisconnect =
             errorMessage.includes('engine disconnected')
             || errorMessage.includes('gateway disconnected')
             || errorMessage.includes('not connected');
-
-        if (isVoiceStreamRequest && isUnknownMethod) {
-            state.voiceStreamSupported = false;
-            state.voiceStreamCapabilityChecked = true;
-            log.warn('Gateway does not support voice.stream; disabling live voice streaming');
-            return;
-        }
 
         if (isChatRequest) {
             // Chat-related error: show translated message in the conversation

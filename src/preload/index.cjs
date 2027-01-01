@@ -281,6 +281,7 @@ const dramApi = {
         // TTS
         generateTTS: (text, options) => safeInvoke('util:generateTTS', text, options),
         setTtsProvider: (provider) => safeInvoke('util:setTtsProvider', provider),
+        warmSpeech: (options) => safeInvoke('util:warmSpeech', options),
         transcribeAudio: (audioBase64, options) => safeInvoke('util:transcribeAudio', audioBase64, options),
         // WhatsApp Login
         whatsappStartLogin: (opts) => safeInvoke('util:whatsappStartLogin', opts),

@@ -61,7 +61,8 @@ export function renderVoiceTab() {
         label: 'Voice Generation (TTS)',
         description: 'Engine for generating spoken responses.',
         options: [
-            { value: 'edge', text: 'Microsoft Edge (Free / Fastest)' },
+            { value: 'computer', text: 'This computer (Offline, any agent)' },
+            { value: 'edge', text: 'Microsoft Edge (Free, where the agent has it)' },
             { value: 'elevenlabs', text: 'ElevenLabs (Ultra-Realistic, API Key Required)' },
             { value: 'openai', text: 'OpenAI (Nova / Shimmer / Alloy)' }
         ],
@@ -223,6 +224,7 @@ export function showSettingStatus(elementId, message, type = 'success') {
 export function getCurrentTTSVoice() {
     const provider = document.getElementById('setting-tts-provider')?.value || 'edge';
 
+    if (provider === 'computer') return 'the voice of your system';
     if (provider === 'elevenlabs') {
         const voiceSelect = document.getElementById('setting-tts-voice-elevenlabs');
         const selectedVoice = voiceSelect?.value || '21m00Tcm4TlvDq8ikWAM';
