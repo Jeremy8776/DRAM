@@ -183,7 +183,7 @@ export class OpenClawManager {
       result.installed = true;
       result.cliPath = cliCheck.path;
       result.source = cliCheck.source;
-      result.version = await this._getVersion(cliCheck.path);
+      result.version = cliCheck.version;
       this.debugLog('[OpenClaw] CLI found:', cliCheck.path, 'source:', cliCheck.source, 'version:', result.version);
     }
     const configInfo = await this._findConfig();
@@ -306,7 +306,7 @@ export class OpenClawManager {
     }
 
     if (candidates.length === 0) {
-      return { found: false, path: null, source: null };
+      return { found: false, path: null, source: null, version: null };
     }
 
     candidates.sort((left, right) => {
@@ -320,17 +320,8 @@ export class OpenClawManager {
 
     const selected = candidates[0];
     this.debugLog('[OpenClaw] Selected CLI:', selected.path, 'source:', selected.source, 'version:', selected.version);
-    return { found: true, path: selected.path, source: selected.source };
-  }
-
-  async _getVersion(cliPath) {
-    try {
-      const { stdout } = await execAsync(`"${cliPath}" --version`, withWindowsHide({ timeout: 5000 }));
-      const match = stdout.match(/(\d+\.\d+\.\d+)/);
-      return match ? match[1] : 'unknown';
-    } catch {
-      return 'unknown';
-    }
+    // From package.json. Never run the path itself: it can be a script, and Windows opens that in an editor.
+    return { found: true, path: selected.path, source: selected.source, version: selected.version };
   }
 
   async _findConfig() {
