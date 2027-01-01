@@ -10,8 +10,17 @@ export interface PermissionQuestion {
   title: string;
   message: string;
   detail: string;
-  confirmText: string;
-  cancelText: string;
+  /** The tool's input, word for word. Empty when the agent sent none. */
+  raw: string;
+  choices: PermissionChoice[];
+}
+
+export interface PermissionChoice {
+  id: string;
+  label: string;
+  tone: 'yes' | 'no';
+  /** Goes on after this action. */
+  lasting: boolean;
 }
 
 export interface PermissionOption {
@@ -21,13 +30,14 @@ export interface PermissionOption {
 }
 
 const MAX_DETAIL_CHARS = 20_000;
+const MAX_LABEL_CHARS = 200;
 /** Characters that are invisible or reorder text. They could make a command look like another one. */
-const HIDDEN_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+const HIDDEN_CHARS = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 
 function visible(text: string): string {
   return text
     .replace(/\r\n/g, '\n')
-    .replace(HIDDEN_CHARS, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    .replace(HIDDEN_CHARS, (char) => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`);
 }
 
 /** Only the lines that change, because the agent sends the whole file before and after. */
@@ -50,15 +60,22 @@ function describeContent(item: any): string {
   return item?.type === 'content' ? blockText(item.content) : '';
 }
 
-/** Prefer a yes that covers this action only. "Always" is offered only when it is the one choice. */
-function allowOption(options: PermissionOption[]): PermissionOption | undefined {
-  return options.find((option) => option.kind === 'allow_once') || options.find((option) => option.kind === 'allow_always');
+/** What the agent lets the user answer, in its own words. Anything that is not a proper option is left out. */
+function readChoices(options: PermissionOption[]): PermissionChoice[] {
+  return options
+    .filter((option) => typeof option?.optionId === 'string' && /^(allow|reject)_(once|always)$/.test(option.kind))
+    .map(({ optionId, name, kind }) => ({
+      id: optionId,
+      label: visible(String(name || optionId)).slice(0, MAX_LABEL_CHARS),
+      tone: kind.startsWith('allow') ? 'yes' : 'no',
+      lasting: kind.endsWith('always')
+    }));
 }
 
 /** Returns null when the agent gave no way to say yes, so there is nothing to ask. */
 export function permissionQuestion(agentName: string, call: ToolCall, options: PermissionOption[]): PermissionQuestion | null {
-  const allow = allowOption(options);
-  if (!allow) return null;
+  const choices = readChoices(options);
+  if (!choices.some(({ tone }) => tone === 'yes')) return null;
 
   const command = toolCommand(call);
   const content = (call.content || []).map(describeContent).filter(Boolean);
@@ -68,20 +85,28 @@ export function permissionQuestion(agentName: string, call: ToolCall, options: P
     // Agents often repeat the command in the content.
     ...content.filter((text) => !command || !text.includes(command))
   ].filter(Boolean);
-  if (parts.length === 0 && call.rawInput !== undefined) parts.push(JSON.stringify(call.rawInput, null, 2));
 
-  const detail = visible([...new Set(parts)].join('\n\n'));
-  const hidden = detail.length - MAX_DETAIL_CHARS;
+  // Several ways to say yes to the same thing make a question, not a permission.
+  const isQuestion = choices.filter(({ tone, lasting }) => tone === 'yes' && !lasting).length > 1;
+  const subject = visible(call.title || call.kind || 'run a tool');
   return {
-    title: 'Allow this action?',
-    message: `${agentName} wants to: ${visible(call.title || call.kind || 'run a tool')}`,
-    detail: hidden > 0 ? `WARNING: ${hidden} more characters are not shown.\n\n${detail.slice(0, MAX_DETAIL_CHARS)}` : detail,
-    confirmText: allow.kind === 'allow_once' ? 'Allow once' : 'Always allow',
-    cancelText: 'Deny'
+    title: isQuestion ? `${agentName} has a question` : 'Allow this action?',
+    message: isQuestion ? subject : `${agentName} wants to: ${subject}`,
+    detail: shorten(visible([...new Set(parts)].join('\n\n'))),
+    // The lines above leave out some arguments, and join a list into one line.
+    raw: call.rawInput === undefined ? '' : shorten(visible(JSON.stringify(call.rawInput, null, 2))),
+    choices
   };
 }
 
-export function permissionOutcome(approved: boolean, options: PermissionOption[]) {
-  const choice = approved ? allowOption(options) : options.find((option) => option.kind === 'reject_once');
-  return { outcome: choice ? { outcome: 'selected', optionId: choice.optionId } : { outcome: 'cancelled' } };
+function shorten(text: string): string {
+  const hidden = text.length - MAX_DETAIL_CHARS;
+  return hidden > 0 ? `WARNING: ${hidden} more characters are not shown.\n\n${text.slice(0, MAX_DETAIL_CHARS)}` : text;
+}
+
+/** `choice` is the option the user pressed, or null for none. A lasting answer is never picked for the user. */
+export function permissionOutcome(choice: string | null, options: PermissionOption[]) {
+  const option = options.find((each) => choice !== null && each?.optionId === choice)
+    || options.find((each) => each?.kind === 'reject_once');
+  return { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } };
 }

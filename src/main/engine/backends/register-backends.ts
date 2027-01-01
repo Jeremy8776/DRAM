@@ -45,8 +45,8 @@ export function registerBackends(stateManager, windowManager, debugLog) {
     backendRegistry.registerEngine(new AcpBackend(agent, {
       send: (channel, data) => windowManager.sendToRenderer(channel, data),
       askUser: async (question, signal) => {
-        const answer = await requestUiPrompt(windowManager, { ...question, kind: 'confirm' }, signal);
-        return answer.confirmed && !answer.cancelled;
+        const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
+        return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
       },
       getWorkingFolder: () => getWorkingFolder(stateManager),
       savedSessions: createSavedSessions(stateManager, agent.id),

@@ -47,3 +47,17 @@ test('without a window the question fails, and the next one still works', async 
     answerUiPrompt({ requestId: sent[0].requestId, value: 'hi' });
     assert.equal((await answer).value, 'hi');
 });
+
+test('only a question that nobody can withdraw has a time limit', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { sent, windowManager } = setup();
+    const owned = requestUiPrompt(windowManager, { kind: 'choice' }, new AbortController().signal);
+    await settled();
+    t.mock.timers.tick(60 * 60 * 1000);
+    answerUiPrompt({ requestId: sent[0].requestId, value: 'once' });
+    assert.equal((await owned).value, 'once');
+    const alone = requestUiPrompt(windowManager, { kind: 'text' });
+    await settled();
+    t.mock.timers.tick(5 * 60 * 1000);
+    await assert.rejects(alone, /timed out/);
+});

@@ -1,7 +1,9 @@
 /**
  * DRAM Listeners - UI Prompts from Main
  */
+import { showChoiceDialog } from '../../components/dialog-choice.js';
 import { closeDialog, showConfirmDialog, showNoteDialog, showTextPrompt } from '../../components/dialog.js';
+import { state } from '../state.js';
 
 export function setupUiPromptListeners() {
     if (typeof window.dram?.on !== 'function') return;
@@ -27,6 +29,14 @@ export function setupUiPromptListeners() {
                     confirmText: payload?.confirmText || 'OK'
                 });
                 await window.dram.util.respondPrompt({ requestId, cancelled: false });
+                return;
+            }
+
+            if (kind === 'choice') {
+                const asking = state.sessions.find(({ id }) => id === payload.sessionKey);
+                const from = asking && asking.id !== state.currentSessionId ? asking.name : '';
+                const value = await showChoiceDialog({ ...payload, from });
+                await window.dram.util.respondPrompt({ requestId, value, cancelled: value === null });
                 return;
             }
 

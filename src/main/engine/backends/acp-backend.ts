@@ -34,8 +34,8 @@ const MAX_TRANSCRIPT = 200;
 
 export interface AcpDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
-  /** Resolves true only when the user approved. Must settle when `signal` aborts. */
-  askUser(question: PermissionQuestion, signal: AbortSignal): Promise<boolean>;
+  /** Resolves to the answer the user pressed, or null for none. Must settle when `signal` aborts. */
+  askUser(question: PermissionQuestion & { sessionKey: string }, signal: AbortSignal): Promise<string | null>;
   getWorkingFolder(): Promise<string>;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
   savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
@@ -393,18 +393,18 @@ export class AcpBackend implements GatewayEngine {
     const question = permissionQuestion(this.name, call, options);
     const cancelled = { outcome: { outcome: 'cancelled' } };
     if (!session?.turn || session.cancelling) return cancelled;
-    if (!question) return permissionOutcome(false, options);
+    if (!question) return permissionOutcome(null, options);
 
     const controller = new AbortController();
     const stop = () => controller.abort();
     signal.addEventListener('abort', stop, { once: true });
     session.questions.add(controller);
     try {
-      const approved = await this.deps.askUser(question, controller.signal).catch((err) => {
+      const choice = await this.deps.askUser({ ...question, sessionKey: session.turn.sessionKey }, controller.signal).catch((err) => {
         this.deps.debugLog(`[ACP] No answer to a permission request, so it was refused:`, err.message);
-        return false;
+        return null;
       });
-      return controller.signal.aborted ? cancelled : permissionOutcome(approved === true, options);
+      return controller.signal.aborted ? cancelled : permissionOutcome(choice, options);
     } finally {
       session.questions.delete(controller);
     }

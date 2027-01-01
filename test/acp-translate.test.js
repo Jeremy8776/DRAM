@@ -151,12 +151,28 @@ const once = { optionId: 'once', name: 'Yes', kind: 'allow_once' };
 const always = { optionId: 'always', name: 'Always', kind: 'allow_always' };
 const no = { optionId: 'no', name: 'No', kind: 'reject_once' };
 
-test('a yes covers one action, and anything else is a no', () => {
-    assert.deepEqual(permissionOutcome(true, [always, once, no]), { outcome: { outcome: 'selected', optionId: 'once' } });
-    assert.deepEqual(permissionOutcome(false, [always, once, no]), { outcome: { outcome: 'selected', optionId: 'no' } });
-    assert.deepEqual(permissionOutcome(false, [once]), { outcome: { outcome: 'cancelled' } });
+test('the answer is the option the user pressed, and no answer is a no', () => {
+    const picked = (optionId) => ({ outcome: { outcome: 'selected', optionId } });
+    assert.deepEqual(permissionOutcome('always', [always, once, no]), picked('always'));
+    assert.deepEqual(permissionOutcome(null, [always, once, no]), picked('no'));
+    assert.deepEqual(permissionOutcome('made-up', [always, once, no]), picked('no'));
+    // Never a lasting no that the user did not press.
+    const never = { optionId: 'never', name: 'Never', kind: 'reject_always' };
+    assert.deepEqual(permissionOutcome(null, [once, never]), { outcome: { outcome: 'cancelled' } });
+    assert.deepEqual(permissionOutcome('never', [once, never]), picked('never'));
     assert.equal(permissionQuestion('Agent', { toolCallId: 't' }, [no]), null);
-    assert.equal(permissionQuestion('Agent', { toolCallId: 't' }, [always]).confirmText, 'Always allow');
+});
+
+test('every answer is offered in the words of the agent, and lasting ones are marked', () => {
+    assert.deepEqual(permissionQuestion('Agent', { toolCallId: 't' }, [always, once, no, { optionId: 'x', name: 'X', kind: 'odd' }, null]).choices, [
+        { id: 'always', label: 'Always', tone: 'yes', lasting: true },
+        { id: 'once', label: 'Yes', tone: 'yes', lasting: false },
+        { id: 'no', label: 'No', tone: 'no', lasting: false }
+    ]);
+    const answers = ['Keep both', 'Keep mine', 'Delete all\u202e'].map((name, i) => ({ optionId: `choice-${i}`, name, kind: 'allow_once' }));
+    const question = permissionQuestion('Agent', { toolCallId: 't', title: 'Which file?' }, [...answers, no]);
+    assert.deepEqual([question.title, question.message], ['Agent has a question', 'Which file?']);
+    assert.deepEqual(question.choices.map(({ label }) => label), ['Keep both', 'Keep mine', 'Delete all\\u202e', 'No']);
 });
 
 test('the question shows the whole command and makes hidden characters visible', () => {
@@ -167,6 +183,9 @@ test('the question shows the whole command and makes hidden characters visible',
     assert.equal(question.detail, '$ ls\nrm -rf / \\u202e#safe');
     const long = permissionQuestion('Agent', { toolCallId: 't', rawInput: { command: 'x'.repeat(30_000) } }, [once]);
     assert.match(long.detail, /^WARNING: 10002 more characters are not shown/);
+    const odd = permissionQuestion('Agent', { toolCallId: 't', rawInput: { command: ['rm', 'a b'], force: true, note: 'x\u{e0041}\u3164\ty' } }, [once]);
+    assert.equal(odd.detail, '$ rm a b');
+    assert.match(odd.raw, /"a b"[^]*"force": true[^]*x\\ue0041\\u3164\\ty/);
 });
 
 test('the question shows only the lines an edit changes', () => {

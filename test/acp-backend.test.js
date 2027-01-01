@@ -13,7 +13,7 @@ import { createSavedSessions } from '../runtime/main/engine/backends/saved-sessi
 const AGENT = fileURLToPath(new URL('./helpers/fake-acp-agent.mjs', import.meta.url));
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-function setup(t, { options = {}, saved = {}, askUser = async () => false, ...deps } = {}) {
+function setup(t, { options = {}, saved = {}, askUser = async () => null, ...deps } = {}) {
     const bus = new EventEmitter();
     const sent = [];
     const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT] }, {
@@ -94,16 +94,18 @@ test('reset forgets the session', async (t) => {
     assert.notEqual(saved.main, before);
 });
 
-test('permission reaches the user, and yes means once', async (t) => {
+test('permission reaches the user with every option, and the pressed one goes back', async (t) => {
     const questions = [];
-    const { chat } = setup(t, { askUser: async (question) => { questions.push(question); return true; } });
-    assert.deepEqual(JSON.parse(textOf(await chat('permission'))), { outcome: { outcome: 'selected', optionId: 'once' } });
+    const { chat } = setup(t, { askUser: async (question) => { questions.push(question); return 'always'; } });
+    assert.deepEqual(JSON.parse(textOf(await chat('permission'))), { outcome: { outcome: 'selected', optionId: 'always' } });
     assert.equal(questions[0].message, 'Fake wants to: Delete files');
     assert.equal(questions[0].detail, '$ rm -rf build');
+    assert.equal(questions[0].sessionKey, 'main');
+    assert.deepEqual(questions[0].choices.map(({ id }) => id), ['always', 'once', 'no']);
 });
 
 test('permission is refused when the user says no, or cannot be asked', async (t) => {
-    let answer = async () => false;
+    let answer = async () => null;
     const { chat } = setup(t, { askUser: () => answer() });
     const refused = { outcome: { outcome: 'selected', optionId: 'no' } };
     assert.deepEqual(JSON.parse(textOf(await chat('permission', 'r1'))), refused);
@@ -116,7 +118,7 @@ test('stopping a turn withdraws its question and never approves it', async (t) =
     const waiting = new Promise((resolve) => { asked = resolve; });
     let signal;
     const { request, post, end } = setup(t, {
-        askUser: (_question, abort) => new Promise((resolve) => { signal = abort; asked(); abort.addEventListener('abort', () => resolve(true)); })
+        askUser: (_question, abort) => new Promise((resolve) => { signal = abort; asked(); abort.addEventListener('abort', () => resolve('once')); })
     });
     await post('wait-permission', 'r1');
     await waiting;

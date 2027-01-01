@@ -3,7 +3,8 @@
  *
  * Invariants:
  * - Questions are shown one at a time, because the interface holds a single dialog.
- * - Every question settles: it is answered, or it rejects when it times out or is withdrawn.
+ * - Every question settles: it is answered, or it rejects when it is withdrawn or times out. Only a
+ *   question without a `signal` has a time limit. The owner of a signal withdraws its own.
  */
 import { randomUUID } from 'crypto';
 
@@ -30,7 +31,7 @@ function show(windowManager: any, payload: any, signal?: AbortSignal): Promise<U
             settle(() => reject(new Error(reason)));
         };
         const onAbort = () => withdraw('UI prompt withdrawn');
-        const timer = setTimeout(() => withdraw('UI prompt timed out'), UI_PROMPT_TIMEOUT_MS);
+        const timer = signal ? undefined : setTimeout(() => withdraw('UI prompt timed out'), UI_PROMPT_TIMEOUT_MS);
         const settle = (finish: () => void) => {
             clearTimeout(timer);
             signal?.removeEventListener('abort', onAbort);
