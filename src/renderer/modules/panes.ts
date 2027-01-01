@@ -63,13 +63,11 @@ export function arrange(): boolean {
     if (!box) return isNew;
     box.classList.toggle('is-split', shown !== null);
     for (const side of SIDES) {
-        const isCurrent = (shown?.[side] ?? null) === state.currentSessionId;
+        // A narrow window hides the list that is not in use, so a chat on its own must count as in use.
+        const isCurrent = shown ? shown[side] === state.currentSessionId : side === 'left';
         document.getElementById(`pane-${side}`)?.classList.toggle('is-current', isCurrent);
         if (isCurrent) elements.messages = listAt(side);
     }
-    if (!shown) {
-        elements.messages = listAt('left');
-        if (before) listAt('right').replaceChildren();
-    }
+    if (!shown && before) listAt('right').replaceChildren();
     return isNew;
 }

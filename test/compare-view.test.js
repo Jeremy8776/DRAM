@@ -68,6 +68,18 @@ test('going to the other side draws nothing again', () => {
     assert.equal(arrange(), false);
 });
 
+test('the side in use is open in a narrow window, and so is a chat on its own', () => {
+    const inUse = {};
+    const pane = (side) => Object.defineProperty(new Node(), 'classList', { value: { toggle: (_name, isOn) => { inUse[side] = isOn; } } });
+    Object.assign(places, { 'pane-left': pane('left'), 'pane-right': pane('right') });
+    for (const [id, expected] of [['l', { left: true, right: false }], ['r', { left: false, right: true }], ['c', { left: true, right: false }]]) {
+        switchTab(id);
+        assert.deepEqual(inUse, expected, id);
+    }
+    delete places['pane-left'];
+    delete places['pane-right'];
+});
+
 test('a press in a side changes the chat only when it ends, and the keyboard at once', () => {
     const on = {};
     places['pane-right'] = Object.assign(new Node(), { addEventListener: (type, run) => { on[type] = run; } });
