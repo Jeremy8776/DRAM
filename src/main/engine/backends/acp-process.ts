@@ -31,14 +31,18 @@ async function isProgram(file: string): Promise<boolean> {
   }
 }
 
+/** The full folders on the PATH. A relative one depends on the working folder, so it is left out. */
+export function pathFolders(env: NodeJS.ProcessEnv): string[] {
+  // A copied environment is case sensitive, and Windows calls this variable "Path".
+  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH');
+  return String(env[pathKey || 'PATH'] || '').split(path.delimiter).filter((folder) => path.isAbsolute(folder));
+}
+
 /** Full path of `command`, or null when it is not installed. */
 export async function findProgram(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   const names = IS_WINDOWS && !WINDOWS_PROGRAM.test(command) ? WINDOWS_EXTENSIONS.map((ext) => command + ext) : [command];
-  // A copied environment is case sensitive, and Windows calls this variable "Path".
-  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH');
-  const folders = path.isAbsolute(command) ? [''] : String(env[pathKey || 'PATH'] || '').split(path.delimiter);
+  const folders = path.isAbsolute(command) ? [''] : pathFolders(env);
   for (const folder of folders) {
-    if (folder && !path.isAbsolute(folder)) continue;
     for (const name of names) {
       const file = folder ? path.join(folder, name) : name;
       if (path.isAbsolute(file) && await isProgram(file)) return file;
