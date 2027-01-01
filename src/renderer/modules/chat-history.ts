@@ -4,7 +4,9 @@
  * Invariant: opening a saved chat can take an agent seconds, and the user can send a message in that
  * time. What was added since the request stays, below the saved messages, with its stop button.
  */
-import { addMessage, clearMessages, renderMessage } from './renderer.js';
+import { hasWork, readParts } from '../../shared/message-parts.js';
+import type { MessagePart } from '../../shared/types/message-parts.js';
+import { addMessageTo, clearMessages, renderMessage } from './renderer.js';
 import { elements } from './elements.js';
 import { state } from './state.js';
 
@@ -13,6 +15,16 @@ let request: { sessionKey: string; shown: Set<any> } | null = null;
 /** Call when asking for the history, so that later messages can be told apart. */
 export function expectHistory() {
     request = { sessionKey: state.sessionKey, shown: new Set(state.messages) };
+}
+
+/**
+ * An engine that remembers only the words must not make DRAM forget the work.
+ * shortcut: a reply without words, or with other words than DRAM showed, loses its record here.
+ */
+function workOf(text: string, parts: MessagePart[], withWork: any[]): MessagePart[] {
+    if (hasWork(parts)) return parts;
+    const at = withWork.findIndex((msg) => msg.content.trim() === text.trim());
+    return at < 0 ? parts : withWork.splice(at, 1)[0].parts;
 }
 
 /** `chatId` is the chat that the messages say they belong to, when they do. */
@@ -26,11 +38,14 @@ export function showHistory(saved: any[], chatId: string | null = null) {
     // The engine lost the chat. DRAM's own copy is better than nothing.
     if (saved.length === 0) return;
 
-    const added = state.messages.filter((msg) => !shown.has(msg));
+    // No engine's history holds a reply that is still growing.
+    const added = state.messages.filter((msg) => !shown.has(msg) || msg.streaming);
+    const withWork = state.messages.filter((msg) => hasWork(msg.parts) && !added.includes(msg));
     clearMessages({ keepTyping: true });
-    for (const { role, content } of saved) {
+    for (const { role, content, parts } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
-        addMessage(role, Array.isArray(content) ? content.map((part) => part.text || part).join('') : content, false, false);
+        const text = Array.isArray(content) ? content.map((part) => part.text || part).join('') : String(content || '');
+        addMessageTo(sessionKey, role, text, { scroll: false, parts: role === 'assistant' ? workOf(text, readParts(parts), withWork) : undefined });
     }
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {

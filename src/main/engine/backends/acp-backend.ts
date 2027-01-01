@@ -24,11 +24,11 @@ import type { PermissionQuestion } from './acp-permission.js';
 import type { FolderGuard } from './folder-check.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
-import { buildPrompt, MAX_TRANSCRIPT, newSession, remember } from './acp-session.js';
+import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
 import type { Session } from './acp-session.js';
 import { describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
-import { addToTranscript, failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
+import { failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
 import type { ChatFrame } from './acp-translate.js';
 import { TurnQueue } from './turn-queue.js';
 
@@ -256,7 +256,7 @@ export class AcpBackend implements GatewayEngine {
     const reopen = canLoad ? 'session/load' : capabilities.sessionCapabilities?.resume ? 'session/resume' : null;
 
     if (savedId && reopen) {
-      const session = this.trackSession(savedId, sessionKey, { transcript: canLoad ? [] : null, loading: true });
+      const session = this.trackSession(savedId, sessionKey, startReplay());
       try {
         const result = await rpc.request(reopen, { sessionId: savedId, ...where }, SESSION_TIMEOUT_MS);
         if (result) {
@@ -270,7 +270,7 @@ export class AcpBackend implements GatewayEngine {
           throw new Error(`${this.name} could not reopen this chat: ${err.message}. Clear the chat to start again.`);
         }
       } finally {
-        session.loading = false;
+        endReplay(session, canLoad);
       }
       this.sessionsById.delete(savedId);
       this.deps.debugLog(`[ACP] ${this.id} no longer has the saved session, starting a new one`);
@@ -329,7 +329,7 @@ export class AcpBackend implements GatewayEngine {
     await this.initialize();
     const { transcript } = await this.getSession(sessionKey);
     // Without `messages` the interface keeps what it shows now.
-    return transcript ? { sessionKey, messages: transcript.slice(-limit).map(({ role, content }) => ({ role, content })) } : { sessionKey };
+    return transcript ? { sessionKey, messages: transcript.slice(-limit) } : { sessionKey };
   }
 
   // ---- What the agent says about itself -------------------------------------
@@ -389,7 +389,7 @@ export class AcpBackend implements GatewayEngine {
       const turn = active.turn;
       this.emit(finishTurn(turn, result?.stopReason || 'end_turn', this.usageFields(active, result)));
       remember(active, 'user', String(params.message || ''));
-      remember(active, 'assistant', turn.text);
+      remember(active, 'assistant', turn.text, turn.parts);
     } catch (err) {
       const turn = session?.turn || started.turn;
       this.emit(isCancelled() ? finishTurn(turn, 'cancelled') : failTurn(turn, this.explain(err)));
@@ -445,8 +445,8 @@ export class AcpBackend implements GatewayEngine {
     const info = reduceInfo(session.info, update);
     if (info !== session.info) {
       this.setInfo(session, info);
-    } else if (session.loading) {
-      if (session.transcript) session.transcript = addToTranscript(session.transcript, update);
+    } else if (session.replay) {
+      session.replay.add(update);
     } else if (session.turn) {
       const { turn, frames } = translateUpdate(session.turn, update);
       session.turn = turn;
@@ -461,9 +461,9 @@ export class AcpBackend implements GatewayEngine {
     return new LateTurn(session.key, session.lastTools, {
       emit: (frames) => this.emit(frames),
       quietMs: this.deps.lateQuietMs ?? LATE_QUIET_MS,
-      onEnd: (text) => {
+      onEnd: ({ text, parts }) => {
         session.late = null;
-        remember(session, 'assistant', text);
+        remember(session, 'assistant', text, parts);
       }
     });
   }

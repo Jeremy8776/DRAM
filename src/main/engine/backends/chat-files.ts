@@ -10,6 +10,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import { hasWork, readParts } from '../../../shared/message-parts.js';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
 
@@ -22,7 +23,10 @@ export interface ChatStore<M extends ChatMessage = TranscriptMessage> {
 const ROLES = ['user', 'assistant', 'note'];
 const isMessage = (value: any) => ROLES.includes(value?.role) && typeof value.content === 'string';
 /** Only what belongs in the file. */
-const keep = ({ role, content, failed }: ChatMessage) => ({ role, content, ...(failed ? { failed: true } : {}) });
+function keep({ role, content, failed, parts }: ChatMessage): ChatMessage {
+  const known = readParts(parts);
+  return { role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}) };
+}
 
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */
 export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folder: string): ChatStore<M> {

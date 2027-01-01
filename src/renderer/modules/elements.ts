@@ -163,14 +163,6 @@ export function refreshElements() {
     elements.viewUsage = document.getElementById('usage-view');
     elements.btnRefreshUsage = document.getElementById('btn-refresh-usage');
     elements.btnResetSession = document.getElementById('btn-reset-session');
-
-    // Thinking Drawer
-    elements.thinkingDrawer = document.getElementById('thinking-drawer');
-    elements.thinkingStatusText = document.getElementById('thinking-status-text');
-    elements.thinkingContent = document.getElementById('thinking-content');
-    elements.btnToggleThinking = document.getElementById('btn-toggle-thinking');
-    elements.btnCloseThinking = document.getElementById('btn-close-thinking');
-    elements.thinkingHeader = document.querySelector('.thinking-drawer-header');
 }
 
 

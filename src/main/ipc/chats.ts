@@ -22,7 +22,9 @@ export interface ChatDeps {
 
 const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: engine.name, ...capabilitiesOf(engine) });
 
-const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed }) => role === 'assistant' && !failed && Boolean(content));
+/** Work without a word counts too: the agent may have changed something in the folder. */
+const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
+  && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool'))));
 
 export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder }: ChatDeps) {
   const find = (id: unknown): ChatRecord => {

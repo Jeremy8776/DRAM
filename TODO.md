@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size. Next: the first open lines of stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -32,11 +32,12 @@ Each stage is usable on its own. Finish one before starting the next.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [x] Check a folder before an agent opens it (`folder-check.ts`). The program starts in an empty folder of DRAM's own, and the user is asked about files that can run something. `folder-watch-list.ts` holds the list. It is a check, not a guarantee.
    - [x] Save chats, and give each one its own agent and folder (`src/main/chats/`, `chats.ts`, `chat-bar.ts`, `saved-chats.ts`). They survive a restart, a closed tab can be opened again, and an agent is stopped only when no open chat uses it. The agent and folder can change until the first answer.
-   - [ ] Saved chats keep text only: no images, token counts or cost. The list has no search.
+   - [ ] Saved chats keep no images, token counts or cost. The list has no search.
    - [x] Show what the agent says about itself (`acp-session-info.ts`, `session-info.ts`): its title names the tab, its model replaces DRAM's own, and the tooltip has the mode and the context used. `getCapabilities()` tells the interface what an engine can do, and what it leaves out stays hidden. Work that goes on after a turn is shown too (`acp-late-turn.ts`), except after a stop.
    - [ ] Commands and options reach the interface, and `chat.setOption` sets an option, but there are no controls for them yet. On/off options are not asked for (`session.configOptions.boolean`) until there are.
    - [ ] Work that goes on after a turn cannot be stopped from DRAM, and it gets no permissions.
-   - [ ] Keep tool calls, file changes and plans as typed records in each message, not as one text that is deleted when the turn ends.
+   - [x] Keep tool calls, file changes, thoughts and plans as typed records in each message (`src/shared/message-parts.ts`, used by main and the interface). They are saved with the chat, rebuilt when an agent replays one, and cut when they are very long. A button under each reply opens them in the drawer (`work-drawer.ts`).
+   - [ ] An engine whose history has words only loses the record of a reply that had no words, or other words than DRAM showed (`chat-history.ts`).
    - [ ] One list of tool servers (MCP) for every agent. Brought forward from stage 4, because it needs no new page.
    - [ ] The `usage` field that DRAM reads has left ACP's draft schema. Read its replacement before a second agent is registered.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.

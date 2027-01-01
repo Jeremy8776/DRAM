@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    addToTranscript, blockText, failTurn, finishTurn, readUsage, startTurn, translateUpdate, turnUsage
+    blockText, failTurn, finishTurn, readUsage, startTurn, translateUpdate, turnUsage
 } from '../runtime/main/engine/backends/acp-translate.js';
+import { Replay } from '../runtime/main/engine/backends/acp-replay.js';
 import { permissionOutcome, permissionQuestion } from '../runtime/main/engine/backends/acp-permission.js';
 
 const text = (value, messageId) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value }, messageId });
@@ -78,11 +79,14 @@ test('a tool keeps its details across partial updates and reports only real chan
         { sessionUpdate: 'tool_call_update', toolCallId: 't', content: [{ type: 'content', content: { type: 'text', text: 'ok 1' } }] },
         { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'completed' }
     );
-    assert.deepEqual(frames.map((frame) => [frame.payload.stream, frame.payload.data.name, frame.payload.data.status, frame.payload.data.command]), [
-        ['tool', 'execute', 'pending', 'npm test'],
-        ['tool', 'execute', 'running', 'npm test'],
-        ['tool', 'execute', 'completed', 'npm test']
+    assert.deepEqual(frames.map((frame) => [frame.payload.stream, frame.payload.data.name, frame.payload.data.status, frame.payload.data.command, frame.payload.data.output]), [
+        ['tool', 'execute', 'pending', 'npm test', ''],
+        ['tool', 'execute', 'running', 'npm test', ''],
+        ['tool', 'execute', 'running', 'npm test', 'ok 1'],
+        ['tool', 'execute', 'completed', 'npm test', 'ok 1']
     ]);
+    const same = { sessionUpdate: 'tool_call', toolCallId: 't', title: 'x', status: 'completed' };
+    assert.equal(play(same, same).frames.length, 1);
     assert.equal(play({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Ask memory', kind: 'other' }).frames[0].payload.data.name, 'Ask memory');
 });
 
@@ -113,15 +117,18 @@ test('a turn ends with one final or error event, whatever the stop reason', () =
     }
 });
 
-test('a replayed conversation is rebuilt message by message', () => {
-    const replay = [
-        { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Q' } },
-        text('A'), text('B'),
-        { sessionUpdate: 'tool_call', toolCallId: 't', title: 'x' },
-        text('C', 'next')
-    ];
-    assert.deepEqual(replay.reduce(addToTranscript, []).map(({ role, content }) => [role, content]),
-        [['user', 'Q'], ['assistant', 'AB'], ['assistant', 'C']]);
+test('a replayed conversation is rebuilt turn by turn, as a live one would be', () => {
+    const user = (value, messageId) => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: value }, messageId });
+    const work = [text('A'), text('B'), { sessionUpdate: 'tool_call', toolCallId: 't', title: 'x' }, text('C', 'next')];
+    const replay = new Replay();
+    for (const update of [user('Q'), user('?'), ...work, user('one', '1'), user('two', '2'), { sessionUpdate: 'plan', entries: [] }, text('D')]) replay.add(update);
+    const { turn } = play(...work);
+    assert.equal(turn.parts.length, 3);
+    assert.deepEqual(replay.messages, [
+        { role: 'user', content: 'Q?' }, { role: 'assistant', content: 'AB\n\nC', parts: turn.parts },
+        { role: 'user', content: 'one' }, { role: 'user', content: 'two' }, { role: 'assistant', content: 'D' }
+    ]);
+    assert.deepEqual(new Replay().messages, []);
     assert.equal(blockText({ type: 'resource_link', uri: 'https://x', name: 'Page' }), 'Page');
     assert.equal(blockText({ type: 'image', data: 'AAAA' }), '[image]');
 });

@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { elements } from '../elements.js';
 import { connect, loadHistory } from '../socket.js';
 import { engineIdOf, isOnScreen } from '../chat-engines.js';
+import { closeReplies } from '../chat-handler.js';
 import { addMessageTo } from '../renderer.js';
 import { endTurns } from '../turns.js';
 import { updateConnectionUI } from '../connection-ui.js';
@@ -105,6 +106,7 @@ export function setupGatewayListeners(on) {
 function reportLostTurns(engineId) {
     setTimeout(() => {
         for (const sessionId of endTurns((id) => !engineId || engineIdOf(id) === engineId)) {
+            closeReplies(sessionId);
             addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**', { meta: { failed: true } });
         }
     }, 500);

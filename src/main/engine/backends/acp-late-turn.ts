@@ -11,8 +11,8 @@ import type { ChatFrame, ToolCall, TurnState } from './acp-translate.js';
 export interface LateTurnDeps {
   emit(frames: ChatFrame[]): void;
   quietMs: number;
-  /** Called once, with everything that was said. */
-  onEnd(text: string): void;
+  /** Called once, with everything that was said and done. */
+  onEnd(turn: TurnState): void;
 }
 
 /** Thoughts and plans alone are not worth a message. */
@@ -47,6 +47,6 @@ export class LateTurn {
     this.isOver = true;
     clearTimeout(this.timer);
     this.deps.emit(endLateTurn(this.turn));
-    this.deps.onEnd(this.turn.text);
+    this.deps.onEnd(this.turn);
   }
 }

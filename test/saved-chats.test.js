@@ -91,6 +91,20 @@ test('messages are saved together, with a name from the first one', async () => 
     assert.deepEqual(named('rename'), [[id, 'Mend the door']]);
 });
 
+test('the work in a reply is saved and comes back, and words alone are saved as before', async () => {
+    const event = (stream, data) => handleAgentEvent({ stream, sessionKey: 'one', runId: 'r', data });
+    event('tool', { toolCallId: 't', name: 'look', status: 'completed' });
+    await settle();
+    addMessageTo('one', 'assistant', 'Hi', { parts: [{ type: 'text', text: 'Hi' }] });
+    await settle();
+    const saved = named('saveMessages').at(-1)[1].slice(-2);
+    const parts = [{ type: 'tool', id: 't', name: 'look', status: 'completed' }];
+    assert.deepEqual(saved, [{ role: 'assistant', content: '', parts }, { role: 'assistant', content: 'Hi' }]);
+    messages.one = saved;
+    await loadChats();
+    assert.deepEqual(session('one').messages.map((message) => message.parts), [parts, undefined]);
+});
+
 test('a chat that could not be read is never saved over', async () => {
     messages.one = new Error('unreadable');
     await loadChats();

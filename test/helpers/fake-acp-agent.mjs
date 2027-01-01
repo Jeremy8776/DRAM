@@ -44,7 +44,34 @@ const askPermission = (sessionId) => ask('session/request_permission', {
     ]
 });
 
+/** One reply with every kind of work in it. */
+const work = (sessionId) => {
+    const step = (body) => update(sessionId, body);
+    const plan = (...states) => step({ sessionUpdate: 'plan', entries: ['Look', 'Mend'].map((content, i) => ({ content, priority: 'high', status: states[i] })) });
+    step({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Where is ' } });
+    step({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'the door?' } });
+    plan('in_progress', 'pending');
+    say(sessionId, 'I will look.', 'm1');
+    step({ sessionUpdate: 'tool_call', toolCallId: 'look', title: 'Look around', kind: 'search', status: 'pending', rawInput: { query: 'door' } });
+    step({ sessionUpdate: 'tool_call', toolCallId: 'mend', title: 'Mend door.txt', kind: 'edit', status: 'in_progress', locations: [{ path: '/w/door.txt', line: 2 }] });
+    step({ sessionUpdate: 'tool_call_update', toolCallId: 'look', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'door.txt' } }] });
+    plan('completed', 'in_progress');
+    step({ sessionUpdate: 'tool_call_update', toolCallId: 'mend', status: 'completed', content: [{ type: 'diff', path: '/w/door.txt', oldText: 'a\nbroken\n', newText: 'a\nmended\n' }] });
+    plan('completed', 'completed');
+    say(sessionId, 'Mended.', 'm2');
+};
+
 const behaviours = {
+    async work(sessionId) {
+        work(sessionId);
+        return { stopReason: 'end_turn' };
+    },
+    // Works without a word until it is stopped.
+    async 'work-wait'(sessionId) {
+        update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'slow', title: 'Slow build', kind: 'execute', status: 'in_progress', rawInput: { command: 'make' } });
+        await new Promise((resolve) => cancels.set(sessionId, resolve));
+        return { stopReason: 'cancelled' };
+    },
     async hello(sessionId) {
         say(sessionId, 'Hi ');
         say(sessionId, 'there');
@@ -138,6 +165,10 @@ const methods = {
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });
         say(sessionId, 'Earlier ');
         say(sessionId, 'answer');
+        if (options.worked) {
+            update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'work' } });
+            work(sessionId);
+        }
         if (options.info) update(sessionId, { sessionUpdate: 'session_info_update', title: 'Earlier title' });
         // The end of a replay, which some agents send after their answer.
         if (options.slowReplay) setTimeout(() => say(sessionId, 'Earlier answer'), 20);

@@ -6,6 +6,8 @@ import { state } from './state.js';
 import { elements } from './elements.js';
 import { renderMarkdown } from './markdown.js';
 import { rememberChat } from './chats.js';
+import { closeWork, openWork } from './work-drawer.js';
+import { workLabel } from './work-text.js';
 let codeBlockCounter = 0;
 const MAX_CODE_BLOCK_REGISTRY = 600;
 const codeBlockRegistry = new Map();
@@ -132,6 +134,7 @@ export function renderMessage(msg) {
     // Above the typing indicator, so that its stop button stays in view while a long reply streams.
     elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
     if (msg.usage) updateMessageCost(msg, msg.usage);
+    updateWorkButton(msg);
 }
 
 export function updateMessageElement(msg) {
@@ -161,9 +164,27 @@ export function updateMessageCost(msg, usage) {
         if (metaEl && usage) {
             const costStr = usage.cost === null ? 'cost not reported' : formatCost(usage.cost);
             const tokensStr = `${(usage.inputTokens || 0).toLocaleString()}+${(usage.outputTokens || 0).toLocaleString()} tokens`;
-            metaEl.innerHTML = `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`;
+            metaEl.querySelectorAll('.cost-badge, .tokens-badge').forEach((badge) => badge.remove());
+            metaEl.insertAdjacentHTML('beforeend', `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`);
         }
     }
+}
+
+/** Says under a reply how much was done for it, and opens the record. */
+export function updateWorkButton(msg) {
+    const label = workLabel(msg.parts);
+    const metaEl = label && elements.messages?.querySelector(`[data-id="${msg.id}"] .message-meta`);
+    if (!metaEl) return;
+    let button = metaEl.querySelector('.work-button');
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'work-button';
+        button.title = 'Show what the agent did';
+        button.addEventListener('click', () => openWork(msg));
+        metaEl.prepend(button);
+    }
+    button.textContent = label;
 }
 
 export function addMessage(role, content, streaming = false, scroll = true, meta = {}) {
@@ -171,8 +192,8 @@ export function addMessage(role, content, streaming = false, scroll = true, meta
 }
 
 /** Adds to one chat, and draws the message only when that chat is on screen. */
-export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {} } = {}) {
-    const msg = { id: crypto.randomUUID(), role, content, streaming, meta };
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined } = {}) {
+    const msg = { id: crypto.randomUUID(), role, content, streaming, meta, parts };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
     if (sessionId === state.currentSessionId) {
@@ -251,81 +272,6 @@ export function updateTypingStatus(status, isFallback = false) {
     }
 }
 
-export function updateTypingWorklog(worklogText = '') {
-    // Worklog panel intentionally disabled to avoid duplicate waiting UI.
-    void worklogText;
-}
-
-let thinkingDrawerBound = false;
-function ensureThinkingDrawerEvents() {
-    if (thinkingDrawerBound) return;
-    const header = elements.thinkingHeader;
-    const drawer = elements.thinkingDrawer;
-    const btnClose = elements.btnCloseThinking;
-
-    if (header && drawer) {
-        header.addEventListener('click', (e) => {
-            // Don't toggle if clicking specific action buttons
-            if ((e.target as Element).closest('.close-thinking-btn')) return;
-            
-            drawer.classList.toggle('expanded');
-            drawer.classList.toggle('collapsed');
-        });
-
-        if (btnClose) {
-            btnClose.addEventListener('click', (e) => {
-                e.stopPropagation();
-                hideThinkingDrawer(true);
-            });
-        }
-
-        thinkingDrawerBound = true;
-    }
-}
-
-export function updateThinkingDrawer(status: string, fullContent: string) {
-    ensureThinkingDrawerEvents();
-    const drawer = document.getElementById('thinking-drawer');
-    const statusEl = document.getElementById('thinking-status-text');
-    const contentEl = document.getElementById('thinking-content');
-
-    if (!drawer) {
-        console.warn('[Renderer] Thinking drawer element not found in DOM');
-        return;
-    }
-
-    // Force visibility
-    drawer.classList.remove('hidden');
-    drawer.style.display = 'flex'; // Ensure flex layout isn't broken by display: none
-    
-    if (!drawer.classList.contains('expanded')) {
-        drawer.classList.add('collapsed');
-    }
-
-    if (statusEl) statusEl.textContent = `LOGIC: ${status.toUpperCase()}`;
-    if (contentEl) {
-        contentEl.textContent = fullContent;
-        // console.log('[Renderer] Drawer Update:', status, fullContent.length);
-        // Aggressive scroll to bottom
-        setTimeout(() => {
-            contentEl.scrollTop = contentEl.scrollHeight;
-        }, 10);
-    }
-}
-
-export function hideThinkingDrawer(force = false) {
-    const drawer = document.getElementById('thinking-drawer');
-    if (drawer) {
-        // If expanded, don't auto-hide unless forced (e.g. by a new run starting)
-        if (!force && drawer.classList.contains('expanded')) return;
-        
-        drawer.classList.add('hidden');
-        drawer.style.display = 'none';
-        drawer.classList.remove('expanded');
-        drawer.classList.add('collapsed');
-    }
-}
-
 export function clearMessages({ keepTyping = false } = {}) {
     state.messages = [];
     clearMessageView({ keepTyping });
@@ -336,7 +282,10 @@ export function clearMessageView({ keepTyping = false } = {}) {
     const hero = document.getElementById('hero-welcome');
 
     // Selectively remove messages while keeping the hero structure
-    if (!keepTyping) hideTypingIndicator();
+    if (!keepTyping) {
+        hideTypingIndicator();
+        closeWork();
+    }
     const messages = elements.messages.querySelectorAll('.message:not(.typing)');
     messages.forEach(m => m.remove());
     // DRAM's own notes are about the chat that was on screen.

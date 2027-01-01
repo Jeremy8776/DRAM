@@ -67,7 +67,8 @@ if (!gotTheLock) {
       // 1. Register Protocol
       const rendererDir = path.resolve(__dirname, '../renderer');
       const appRootDir = path.resolve(__dirname, '../..');
-      const sharedResourcesDir = path.resolve(appRootDir, 'resources');
+      // Addresses outside the interface's own folder. `shared/` holds code that main uses too.
+      const otherDirs = { resources: path.resolve(appRootDir, 'resources'), shared: path.resolve(__dirname, '../shared') };
 
       protocol.handle('dram', async (request) => {
         let urlPath = request.url.replace('dram://app/', '');
@@ -78,11 +79,9 @@ if (!gotTheLock) {
         }
 
         const normalizedUrlPath = urlPath.replace(/^\/+/, '');
-        const useSharedResources = normalizedUrlPath.startsWith('resources/');
-        const baseDir = useSharedResources ? sharedResourcesDir : rendererDir;
-        const relativePath = useSharedResources
-          ? normalizedUrlPath.slice('resources/'.length)
-          : normalizedUrlPath;
+        const [, otherDir = '', otherPath = ''] = /^(resources|shared)\/(.*)$/.exec(normalizedUrlPath) || [];
+        const baseDir = otherDir ? otherDirs[otherDir] : rendererDir;
+        const relativePath = otherDir ? otherPath : normalizedUrlPath;
         const filePath = path.join(baseDir, relativePath);
         const baseDirWithSep = `${baseDir}${path.sep}`;
 
@@ -99,7 +98,7 @@ if (!gotTheLock) {
             data = await fs.readFile(resolvedPath);
           } catch (readErr) {
             // Fallback for modules if not found in root (legacy support)
-            if (!useSharedResources && !relativePath.includes('/') && !relativePath.includes('\\')) {
+            if (!otherDir && !relativePath.includes('/') && !relativePath.includes('\\')) {
               const fallbackPath = path.join(rendererDir, 'modules', urlPath);
               try {
                 data = await fs.readFile(fallbackPath);

@@ -3,6 +3,7 @@
  * Pure. The answer is "no" unless the user clearly said yes: a closed dialog, a timeout or an error
  * never approves anything.
  */
+import { changedLines } from '../../../shared/message-parts.js';
 import { blockText, toolCommand } from './acp-translate.js';
 import type { ToolCall } from './acp-translate.js';
 
@@ -43,19 +44,9 @@ export function visible(text: string): string {
     .replace(HIDDEN_CHARS, (char) => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`);
 }
 
-/** Only the lines that change, because the agent sends the whole file before and after. */
 function diffLines(oldText: string, newText: string): string {
-  const before = oldText ? oldText.split('\n') : [];
-  const after = newText.split('\n');
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let end = 0;
-  while (end < before.length - start && end < after.length - start
-    && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
-  return [
-    ...before.slice(start, before.length - end).map((line) => `- ${line}`),
-    ...after.slice(start, after.length - end).map((line) => `+ ${line}`)
-  ].join('\n');
+  const { before, after } = changedLines(oldText, newText);
+  return [...before.map((line) => `- ${line}`), ...after.map((line) => `+ ${line}`)].join('\n');
 }
 
 function describeContent(item: any): string {

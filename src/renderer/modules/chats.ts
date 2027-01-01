@@ -5,6 +5,7 @@
  * - Nothing here waits for an engine. A chat can be read while its agent is gone.
  * - A chat whose messages could not be read is never saved over, until the user clears it.
  */
+import { hasWork } from '../../shared/message-parts.js';
 import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import { setDefaultEngine, setEngines } from './chat-engines.js';
 import { state } from './state.js';
@@ -40,7 +41,7 @@ async function open(chat: ChatRecord) {
     const session = toSession(chat);
     try {
         session.messages = (await api().getMessages(chat.id))
-            .map(({ role, content, failed }) => ({ id: crypto.randomUUID(), role, content, streaming: false, meta: failed ? { failed } : {} }));
+            .map(({ role, content, failed, parts }) => ({ id: crypto.randomUUID(), role, content, parts, streaming: false, meta: failed ? { failed } : {} }));
     } catch (err) {
         report('read a chat')(err);
         session.isUnreadable = true;
@@ -118,11 +119,12 @@ export function saveTabs(): void {
     api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
 }
 
-const toSaved = ({ role, content, meta }: any): ChatMessage => ({
+const toSaved = ({ role, content, meta, parts }: any): ChatMessage => ({
     role: role === 'user' || role === 'assistant' ? role : 'note',
     // shortcut: images are not kept, only the fact that there was one. Save them as files beside the chat.
     content: String(content || '') || (meta?.images?.length ? '[image]' : ''),
-    ...(meta?.failed ? { failed: true } : {})
+    ...(meta?.failed ? { failed: true } : {}),
+    ...(hasWork(parts) ? { parts } : {})
 });
 
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();

@@ -1,4 +1,5 @@
 /** A chat that DRAM keeps: who it is with, where it works, and what was said. */
+import type { MessagePart } from './message-parts.js';
 
 export interface ChatRecord {
   /** Also the session key that engines see. */
@@ -20,6 +21,8 @@ export interface ChatMessage {
   content: string;
   /** An error that was shown in place of an answer. */
   failed?: boolean;
+  /** What the agent did, in order. Left out when the reply is only text, and in chats saved before 01/2027. */
+  parts?: MessagePart[];
 }
 
 /** What the interface needs to know about an engine, in place of its name. */

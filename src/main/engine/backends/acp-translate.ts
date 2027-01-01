@@ -7,6 +7,9 @@
  * - Unknown update kinds produce nothing, so a newer agent cannot break the chat.
  */
 
+import { addText, addThought, addTool, cutReport, readLocations, readToolData, setPlan } from '../../../shared/message-parts.js';
+import type { MessagePart } from '../../../shared/types/message-parts.js';
+
 /** One message on `socket:data`, as chat-handler.ts reads it. */
 export interface ChatFrame {
   type: 'event';
@@ -23,6 +26,7 @@ export interface ToolCall {
   content?: any[];
   locations?: { path: string; line?: number }[];
   rawInput?: any;
+  rawOutput?: any;
 }
 
 export interface TurnState {
@@ -37,6 +41,8 @@ export interface TurnState {
   /** The next text starts a new paragraph, because a tool ran in between. */
   needsBreak: boolean;
   tools: Record<string, ToolCall>;
+  /** The same record that the interface builds from the frames. */
+  parts: MessagePart[];
 }
 
 /** Tokens and cost of one turn. `cost` is null when the agent did not report it. */
@@ -50,13 +56,15 @@ export interface TurnUsage {
 export interface TranscriptMessage {
   role: 'user' | 'assistant';
   content: string;
-  messageId?: string | null;
+  parts?: MessagePart[];
 }
 
 interface Translation {
   turn: TurnState;
   frames: ChatFrame[];
 }
+
+const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
 const TOOL_STATUS = { pending: 'pending', in_progress: 'running', completed: 'completed', failed: 'failed' };
 
@@ -71,7 +79,8 @@ function frame(turn: TurnState, event: 'chat' | 'agent', payload: Record<string,
 }
 
 function chatText(turn: TurnState, state: 'delta' | 'final', text: string, extra = {}): ChatFrame {
-  return frame(turn, 'chat', { state, message: { role: 'assistant', content: [{ type: 'text', text }] }, ...extra });
+  const messageId = turn.messageId ? { id: turn.messageId } : {};
+  return frame(turn, 'chat', { state, message: { role: 'assistant', ...messageId, content: [{ type: 'text', text }] }, ...extra });
 }
 
 /** Text to show for one ACP content block. Links are shown, never fetched. */
@@ -93,35 +102,52 @@ export function toolCommand(call: ToolCall): string {
 /** `tool_call_update` carries only what changed, so keep the earlier fields. */
 export function mergeToolCall(previous: ToolCall | undefined, update: any): ToolCall {
   const merged: any = { ...previous };
-  for (const key of ['toolCallId', 'title', 'name', 'kind', 'status', 'content', 'locations', 'rawInput']) {
+  for (const key of ['toolCallId', 'title', 'name', 'kind', 'status', 'content', 'locations', 'rawInput', 'rawOutput']) {
     if (update?.[key] !== undefined && update[key] !== null) merged[key] = update[key];
   }
   return merged;
+}
+
+/** What the tool gave back, without the file changes. */
+function toolOutput(call: ToolCall): string {
+  const blocks = list(call.content).filter((item) => item?.type === 'content').map((item) => blockText(item.content));
+  return blocks.filter(Boolean).join('\n') || (typeof call.rawOutput === 'string' ? call.rawOutput : '');
 }
 
 function describeTool(call: ToolCall) {
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   const details = {
     command: toolCommand(call),
-    path: call.locations?.[0]?.path || text(call.rawInput?.path),
+    path: text(list(call.locations)[0]?.path) || text(call.rawInput?.path),
     url: text(call.rawInput?.url),
     query: text(call.rawInput?.query)
   };
   const kind = call.kind && call.kind !== 'other' ? call.kind : '';
   // The title usually repeats the command or path, so it is only used when there is neither.
   const hasDetails = Object.values(details).some(Boolean);
-  const name = (hasDetails && (call.name || kind)) || call.title || call.name || kind || 'tool';
-  return { name, status: TOOL_STATUS[call.status || 'pending'] || 'running', ...details };
+  const { path, ...rest } = details;
+  const report = cutReport({
+    name: (hasDetails && (call.name || kind)) || call.title || call.name || kind || 'tool',
+    status: TOOL_STATUS[call.status || 'pending'] || 'running',
+    ...rest,
+    title: text(call.title),
+    kind,
+    locations: readLocations(call.locations),
+    output: toolOutput(call),
+    // `content` holds everything the tool reports now, so these take the place of its earlier changes.
+    diffs: list(call.content).filter((item) => item?.type === 'diff' && text(item.path) && typeof item.newText === 'string')
+      .map(({ path, oldText, newText }) => ({ path, oldText: typeof oldText === 'string' ? oldText : null, newText }))
+  });
+  return { ...report, path, toolCallId: call.toolCallId };
 }
 
 function translateTool(turn: TurnState, update: any): Translation {
   const id = String(update.toolCallId);
-  const before = turn.tools[id];
-  const after = mergeToolCall(before, update);
-  const next = { ...turn, tools: { ...turn.tools, [id]: after }, needsBreak: turn.text !== '' };
+  const after = mergeToolCall(turn.tools[id], { ...update, toolCallId: id });
   const data = describeTool(after);
-  const unchanged = before && JSON.stringify(describeTool(before)) === JSON.stringify(data);
-  return { turn: next, frames: unchanged ? [] : [frame(turn, 'agent', { stream: 'tool', data })] };
+  const parts = addTool(turn.parts, readToolData(data));
+  const next = { ...turn, tools: { ...turn.tools, [id]: after }, needsBreak: turn.text !== '', parts };
+  return { turn: next, frames: parts === turn.parts ? [] : [frame(turn, 'agent', { stream: 'tool', data })] };
 }
 
 /**
@@ -150,17 +176,15 @@ function translateText(turn: TurnState, update: any): Translation {
   // The interface treats a delta that starts with the whole message so far as a repeat of it, and
   // drops that part ("ha" then "ha"). Send the full text in that case, so that nothing is lost.
   const delta = added.startsWith(turn.text) ? text : added;
-  return {
-    turn: {
-      ...turn,
-      text,
-      messageId: messageId ?? turn.messageId,
-      messageStart: continues ? turn.messageStart : text.length - added.length,
-      messageChunks: continues ? turn.messageChunks + 1 : 1,
-      needsBreak: false
-    },
-    frames: [chatText(turn, 'delta', delta)]
+  const next = {
+    ...turn,
+    text,
+    messageId: messageId ?? turn.messageId,
+    messageStart: continues ? turn.messageStart : text.length - added.length,
+    messageChunks: continues ? turn.messageChunks + 1 : 1,
+    needsBreak: false
   };
+  return { turn: { ...next, parts: addText(turn.parts, added, next.messageId) }, frames: [chatText(next, 'delta', delta)] };
 }
 
 /** Something that DRAM itself has to say in a chat. */
@@ -169,7 +193,7 @@ export function noteFrame(sessionKey: string, text: string): ChatFrame {
 }
 
 export function startTurn(runId: string, sessionKey: string): Translation {
-  const turn: TurnState = { runId, sessionKey, text: '', messageId: null, messageStart: 0, messageChunks: 0, needsBreak: false, tools: {} };
+  const turn: TurnState = { runId, sessionKey, text: '', messageId: null, messageStart: 0, messageChunks: 0, needsBreak: false, tools: {}, parts: [] };
   return { turn, frames: [frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'start' } })] };
 }
 
@@ -180,15 +204,18 @@ export function translateUpdate(turn: TurnState, update: any): Translation {
     case 'agent_thought_chunk': {
       const thinking = blockText(update.content);
       if (!thinking) return { turn, frames: [] };
-      return { turn, frames: [frame(turn, 'agent', { stream: 'assistant', data: { type: 'thinking', thinking } })] };
+      return {
+        turn: { ...turn, parts: addThought(turn.parts, thinking) },
+        frames: [frame(turn, 'agent', { stream: 'assistant', data: { type: 'thinking', thinking } })]
+      };
     }
     case 'tool_call':
     case 'tool_call_update':
       return update.toolCallId ? translateTool(turn, update) : { turn, frames: [] };
     case 'plan': {
-      const entries = (Array.isArray(update.entries) ? update.entries : [])
-        .map((entry: any) => ({ content: String(entry?.content ?? ''), status: String(entry?.status ?? 'pending') }));
-      return { turn, frames: entries.length ? [frame(turn, 'agent', { stream: 'plan', data: { entries } })] : [] };
+      const entries = list(update.entries).map((entry) => ({ content: String(entry?.content ?? ''), status: String(entry?.status ?? 'pending') }));
+      const parts = setPlan(turn.parts, entries);
+      return { turn: { ...turn, parts }, frames: parts === turn.parts ? [] : [frame(turn, 'agent', { stream: 'plan', data: { entries } })] };
     }
     default:
       return { turn, frames: [] };
@@ -215,19 +242,6 @@ export function failTurn(turn: TurnState, errorMessage: string): ChatFrame[] {
     frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'error', error: errorMessage } }),
     frame(turn, 'chat', { state: 'error', errorMessage })
   ];
-}
-
-/** Rebuilds the conversation from the updates an agent replays when a saved session is loaded. */
-export function addToTranscript(messages: TranscriptMessage[], update: any): TranscriptMessage[] {
-  const role = { user_message_chunk: 'user', agent_message_chunk: 'assistant' }[update?.sessionUpdate as string];
-  const content = role ? blockText(update.content) : '';
-  if (!content) return messages;
-
-  const messageId = update.messageId ?? null;
-  const last = messages[messages.length - 1];
-  const continues = last && last.role === role && (last.messageId ?? null) === messageId;
-  if (!continues) return [...messages, { role: role as TranscriptMessage['role'], content, messageId }];
-  return [...messages.slice(0, -1), { ...last, content: last.content + content }];
 }
 
 /**

@@ -85,6 +85,19 @@ test('a saved chat is reopened with its history, which is not streamed as a new 
     assert.equal(saved.main, 'old');
 });
 
+test('the history has the same record of the work, whether it was live or replayed', async (t) => {
+    const live = setup(t);
+    await live.chat('work');
+    const { data } = await live.request('chat.history', { sessionKey: 'main' });
+    const [, reply] = data.messages;
+    assert.equal(reply.content, 'I will look.\n\nMended.');
+    assert.deepEqual(reply.parts.map(({ type }) => type), ['thought', 'plan', 'text', 'tool', 'tool', 'diff', 'text']);
+    assert.deepEqual(reply.parts[4], { type: 'tool', id: 'mend', name: 'edit', status: 'completed', title: 'Mend door.txt', kind: 'edit', locations: [{ path: '/w/door.txt', line: 2 }] });
+    const reopened = setup(t, { saved: { main: 'old' }, options: { worked: true } });
+    const again = (await reopened.request('chat.history', { sessionKey: 'main' })).data.messages;
+    assert.deepEqual(again.slice(-2), data.messages);
+});
+
 test('a saved chat the agent has forgotten is replaced by a new one', async (t) => {
     const { saved, sent, chat } = setup(t, { saved: { main: 'old' }, options: { forgetful: true } });
     assert.equal(textOf(await chat('hello')), 'Hi there');
@@ -336,7 +349,9 @@ test('what the agent does after its turn is shown in a message of its own', asyn
     assert.deepEqual([tool.name, tool.status], ['Long build', 'completed'], 'the name comes from the turn before');
     assert.deepEqual(titles, [['main', 'The long build']]);
     assert.deepEqual(infos().at(-1).context, { used: 500, size: 2000 });
-    assert.deepEqual((await request('chat.history', { sessionKey: 'main' })).data.messages.map(({ content }) => content), ['late', 'Started', 'The build is done']);
+    const { messages } = (await request('chat.history', { sessionKey: 'main' })).data;
+    assert.deepEqual(messages.map(({ content }) => content), ['late', 'Started', 'The build is done']);
+    assert.deepEqual(messages.slice(1).map(({ parts }) => parts.map((part) => part.status || part.text)), [['running', 'Started'], ['completed', 'The build is done']]);
 });
 
 test('the next message ends late work first', async (t) => {

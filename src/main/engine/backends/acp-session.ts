@@ -2,6 +2,7 @@
 import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
 import type { AgentInfo } from './acp-session-info.js';
+import { Replay, toMessage } from './acp-replay.js';
 import type { ToolCall, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
 import { readImages } from './chat-images.js';
 
@@ -19,7 +20,8 @@ export interface Session {
   questions: Set<AbortController>;
   /** Null when the agent reopened the chat without telling us what was said. */
   transcript: TranscriptMessage[] | null;
-  loading: boolean;
+  /** Collects what the agent sends again while it reopens a saved session. Null at any other time. */
+  replay: Replay | null;
   /** What the agent does after its turn ended. */
   late: LateTurn | null;
   /**
@@ -36,14 +38,23 @@ export interface Session {
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
-    id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, loading: false,
+    id, key, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, replay: null,
     late: null, isMuted: true, lastTools: {}, info: NO_INFO, usage: null, cost: null, ...known
   };
 }
 
-export function remember(session: Session, role: 'user' | 'assistant', content: string): void {
-  if (!session.transcript || (role === 'assistant' && !content)) return;
-  session.transcript = [...session.transcript, { role, content }].slice(-MAX_TRANSCRIPT);
+export const startReplay = (): Partial<Session> => ({ replay: new Replay() });
+
+/** `isWhole` is false when the agent reopens a chat without sending again what was said. */
+export function endReplay(session: Session, isWhole: boolean): void {
+  session.transcript = isWhole && session.replay ? session.replay.messages : null;
+  session.replay = null;
+}
+
+export function remember(session: Session, role: 'user' | 'assistant', content: string, parts?: TranscriptMessage['parts']): void {
+  const message = toMessage(role, content, parts);
+  if (!session.transcript || (role === 'assistant' && !content && !message.parts)) return;
+  session.transcript = [...session.transcript, message].slice(-MAX_TRANSCRIPT);
 }
 
 export function buildPrompt(params: any, accepts: { image?: boolean }, agentName: string): any[] {

@@ -2,15 +2,14 @@
  * DRAM Chat Event Handler
  * Processes streaming chunks, tool calls, and lifecycle events.
  */
+import { addText, addThought, addTool, hasWork, readToolData, setPlan } from '../../shared/message-parts.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import {
     updateMessageElement,
     addMessageTo,
-    updateTypingWorklog,
     renderMessage,
-    updateThinkingDrawer,
-    hideThinkingDrawer
+    updateWorkButton
 } from './renderer.js';
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
@@ -18,7 +17,8 @@ import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRender
 import { rememberChat } from './chats.js';
 import { usesDramModel } from './session-info.js';
 import { endTurn, heardFrom } from './turns.js';
-import { resolveKnownSessionId, getAssistantProgressLabel, isLocalModelIdentifier } from './agent-utils.js';
+import { resolveKnownSessionId, isLocalModelIdentifier } from './agent-utils.js';
+import { followWork, settleWork, startWork } from './work-drawer.js';
 
 // Track which runId belongs to which sessionKey
 export const runToSession = new Map();
@@ -45,11 +45,6 @@ export function trackRun(runId, sessionKey = null) {
     }
 }
 
-// Track thinking content for current run
-const thinkingBuffer = new Map();
-const worklogBuffer = new Map();
-const worklogLastEntry = new Map();
-const MAX_WORKLOG_CHARS = 16000;
 // The message that each run writes to. The user may send another one below it while it still grows.
 const replies = new Map();
 
@@ -68,61 +63,64 @@ function isCurrentVisibleSession(sessionId) {
     return sessionId === state.currentSessionId;
 }
 
-function trimWorklog(text) {
-    const value = String(text || '');
-    if (value.length <= MAX_WORKLOG_CHARS) return value;
-    return value.slice(value.length - MAX_WORKLOG_CHARS);
-}
-
-function setRunWorklog(runId, nextText, sessionId = null) {
-    if (!runId) return;
-    worklogBuffer.set(runId, trimWorklog(nextText));
-    if (!isVoiceModeActive() && isCurrentVisibleSession(sessionId || getRunSessionId(runId))) {
-        updateTypingWorklog(worklogBuffer.get(runId));
-    }
-}
-
-function appendRunWorklog(runId, chunk, sessionId = null) {
-    if (!runId || !chunk) return;
-    const normalizedChunk = String(chunk).trim().replace(/\s+\n/g, '\n');
-    if (!normalizedChunk) return;
-    if (worklogLastEntry.get(runId) === normalizedChunk) return;
-    const current = worklogBuffer.get(runId) || '';
-    const separator = current ? '\n' : '';
-    setRunWorklog(runId, `${current}${separator}${normalizedChunk}`, sessionId);
-    worklogLastEntry.set(runId, normalizedChunk);
-}
-
 function clearRunTransientState(runId) {
     if (!runId) return;
     const runSessionId = runToSession.get(runId);
-    thinkingBuffer.delete(runId);
-    worklogBuffer.delete(runId);
-    worklogLastEntry.delete(runId);
     replies.delete(runId);
     activeRuns.delete(runId);
     runToSession.delete(runId);
     // Avoid hiding the drawer for completions from background sessions.
     if (!runSessionId || isCurrentVisibleSession(runSessionId)) {
-        hideThinkingDrawer();
+        settleWork();
     }
 }
 
-function getThinkingBuffer(runId) {
-    if (!runId) return '';
-    return thinkingBuffer.get(runId) || '';
-}
-
-function setThinkingBuffer(runId, text) {
-    if (!runId) return;
-    thinkingBuffer.set(runId, text);
-}
-
-/** Shows the thinking of the chat on screen, after the user opened another one. */
+/** Shows the work of the chat on screen, after the user opened another one. */
 export function showRunActivity() {
-    hideThinkingDrawer(true);
-    for (const [runId, text] of thinkingBuffer) {
-        if (text && isCurrentVisibleSession(runToSession.get(runId))) updateThinkingDrawer('thinking', text);
+    for (const [runId, reply] of replies) {
+        if (isCurrentVisibleSession(runToSession.get(runId))) followWork(reply);
+    }
+}
+
+/** The message that a run writes to. Its first word or step makes the message. */
+function replyOf(runId, session, isOnScreen) {
+    let reply = replies.get(runId);
+    if (!reply) {
+        reply = { id: crypto.randomUUID(), role: 'assistant', content: '', streaming: true, parts: [], meta: {} };
+        if (runId) replies.set(runId, reply);
+        session.messages.push(reply);
+        if (isOnScreen) renderMessage(reply);
+    }
+    return reply;
+}
+
+/** `add` takes the parts of the reply, and gives back the new ones. */
+function addWork(runId, sessionId, add) {
+    const session = runId && state.sessions.find(({ id }) => id === sessionId);
+    const before = replies.get(runId)?.parts || [];
+    const parts = add(before);
+    if (!session || parts === before) return;
+    const isOnScreen = isCurrentVisibleSession(sessionId);
+    const reply = replyOf(runId, session, isOnScreen);
+    reply.parts = parts;
+    rememberChat(sessionId, { soon: true });
+    if (!isOnScreen) return;
+    updateWorkButton(reply);
+    followWork(reply);
+}
+
+/** Nothing more will be added to this reply, so a step that still ran is not finished. */
+function closeReply(reply, isOnScreen) {
+    reply.streaming = false;
+    if (isOnScreen) followWork(reply);
+}
+
+/** The engine is gone. Whatever its chat was waiting for will not come. */
+export function closeReplies(sessionId) {
+    for (const [runId, reply] of [...replies]) {
+        if (runToSession.get(runId) !== sessionId) continue;
+        closeReply(reply, isCurrentVisibleSession(sessionId));
+        clearRunTransientState(runId);
     }
 }
 
@@ -140,7 +138,6 @@ export function handleAgentEvent(payload) {
         return;
     }
     const isCurrentTab = isCurrentVisibleSession(sessionId);
-    const shouldRenderWorklog = isCurrentTab && !isVoiceModeActive();
 
     if (runId) {
         trackRun(runId, sessionId);
@@ -149,79 +146,18 @@ export function handleAgentEvent(payload) {
 
     if (stream === 'assistant' && runId) {
         const data = payload?.data;
-        let didUpdateThinking = false;
-
-        const updateBuffer = (chunk) => {
-            const current = getThinkingBuffer(runId);
-            const next = current + chunk;
-            setThinkingBuffer(runId, next);
-            if (isCurrentTab) {
-                console.log(`[DRAM] Thought chunk: ${chunk.length} bytes`);
-                updateThinkingDrawer('thinking', next);
-            }
-            appendRunWorklog(runId, 'analyzing your request', sessionId);
-            didUpdateThinking = true;
-        };
-
-        if (data?.type === 'thinking' && typeof data?.thinking === 'string') {
-            updateBuffer(data.thinking);
-        }
-
-        if (data?.content && Array.isArray(data.content)) {
-            for (const block of data.content) {
-                if (block.type === 'thinking' && typeof block.thinking === 'string') {
-                    updateBuffer(block.thinking);
-                }
-            }
-        }
-
-        if (!didUpdateThinking && shouldRenderWorklog) {
-            const progressLabel = getAssistantProgressLabel(data?.type);
-            if (progressLabel) appendRunWorklog(runId, progressLabel, sessionId);
-        }
+        const thoughts = [data, ...(Array.isArray(data?.content) ? data.content : [])]
+            .filter((block) => block?.type === 'thinking' && typeof block.thinking === 'string').map(({ thinking }) => thinking);
+        if (thoughts.length) addWork(runId, sessionId, (parts) => thoughts.reduce(addThought, parts));
     }
 
     if ((stream === 'tool' || stream === 'tools') && runId) {
-        const data = payload?.data || {};
-        const toolName = data?.name || data?.tool || data?.toolName || payload?.name || 'tool';
-        const toolState = data?.status || data?.phase || data?.state || 'running';
-        
-        const command = data?.command || data?.input?.command || data?.args?.command || '';
-        const targetPath = data?.path || data?.input?.path || data?.args?.path || data?.input?.file_path || data?.file_path || '';
-        const url = data?.url || data?.input?.url || data?.args?.url || '';
-        const query = data?.query || data?.input?.query || data?.args?.query || '';
-
-        const commandPreview = typeof command === 'string' && command.length > 140
-            ? `${command.slice(0, 140)}...`
-            : command;
-            
-        let summary = `[ACTION] ${toolName.toUpperCase()} (${toolState})`;
-        if (targetPath) summary += `\n  > target: ${targetPath}`;
-        if (url) summary += `\n  > url: ${url}`;
-        if (query) summary += `\n  > query: ${query}`;
-        if (command) summary += `\n  $ ${commandPreview}`;
-        
-        const currentThinking = getThinkingBuffer(runId);
-        // Ensure we don't duplicate logs if the engine sends multiple events for the same tool state
-        if (!currentThinking.includes(summary)) {
-            const nextThinking = currentThinking + (currentThinking ? '\n\n' : '') + summary;
-            setThinkingBuffer(runId, nextThinking);
-            if (isCurrentTab) {
-                console.log(`[DRAM] Action log: ${toolName}`);
-                updateThinkingDrawer('system activity', nextThinking);
-            }
-        }
-
-        appendRunWorklog(runId, summary, sessionId);
+        const report = readToolData({ name: payload?.name, ...payload?.data });
+        addWork(runId, sessionId, (parts) => addTool(parts, report));
     }
 
     if (stream === 'plan' && runId && Array.isArray(payload?.data?.entries)) {
-        const marks = { completed: '[x]', in_progress: '[>]' };
-        const plan = ['[PLAN]', ...payload.data.entries.map((entry) => `  ${marks[entry.status] || '[ ]'} ${entry.content}`)].join('\n');
-        const nextThinking = [getThinkingBuffer(runId), plan].filter(Boolean).join('\n\n');
-        setThinkingBuffer(runId, nextThinking);
-        if (isCurrentTab) updateThinkingDrawer('system activity', nextThinking);
-        appendRunWorklog(runId, plan, sessionId);
+        addWork(runId, sessionId, (parts) => setPlan(parts, payload.data.entries));
     }
 
     if (stream === 'lifecycle' && payload?.data?.phase === 'fallback' && runId) {
@@ -234,35 +170,11 @@ export function handleAgentEvent(payload) {
             import('./renderer.js').then(m => m.updateInfobar({ model }));
             addSystemMessage(elements, `RESILIENCE: Primary model failed. Switched to ${modelLabel}.`);
         }
-        appendRunWorklog(runId, `fallback -> ${modelLabel}`, sessionId);
     }
 
     if (stream === 'lifecycle' && payload?.data?.phase === 'start' && runId) {
         heardFrom(runId, 'working through response...');
-        appendRunWorklog(runId, 'planning response', sessionId);
-        
-        // Initialize thinking buffer with start message for the drawer
-        const startMsg = 'Initializing DRAM logic sequence...';
-        setThinkingBuffer(runId, startMsg);
-        
-        if (isCurrentTab) {
-            console.log(`[DRAM] Run started: ${runId}`);
-            hideThinkingDrawer(true); // Force reset
-            updateThinkingDrawer('processing', startMsg);
-        }
-    }
-
-    if (stream === 'lifecycle' && payload?.data?.phase === 'error' && runId) {
-        const errorText = payload?.data?.error || payload?.data?.message || 'run failed';
-        appendRunWorklog(runId, `error: ${errorText}`, sessionId);
-    }
-
-    if (stream === 'lifecycle' && payload?.data?.phase === 'end' && runId) {
-        thinkingBuffer.delete(runId);
-        appendRunWorklog(runId, 'finalizing answer', sessionId);
-        if (shouldRenderWorklog) {
-            updateTypingWorklog(worklogBuffer.get(runId) || '');
-        }
+        if (isCurrentTab) startWork();
     }
 }
 
@@ -313,12 +225,10 @@ export function handleChatEvent(payload) {
         heardFrom(runId);
     }
     const isCurrentTab = isCurrentVisibleSession(sessionId);
-    const targetMessages = targetSession.messages;
 
     const endRun = () => {
         endTurn(runId);
         if (isCurrentTab) {
-            updateTypingWorklog('');
             import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
         }
         clearRunTransientState(runId);
@@ -327,21 +237,12 @@ export function handleChatEvent(payload) {
     // Another engine's model must not take the place of the one in DRAM's settings.
     if (payload?.meta && isCurrentTab && usesDramModel(sessionId)) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
 
-    if (thought) {
-        const currentThinking = getThinkingBuffer(runId);
-        const nextThinking = currentThinking + thought;
-        setThinkingBuffer(runId, nextThinking);
-        if (isCurrentTab) {
-            console.log(`[DRAM] Thought (direct): ${thought.length} bytes`);
-            updateThinkingDrawer('thinking', nextThinking);
-        }
-    }
+    if (thought) addWork(runId, sessionId, (parts) => addThought(parts, thought));
 
-    const lastMsg = targetMessages[targetMessages.length - 1];
-    let reply = replies.get(runId) || (lastMsg?.role === 'assistant' && lastMsg.streaming && !runId ? lastMsg : null);
+    let reply = replies.get(runId) || (!runId && targetSession.messages.at(-1)?.streaming ? targetSession.messages.at(-1) : null);
 
     if (isFailure) {
-        if (reply) reply.streaming = false;
+        if (reply) closeReply(reply, isCurrentTab);
         if (isCurrentTab) resetTtsBuffer();
         endRun();
         addMessageTo(sessionId, 'assistant', translateGatewayError(errorMessage || 'An unknown error occurred.'), { meta: { failed: true } });
@@ -349,34 +250,18 @@ export function handleChatEvent(payload) {
     }
 
     if (content) {
-        // Only hide if the drawer ONLY contains the initial setup message.
-        // If tools have run or model has thought, keep it visible (collapsed).
-        const currentThinking = getThinkingBuffer(runId);
-        const INITIAL_MSG = 'Initializing DRAM logic sequence...';
-        if (!currentThinking || currentThinking === INITIAL_MSG) { 
-             if (isCurrentTab) hideThinkingDrawer();
-        }
-        
+        // The text says more than a drawer with nothing in it yet.
+        if (isCurrentTab && !hasWork(reply?.parts)) settleWork();
         if (isCurrentTab && isVoiceModeActive()) import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
 
-        if (reply) {
-            let nextChunk = content;
-            if (typeof nextChunk === 'string' && typeof reply.content === 'string' && nextChunk.startsWith(reply.content)) {
-                nextChunk = nextChunk.slice(reply.content.length);
-            }
-            if (nextChunk) {
-                reply.content += nextChunk;
-                if (isCurrentTab) updateMessageElement(reply);
-                if (document.body.classList.contains('voice-active') && isCurrentTab) void processTtsStreaming(nextChunk, false);
-            }
-        } else {
-            reply = { id: crypto.randomUUID(), role: 'assistant', content, streaming: true };
-            if (runId) replies.set(runId, reply);
-            targetMessages.push(reply);
-            if (isCurrentTab) {
-                renderMessage(reply);
-                if (document.body.classList.contains('voice-active')) void processTtsStreaming(content, false);
-            }
+        reply ||= replyOf(runId, targetSession, isCurrentTab);
+        // Some engines send the whole text again each time.
+        const nextChunk = content.startsWith(reply.content) ? content.slice(reply.content.length) : content;
+        if (nextChunk) {
+            reply.content += nextChunk;
+            reply.parts = addText(reply.parts, nextChunk, payload?.message?.id);
+            if (isCurrentTab) updateMessageElement(reply);
+            if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false);
         }
         rememberChat(sessionId, { soon: true });
     }
@@ -384,7 +269,7 @@ export function handleChatEvent(payload) {
     if (done) {
         rememberChat(sessionId);
         if (reply) {
-            reply.streaming = false;
+            closeReply(reply, isCurrentTab);
             const originalAssistantContent = typeof reply.content === 'string' ? reply.content : '';
             if (originalAssistantContent) {
                 const canvasPayload = extractCanvasPayloadFromMessage(originalAssistantContent);
