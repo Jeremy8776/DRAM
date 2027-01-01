@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test but has not had a chat yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. Next: the first open lines of stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test but has not had a chat yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. The user can see what each turn changed in the chat's folder, and undo it. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -52,6 +52,14 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] "Finished and not seen" is forgotten when DRAM quits.
    - [ ] A second chat that needs the same folder check or the same tool server waits for the first answer, and shows as working until then.
    - [ ] Try the chat list, the notifications and the agent's own chats with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used them. Check that the portable build shows notifications.
+   - [x] See what a turn changed, and undo it, with any agent that works in a folder (`src/main/checkpoints/`, `changes-panel.ts`). DRAM copies the folder before and after each turn into a git store of its own, so the project's own git is not touched, and changes made by commands are seen too. The button under a reply, and "Changes" above the chat, open the panel. One file or the whole turn can be undone, and put back. A file that changed after the turn is overwritten only when the user says so.
+   - [x] A note on a changed line goes into the message box, with the file, the line and its text (`changes-lines.ts`). Nothing is sent by itself.
+   - [x] Settings, Workspace: copies can be turned off or deleted. They are kept for 30 days, up to 1 GB for each folder. Without copies, the panel shows what the agent reported, and says why it cannot be undone.
+   - [ ] DRAM makes no copies without git, of a whole drive or home folder, or of more than 20,000 files or 300 MB. Ignored files, installed packages, other git projects inside the folder, links and files over 20 MB are left out.
+   - [ ] The first copy of a large folder holds the first message back, for 30 seconds at most, and the chat does not say why.
+   - [ ] A turn that is cut off because DRAM closes has no record, so it cannot be undone.
+   - [ ] Engines that do not tell DRAM their folder have no Changes button.
+   - [ ] Try undo with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used it.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.
    - [x] Agents window, opened from the Agent button above a chat (`agents-window.ts`, `agent-details.ts`, `agent-library.ts`). It shows the agents DRAM has and if they are ready, sets the one for new chats, and adds or removes others.
@@ -73,7 +81,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
    - [ ] Safe mode that starts without user files.
 4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).
-5. [ ] **The highlights.** Hand over a conversation between agents, compare two agents, session tree, one review view, comment on canvas and diffs, skills suggested from finished work.
+5. [ ] **The highlights.** Hand over a conversation between agents, compare two agents, session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.
 
 ## P0 - Critical Bug Fixes (Blockers)
 

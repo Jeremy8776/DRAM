@@ -22,6 +22,7 @@ import { registerWindowHandlers } from './ipc/window.js';
 import { registerMigrationHandlers } from './ipc/migration.js';
 import { registerAgentHandlers } from './ipc/agents.js';
 import { registerChatHandlers } from './ipc/chats.js';
+import { registerChangesHandlers } from './ipc/changes.js';
 import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
 import { registerOpenClawHandlers } from './ipc/openclaw.js';
@@ -64,7 +65,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  const { chats, library } = registerBackends(stateManager, windowManager, debugLog);
+  const { chats, library, turnRecorder } = registerBackends(stateManager, windowManager, debugLog);
   const notices = new ChatNotices({
     create: (options) => new Notification(options),
     getSound: () => stateManager.get(CHAT_SOUND_KEY),
@@ -78,6 +79,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   app.on('before-quit', () => notices.clearAll());
   registerChatHandlers(ipc, windowManager, debugLog, chats, notices);
   registerAgentHandlers(ipc, library);
+  registerChangesHandlers(ipc, turnRecorder);
 
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);

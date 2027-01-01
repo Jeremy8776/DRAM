@@ -1,0 +1,79 @@
+/** What a turn changed in the chat's folder, and what can still be undone. */
+
+/** Sent once after each turn that was recorded, or that could not be. */
+export interface TurnNews {
+  chatId: string;
+  /** The turn. It is the run id of the reply. */
+  id: string;
+  files: number;
+  /** Why DRAM has no copies of this turn. Then it cannot be undone. */
+  problem?: string;
+}
+
+/** Kept with a reply, so that its changes can be opened again. */
+export type ReplyChanges = Omit<TurnNews, 'chatId'>;
+
+export interface TurnSummary {
+  id: string;
+  /** When it ended. */
+  at: number;
+  files: number;
+}
+
+/**
+ * How the file is now: as the turn left it, as it was before the turn, changed after the turn, or out of reach.
+ */
+export type FileState = 'as-left' | 'undone' | 'later' | 'blocked';
+
+export interface ChangedFile {
+  /** Inside the folder, with `/`. */
+  path: string;
+  kind: 'added' | 'deleted' | 'changed';
+  /** Lines. Null for a file that is not text. */
+  added: number | null;
+  removed: number | null;
+  state: FileState;
+  /** Why it is out of reach. */
+  why?: string;
+  /** Names the later content that the user sees now. Only that content may be overwritten. */
+  seen?: string;
+}
+
+export interface TurnChanges extends Omit<TurnSummary, 'files'> {
+  files: ChangedFile[];
+  /** What changed here is not known: other git projects, links to other folders, and files that are too large. */
+  notCopied: string[];
+  /** Another chat worked in this folder at the same time. */
+  isMixed: boolean;
+  /** The work went on after the turn, so that the user's own edits since then are in it too. */
+  isLate: boolean;
+  /** How many files the last undo changed. */
+  canPutBack: number;
+}
+
+export interface DiffLine {
+  type: 'same' | 'added' | 'removed' | 'gap';
+  text: string;
+  /** The line's number in the old file, and in the new one. */
+  before?: number;
+  after?: number;
+}
+
+export interface FileLines {
+  lines: DiffLine[];
+  isCut: boolean;
+  /** The words are the same, and only the ends of the lines are not. */
+  isOnlyLineEnds: boolean;
+}
+
+export interface UndoResult {
+  done: string[];
+  left: { path: string; why: string }[];
+}
+
+export interface ChangesOverview {
+  /** The newest first. */
+  turns: TurnSummary[];
+  /** Why no copies are made for this chat, or null. */
+  problem: string | null;
+}

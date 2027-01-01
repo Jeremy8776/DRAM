@@ -9,6 +9,7 @@ import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
+import { filesText } from './changes-text.js';
 let codeBlockCounter = 0;
 const MAX_CODE_BLOCK_REGISTRY = 600;
 const codeBlockRegistry = new Map();
@@ -135,6 +136,7 @@ export function renderMessage(msg) {
     // Above the typing indicator, so that its stop button stays in view while a long reply streams.
     elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
     if (msg.usage) updateMessageCost(msg, msg.usage);
+    updateChangesButton(msg);
     updateWorkButton(msg);
 }
 
@@ -174,18 +176,29 @@ export function updateMessageCost(msg, usage) {
     }
 }
 
+/** Says under a reply how many files changed in its turn, and opens them. */
+export function updateChangesButton(msg) {
+    if (!msg.changes) return;
+    addMetaButton(msg, 'changes-button', `${filesText(msg.changes.files)} changed`, 'Show the changes, and undo them', () => {
+        import('../components/changes-panel.js').then(({ openChanges }) => openChanges(state.currentSessionId, msg.changes.id));
+    });
+}
+
 /** Says under a reply how much was done for it, and opens the record. */
 export function updateWorkButton(msg) {
-    const label = workLabel(msg.parts);
+    addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
+}
+
+function addMetaButton(msg, name, label, title, onPress) {
     const metaEl = label && elements.messages?.querySelector(`[data-id="${msg.id}"] .message-meta`);
     if (!metaEl) return;
-    let button = metaEl.querySelector('.work-button');
+    let button = metaEl.querySelector(`.${name}`);
     if (!button) {
         button = document.createElement('button');
         button.type = 'button';
-        button.className = 'work-button';
-        button.title = 'Show what the agent did';
-        button.addEventListener('click', () => openWork(msg));
+        button.className = `work-button ${name}`;
+        button.title = title;
+        button.addEventListener('click', onPress);
         metaEl.prepend(button);
     }
     button.textContent = label;
@@ -196,8 +209,8 @@ export function addMessage(role, content, streaming = false, scroll = true, meta
 }
 
 /** Adds to one chat, and draws the message only when that chat is on screen. */
-export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined } = {}) {
-    const msg = { id: crypto.randomUUID(), role, content, streaming, meta, parts };
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined } = {}) {
+    const msg = { id: crypto.randomUUID(), role, content, streaming, meta, parts, changes };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
     announceActivity();

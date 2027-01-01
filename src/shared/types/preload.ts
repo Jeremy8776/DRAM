@@ -1,4 +1,5 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
+import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord } from './chat.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
@@ -66,6 +67,21 @@ export interface ChatsApi {
   onOpen(callback: (id: string) => void): Unsubscribe;
 }
 
+/** What the turns of a chat changed in its folder. */
+export interface ChangesApi {
+  list(chatId: string): Promise<ChangesOverview>;
+  show(chatId: string, turnId: string): Promise<TurnChanges>;
+  lines(chatId: string, turnId: string, path: string): Promise<FileLines>;
+  /** `paths` is null for the whole turn. `overwrite` holds the `seen` of each later change that the user agreed to lose. */
+  undo(chatId: string, turnId: string, paths: string[] | null, overwrite: Record<string, string>): Promise<UndoResult>;
+  /** Takes the last undo back. */
+  redo(chatId: string, turnId: string): Promise<UndoResult>;
+  /** How much room all copies take, in bytes. */
+  size(): Promise<number>;
+  deleteAll(): Promise<void>;
+  onTurn(callback: (news: TurnNews) => void): Unsubscribe;
+}
+
 export interface CanvasApi {
   getStatus(): Promise<any>;
   sendA2UIAction(action: Dict): Promise<any>;
@@ -92,6 +108,7 @@ export interface DramBridgeApi {
   gateway: BridgeNamespace;
   chats: ChatsApi;
   agents: AgentsApi;
+  changes: ChangesApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;
   dialog: BridgeNamespace;

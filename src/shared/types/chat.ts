@@ -1,4 +1,5 @@
 /** A chat that DRAM keeps: who it is with, where it works, and what was said. */
+import type { ReplyChanges } from './changes.js';
 import type { MessagePart } from './message-parts.js';
 
 export interface ChatRecord {
@@ -23,6 +24,8 @@ export interface ChatMessage {
   failed?: boolean;
   /** What the agent did, in order. Left out when the reply is only text, and in chats saved before 01/2027. */
   parts?: MessagePart[];
+  /** What its turn changed in the chat's folder. */
+  changes?: ReplyChanges;
 }
 
 /** What the interface needs to know about an engine, in place of its name. */

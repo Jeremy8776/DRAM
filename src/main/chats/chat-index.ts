@@ -27,7 +27,7 @@ function isRecord(value: any): value is ChatRecord {
     && Number.isFinite(value.createdAt) && Number.isFinite(value.updatedAt);
 }
 
-/** Emits `changed` with the record after each change to one. */
+/** Emits `changed` with the record after each change to one, and `removed` with one that is gone. */
 export class ChatIndex extends EventEmitter {
   /** True when DRAM has never saved a chat here. */
   isNew = false;
@@ -86,8 +86,10 @@ export class ChatIndex extends EventEmitter {
   }
 
   remove(id: string): void {
+    const record = this.get(id);
     const { chats, open, active } = this.saved;
     this.write({ chats: chats.filter((chat) => chat.id !== id), open: open.filter((each) => each !== id), active: active === id ? null : active });
+    if (record) this.emit('removed', record);
   }
 
   get tabs(): { open: string[]; active: string | null } {

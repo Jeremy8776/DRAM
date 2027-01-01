@@ -1538,6 +1538,7 @@ export function toggleCanvas() {
 
 export function openCanvas() {
     console.log('[Canvas] Opening side panel');
+    window.dispatchEvent(new CustomEvent('dram:canvas:opened'));
     const panel = document.getElementById('canvas-panel');
     const toggleBtn = document.getElementById('btn-canvas-toggle');
 

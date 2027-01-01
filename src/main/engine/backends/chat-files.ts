@@ -11,6 +11,7 @@ import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { hasWork, readParts } from '../../../shared/message-parts.js';
+import type { ReplyChanges } from '../../../shared/types/changes.js';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
 
@@ -22,10 +23,16 @@ export interface ChatStore<M extends ChatMessage = TranscriptMessage> {
 
 const ROLES = ['user', 'assistant', 'note'];
 const isMessage = (value: any) => ROLES.includes(value?.role) && typeof value.content === 'string';
+function readChanges(value: any): ReplyChanges | null {
+  if (typeof value?.id !== 'string' || !Number.isInteger(value.files)) return null;
+  return { id: value.id, files: value.files, ...(typeof value.problem === 'string' ? { problem: value.problem } : {}) };
+}
+
 /** Only what belongs in the file. */
-function keep({ role, content, failed, parts }: ChatMessage): ChatMessage {
+function keep({ role, content, failed, parts, changes }: ChatMessage): ChatMessage {
   const known = readParts(parts);
-  return { role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}) };
+  const changed = readChanges(changes);
+  return { role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}) };
 }
 
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */

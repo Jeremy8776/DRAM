@@ -7,6 +7,7 @@ import { elements } from '../elements.js';
 import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
+import { setupCopies } from '../../components/settings/copies.js';
 
 // Import specialized listener modules
 import { setupVoiceSettingsListeners, populateAudioDevices } from './voice-settings-listeners.js';
@@ -239,6 +240,8 @@ export function setupSettingsListeners(on) {
     on(document.getElementById('setting-chat-sound'), 'change', async (e) => {
         await window.dram.storage.set('interface.chatSound', e.target.value);
     });
+
+    setupCopies(on);
 
     on(elements.settingAdvancedMode, 'change', async (e) => {
         const enabled = e.target.checked;

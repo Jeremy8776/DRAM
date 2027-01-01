@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import { createToolServers } from '../../brain/tool-servers.js';
+import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
@@ -29,6 +30,10 @@ import { createSavedSessions } from './saved-sessions.js';
 const DEFAULT_ENGINE_ID = 'openclaw';
 /** Kept out of `settings.` and `gateway.`, because a change there rewrites an engine's config file. */
 const ADDED_AGENTS_KEY = 'addedAgents';
+/** The user's choice to have copies made, so that a turn can be undone. On until it is turned off. */
+const KEEP_COPIES_KEY = 'interface.keepCopies';
+/** Old copies are removed when DRAM has started and has time. */
+const CLEAN_UP_AFTER_MS = 60_000;
 
 /** The workspace from Settings, or the folder the setup wizard suggests. */
 async function getWorkingFolder(stateManager): Promise<string> {
@@ -77,7 +82,7 @@ async function askSecret(stateManager, windowManager, name: string, serverName: 
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; turnRecorder: TurnRecorder } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -99,6 +104,20 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
       ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, serverName, chatId, signal)
     }
   });
+  const turnRecorder = new TurnRecorder({
+    place: path.join(app.getPath('userData'), 'turn-copies'),
+    data: app.getPath('userData'),
+    home: os.homedir(),
+    env,
+    getFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+    isOn: () => stateManager.get(KEEP_COPIES_KEY) !== false,
+    send: (news) => windowManager.sendToRenderer('changes:turn', news),
+    debugLog
+  });
+  index.on('removed', ({ id, folder }) => {
+    if (folder) turnRecorder.forgetChat(folder, id).catch((err) => debugLog('[Copies] Could not forget a chat:', err.message));
+  });
+  setTimeout(() => { void turnRecorder.cleanUp(); }, CLEAN_UP_AFTER_MS).unref();
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
     send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
     askUser: async (question, signal) => {
@@ -111,6 +130,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
+    turnRecorder,
     env,
     version: app.getVersion(),
     debugLog
@@ -156,5 +176,5 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager)
   };
-  return { chats, library };
+  return { chats, library, turnRecorder };
 }

@@ -1,6 +1,7 @@
 /**
  * Workspace Settings Tab
  */
+import { renderCopies } from '../copies.js';
 import { renderInputWithAction, renderInput, renderSection } from '../../../modules/ui-components.js';
 
 export function renderWorkspaceTab() {
@@ -31,6 +32,7 @@ export function renderWorkspaceTab() {
         subtitle: 'Define the physical location of your AI soul.',
         content: environmentContent
     })}
+            ${renderCopies()}
             ${renderSection({
         title: 'Session Matrix',
         subtitle: 'Manage identity isolation and history persistent.',

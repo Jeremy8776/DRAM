@@ -42,7 +42,7 @@ async function open(chat: ChatRecord) {
     const session = toSession(chat);
     try {
         session.messages = (await api().getMessages(chat.id))
-            .map(({ role, content, failed, parts }) => ({ id: crypto.randomUUID(), role, content, parts, streaming: false, meta: failed ? { failed } : {} }));
+            .map(({ role, content, failed, parts, changes }) => ({ id: crypto.randomUUID(), role, content, parts, changes, streaming: false, meta: failed ? { failed } : {} }));
     } catch (err) {
         report('read a chat')(err);
         session.isUnreadable = true;
@@ -132,12 +132,13 @@ export function saveTabs(): void {
     api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
 }
 
-const toSaved = ({ role, content, meta, parts }: any): ChatMessage => ({
+const toSaved = ({ role, content, meta, parts, changes }: any): ChatMessage => ({
     role: role === 'user' || role === 'assistant' ? role : 'note',
     // shortcut: images are not kept, only the fact that there was one. Save them as files beside the chat.
     content: String(content || '') || (meta?.images?.length ? '[image]' : ''),
     ...(meta?.failed ? { failed: true } : {}),
-    ...(hasWork(parts) ? { parts } : {})
+    ...(hasWork(parts) ? { parts } : {}),
+    ...(changes ? { changes } : {})
 });
 
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();

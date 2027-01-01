@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import type { AgentChatList } from '../../../shared/types/chat.js';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
+import type { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { connectAgent } from './acp-connect.js';
@@ -51,6 +52,8 @@ export interface AcpDeps extends OpeningDeps {
   savedSessions: { get(sessionKey: string): string | null; ids(): string[]; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
   /** The agent gave the chat a title. */
   nameChat(sessionKey: string, title: string): void;
+  /** Hears when a turn begins and ends, and when the agent goes on after one. */
+  turnRecorder?: Pick<TurnRecorder, 'before' | 'after' | 'goOn'>;
   env: NodeJS.ProcessEnv;
   version: string;
   cancelTimeoutMs?: number;
@@ -367,6 +370,11 @@ export class AcpBackend implements GatewayEngine {
       const prompt = buildPrompt(params, capabilities.promptCapabilities || {}, this.name);
       const active = session;
       active.late?.end();
+      await this.deps.turnRecorder?.before(sessionKey, runId, isCancelled);
+      if (isCancelled()) {
+        this.emit(finishTurn(started.turn, 'cancelled'));
+        return;
+      }
       active.turn = started.turn;
       active.usage = startUsage(active.usage);
       active.isMuted = false;
@@ -389,6 +397,7 @@ export class AcpBackend implements GatewayEngine {
         session.cancelling = false;
         this.dropQuestions(session);
       }
+      await this.deps.turnRecorder?.after(runId);
     }
   }
 
@@ -444,12 +453,15 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private startLateTurn(session: Session): LateTurn {
-    return new LateTurn(session.key, session.lastTools, {
+    const runId = `late-${randomUUID()}`;
+    this.deps.turnRecorder?.goOn(session.key, runId);
+    return new LateTurn(runId, session.key, session.lastTools, {
       emit: (frames) => this.emit(frames),
       quietMs: this.deps.lateQuietMs ?? LATE_QUIET_MS,
       onEnd: ({ text, parts }) => {
         session.late = null;
         remember(session, 'assistant', text, parts);
+        void this.deps.turnRecorder?.after(runId);
       }
     });
   }

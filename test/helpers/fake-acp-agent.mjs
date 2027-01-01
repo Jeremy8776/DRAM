@@ -3,7 +3,8 @@
  * The prompt's first word picks what it does. FAKE_ACP (JSON) changes how it starts.
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 const options = JSON.parse(process.env.FAKE_ACP || '{}');
@@ -18,6 +19,8 @@ let prompts = 0;
 const opened = [];
 /** The tool servers that each session was given. */
 const given = new Map();
+/** Where each session works. */
+const folders = new Map();
 /** What a real agent offers: changing the model also changes the thinking levels. */
 const levels = { small: ['off'], large: ['off', 'deep'] };
 const config = { model: 'small', level: 'off', ask: true, mode: 'careful' };
@@ -91,7 +94,36 @@ const work = (sessionId) => {
     say(sessionId, 'Mended.', 'm2');
 };
 
+/** Writes files in the session's folder, as JSON of names and content. Null deletes. */
+const change = (sessionId, text) => {
+    for (const [name, content] of Object.entries(JSON.parse(text))) {
+        const file = path.join(folders.get(sessionId), name);
+        if (content === null) rmSync(file, { recursive: true });
+        else writeFileSync(file, content);
+    }
+};
+const rest = (prompt) => prompt[0].text.slice(prompt[0].text.indexOf(' ') + 1);
+
 const behaviours = {
+    async change(sessionId, prompt) {
+        change(sessionId, rest(prompt));
+        say(sessionId, 'Changed.');
+        return { stopReason: 'end_turn' };
+    },
+    // Says nothing, and works until it is stopped.
+    async 'change-wait'(sessionId, prompt) {
+        change(sessionId, rest(prompt));
+        await new Promise((resolve) => cancels.set(sessionId, resolve));
+        return { stopReason: 'cancelled' };
+    },
+    async 'change-late'(sessionId, prompt) {
+        say(sessionId, 'Started.');
+        setTimeout(() => {
+            change(sessionId, rest(prompt));
+            say(sessionId, 'Done now.');
+        }, 400);
+        return { stopReason: 'end_turn' };
+    },
     async work(sessionId) {
         work(sessionId);
         return { stopReason: 'end_turn' };
@@ -238,11 +270,13 @@ const methods = {
         if (options.blabs) throw new Error(`Cannot use ${JSON.stringify(mcpServers)}`);
         const sessionId = `s${nextId++}-${process.pid}`;
         given.set(sessionId, mcpServers);
+        folders.set(sessionId, cwd);
         return { sessionId, ...setup(sessionId) };
     },
     'session/load': ({ sessionId, cwd, mcpServers }) => {
         opened.push(cwd);
         given.set(sessionId, mcpServers);
+        folders.set(sessionId, cwd);
         if (options.forgetful) return null;
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });
         say(sessionId, 'Earlier ');

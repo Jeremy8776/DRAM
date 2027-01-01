@@ -4,7 +4,6 @@
  * ACP v1 does not say when such work is over, so a short silence ends it.
  * shortcut: a longer pause splits one answer into two messages. Upgrade to ACP v2, which sends a state for it.
  */
-import { randomUUID } from 'crypto';
 import { blockText, endLateTurn, startTurn, translateUpdate } from './acp-translate.js';
 import type { ChatFrame, ToolCall, TurnState } from './acp-translate.js';
 
@@ -28,8 +27,8 @@ export class LateTurn {
   private isOver = false;
 
   /** `tools` are the calls of the turn before, because an update names only what changed. */
-  constructor(sessionKey: string, tools: Record<string, ToolCall>, deps: LateTurnDeps) {
-    this.turn = { ...startTurn(`late-${randomUUID()}`, sessionKey).turn, tools };
+  constructor(runId: string, sessionKey: string, tools: Record<string, ToolCall>, deps: LateTurnDeps) {
+    this.turn = { ...startTurn(runId, sessionKey).turn, tools };
     this.deps = deps;
   }
 

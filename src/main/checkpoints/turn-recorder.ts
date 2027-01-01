@@ -1,0 +1,328 @@
+/**
+ * Copies a chat's folder before and after each turn, so that the user can see and undo what the turn changed. An engine
+ * only says when a turn begins and ends. So this works with every agent, and sees what its commands changed too.
+ *
+ * Invariants:
+ * - A turn goes on without copies when they cannot be made. The reason is kept for the user.
+ * - What happened in the folder during a turn counts as the turn's, whoever did it. When DRAM knows of another chat
+ *   there, it says so.
+ * - Nothing is undone while an agent works in the folder.
+ */
+import { createHash } from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
+import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from '../../shared/types/changes.js';
+import { CopyStore, folderSize } from './copy-store.js';
+import type { Copy } from './copy-store.js';
+import { createGit, findGit } from './git-run.js';
+import { folderKey, MAX_AGE_MS, MAX_STORE_BYTES, NoCopies, overlaps, refusal, TAKE_TIMEOUT_MS } from './limits.js';
+import { readTurns, treesOf, writeTurns } from './turn-records.js';
+import type { TurnRecord } from './turn-records.js';
+import { describeFiles, putBack } from './undo.js';
+
+const OFF = 'Copies are turned off in Settings, under Workspace.';
+const NO_GIT = 'DRAM needs git to keep copies, and did not find it on this computer.';
+const FAILED = 'DRAM could not copy the folder. Its log has the details.';
+const GONE = 'DRAM does not have the copies of this turn any more.';
+const BUSY = 'An agent works in this folder now. Wait until it is done, or stop it first.';
+const STOP_CHECK_MS = 100;
+
+export interface RecorderDeps {
+  /** Where the copies go. */
+  place: string;
+  /** DRAM's own data, which is never copied. */
+  data: string;
+  home: string;
+  env: NodeJS.ProcessEnv;
+  getFolder(chatId: string): Promise<string>;
+  isOn(): boolean;
+  send(news: TurnNews): void;
+  debugLog(...args: any[]): void;
+  now?: () => number;
+  timeoutMs?: number;
+}
+
+interface Running {
+  chatId: string;
+  key: string;
+  isMixed: boolean;
+  isLate: boolean;
+  store?: CopyStore;
+  before?: Copy;
+  problem?: string;
+}
+
+export class TurnRecorder {
+  private deps: RecorderDeps;
+  private now: () => number;
+  private running = new Map<string, Running>();
+  private stores = new Map<string, CopyStore>();
+  /** How each chat's last turn left its folder. Work that goes on after the turn starts from there. */
+  private ends = new Map<string, Promise<{ store: CopyStore; copy: Copy } | null>>();
+  /** Folders that took too long. They would make every message wait. */
+  private tooSlow = new Map<string, string>();
+  /** Ends when all copies are deleted. */
+  private life = new AbortController();
+
+  constructor(deps: RecorderDeps) {
+    this.deps = deps;
+    this.now = deps.now ?? Date.now;
+  }
+
+  // ---- Recording -----------------------------------------------------------
+
+  /** Comes back when the agent may start. Never rejects. */
+  async before(chatId: string, turnId: string, isStopped: () => boolean = () => false): Promise<void> {
+    const turn: Running = { chatId, key: '', isMixed: false, isLate: false };
+    if (!this.deps.isOn()) {
+      this.running.set(turnId, { ...turn, problem: OFF });
+      return;
+    }
+    const stop = new AbortController();
+    const watch = setInterval(() => { if (isStopped()) stop.abort(new Error('The turn was stopped.')); }, STOP_CHECK_MS);
+    try {
+      const folder = await fs.realpath(await this.deps.getFolder(chatId));
+      turn.key = folderKey(folder);
+      // Work that went on after the last turn has to be noted before this one starts.
+      await this.ends.get(chatId);
+      this.begin(turnId, turn);
+      const store = await this.storeFor(folder);
+      turn.before = await this.take(store, stop.signal);
+      turn.store = store;
+    } catch (err) {
+      turn.problem = this.explain(err, 'before', turn.key);
+    } finally {
+      clearInterval(watch);
+    }
+  }
+
+  /** The agent goes on after its turn. What it changed until now is not known apart, so the end of the turn counts. */
+  goOn(chatId: string, turnId: string): void {
+    const end = this.ends.get(chatId);
+    if (!end || !this.deps.isOn()) return;
+    const turn: Running = { chatId, key: '', isMixed: false, isLate: true };
+    this.running.set(turnId, turn);
+    void end.then((last) => {
+      const key = last && folderKey(last.store.folder);
+      // Without the store, its copies are gone too.
+      if (!last || !key || this.stores.get(key) !== last.store || !this.running.has(turnId)) return this.running.delete(turnId);
+      Object.assign(turn, { key, store: last.store, before: last.copy });
+      return this.begin(turnId, turn);
+    });
+  }
+
+  /** Never rejects. */
+  async after(turnId: string): Promise<void> {
+    const waiting = this.running.get(turnId);
+    if (!waiting) return;
+    if (waiting.isLate) await this.ends.get(waiting.chatId);
+    const turn = this.running.get(turnId);
+    if (!turn) return;
+    const end = this.finish(turnId, turn);
+    this.ends.set(turn.chatId, end);
+    await end;
+    this.running.delete(turnId);
+  }
+
+  private async finish(id: string, turn: Running): Promise<{ store: CopyStore; copy: Copy } | null> {
+    const { chatId, store, before, isLate } = turn;
+    try {
+      if (!store || !before) throw new NoCopies(turn.problem ?? FAILED);
+      const copy = await this.take(store);
+      await store.inTurn(async () => {
+        const files = (await store.changes(before, copy)).length;
+        if (files === 0) return;
+        const turns = await readTurns(store.place);
+        await writeTurns(store.place, store.folder, [...turns, { id, chatId, at: this.now(), before, after: copy, files, isMixed: turn.isMixed, isLate, undos: [] }]);
+        this.deps.send({ chatId, id, files });
+      });
+      return { store, copy };
+    } catch (err) {
+      const problem = this.explain(err, 'after', turn.key);
+      if (this.running.has(id)) this.deps.send({ chatId, id, files: 0, problem });
+      return null;
+    }
+  }
+
+  private begin(turnId: string, turn: Running): void {
+    for (const other of this.running.values()) {
+      if (other === turn || other.chatId === turn.chatId || !other.key || !overlaps(other.key, turn.key)) continue;
+      other.isMixed = true;
+      turn.isMixed = true;
+    }
+    this.running.set(turnId, turn);
+  }
+
+  private async take(store: CopyStore, stop?: AbortSignal): Promise<Copy> {
+    const late = AbortSignal.timeout(this.deps.timeoutMs ?? TAKE_TIMEOUT_MS);
+    try {
+      return await store.inTurn(() => store.take(AbortSignal.any([late, this.life.signal, ...(stop ? [stop] : [])])));
+    } catch (err) {
+      if (!late.aborted) throw err;
+      const problem = "Copying this chat's folder took too long. Name what you do not need in a .gitignore file there, then start DRAM again.";
+      this.tooSlow.set(folderKey(store.folder), problem);
+      throw new NoCopies(problem);
+    }
+  }
+
+  private explain(err: any, when: string, key: string): string {
+    if (err instanceof NoCopies) return err.message;
+    this.deps.debugLog(`[Copies] No copy ${when} a turn in ${key}:`, err.message);
+    return FAILED;
+  }
+
+  /** Throws `NoCopies` when this folder gets none. */
+  private async storeFor(folder: string): Promise<CopyStore> {
+    const key = folderKey(folder);
+    const reason = refusal(folder, this.deps) ?? this.tooSlow.get(key);
+    if (reason) throw new NoCopies(reason);
+    const program = await findGit(this.deps.env);
+    if (!program) throw new NoCopies(NO_GIT);
+    let store = this.stores.get(key);
+    if (!store) {
+      const name = createHash('sha256').update(key).digest('hex').slice(0, 32);
+      store = new CopyStore(folder, path.join(this.deps.place, name), (place, work) => createGit(program, place, work, this.deps.env));
+      this.stores.set(key, store);
+    }
+    return store;
+  }
+
+  // ---- Looking and undoing -------------------------------------------------
+
+  async list(chatId: string): Promise<ChangesOverview> {
+    if (!this.deps.isOn()) return { turns: [], problem: OFF };
+    try {
+      const store = await this.storeOf(chatId);
+      const turns = (await readTurns(store.place)).filter((turn) => turn.chatId === chatId);
+      return { turns: turns.map(({ id, at, files }) => ({ id, at, files })).reverse(), problem: null };
+    } catch (err) {
+      return { turns: [], problem: err instanceof NoCopies ? err.message : 'DRAM cannot open the folder of this chat.' };
+    }
+  }
+
+  async show(chatId: string, turnId: string): Promise<TurnChanges> {
+    const store = await this.storeOf(chatId);
+    return store.inTurn(async () => {
+      const { id, at, before, after, isMixed, isLate, undos } = await this.find(store, chatId, turnId);
+      return {
+        id, at, isMixed, isLate,
+        files: await describeFiles(store, await store.changes(before, after)),
+        notCopied: [...new Set([...before.notCopied, ...after.notCopied])],
+        canPutBack: undos.at(-1)?.files.length ?? 0
+      };
+    });
+  }
+
+  async lines(chatId: string, turnId: string, file: string): Promise<FileLines> {
+    const store = await this.storeOf(chatId);
+    const { before, after } = await this.find(store, chatId, turnId);
+    return store.lines(before.tree, after.tree, file);
+  }
+
+  /** `paths` is null for the whole turn. `overwrite` holds the `seen` of each later change that the user agreed to lose. */
+  async undo(chatId: string, turnId: string, paths: string[] | null, overwrite: Record<string, string>): Promise<UndoResult> {
+    return this.whenQuiet(chatId, turnId, async (store, turn, save) => {
+      const changes = (await store.changes(turn.before, turn.after)).filter((change) => !paths || paths.includes(change.path));
+      const steps = changes.map(({ path: file, before, after }) => ({ path: file, from: after, to: before }));
+      return putBack(store, steps, overwrite, async (record) => { turn.undos.push(record); await save(); }, this.now);
+    });
+  }
+
+  /** Takes the last undo back. A file that changed since then is left alone. */
+  async redo(chatId: string, turnId: string): Promise<UndoResult> {
+    return this.whenQuiet(chatId, turnId, async (store, turn, save) => {
+      const last = turn.undos.at(-1);
+      if (!last) return { done: [], left: [] };
+      const steps = last.files.map(({ path: file, before, after }) => ({ path: file, from: after, to: before }));
+      const result = await putBack(store, steps, {}, async () => { }, this.now);
+      // With files left, it stays, so that the user can try those again.
+      if (result.left.length === 0) turn.undos.pop();
+      await save();
+      return result;
+    });
+  }
+
+  private async whenQuiet(chatId: string, turnId: string, change: (store: CopyStore, turn: TurnRecord, save: () => Promise<void>) => Promise<UndoResult>): Promise<UndoResult> {
+    const store = await this.storeOf(chatId);
+    return store.inTurn(async () => {
+      const key = folderKey(store.folder);
+      if ([...this.running.values()].some((turn) => turn.key && overlaps(turn.key, key))) throw new NoCopies(BUSY);
+      const turns = await readTurns(store.place);
+      const turn = turns.find((each) => each.id === turnId && each.chatId === chatId);
+      if (!turn) throw new NoCopies(GONE);
+      return change(store, turn, () => writeTurns(store.place, store.folder, turns));
+    });
+  }
+
+  private async storeOf(chatId: string): Promise<CopyStore> {
+    return this.storeFor(await fs.realpath(await this.deps.getFolder(chatId)));
+  }
+
+  private async find(store: CopyStore, chatId: string, turnId: string): Promise<TurnRecord> {
+    const turn = (await readTurns(store.place)).find((each) => each.id === turnId && each.chatId === chatId);
+    if (!turn) throw new NoCopies(GONE);
+    return turn;
+  }
+
+  // ---- Keeping it small ----------------------------------------------------
+
+  size(): Promise<number> {
+    return folderSize(this.deps.place);
+  }
+
+  async deleteAll(): Promise<void> {
+    this.life.abort(new Error('All copies were deleted.'));
+    this.life = new AbortController();
+    this.running.clear();
+    this.ends.clear();
+    const stores = [...this.stores.values()];
+    this.stores.clear();
+    await Promise.all(stores.map((store) => store.inTurn(async () => { })));
+    await fs.rm(this.deps.place, { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  /** The user deleted the chat. */
+  async forgetChat(folder: string, chatId: string): Promise<void> {
+    await this.trim(await this.storeFor(await fs.realpath(folder)), (turn) => turn.chatId !== chatId);
+  }
+
+  /** Removes what is too old or too much. Once after each start is enough. */
+  async cleanUp(): Promise<void> {
+    for (const name of await fs.readdir(this.deps.place).catch(() => [])) {
+      const place = path.join(this.deps.place, name);
+      try {
+        const { folder } = JSON.parse(await fs.readFile(path.join(place, 'turns.json'), 'utf8').catch(() => '{}'));
+        const program = await findGit(this.deps.env);
+        if (typeof folder !== 'string' || !program) continue;
+        const store = this.stores.get(folderKey(folder)) ?? new CopyStore(folder, place, (git, work) => createGit(program, git, work, this.deps.env));
+        this.stores.set(folderKey(folder), store);
+        await this.trim(store, (turn) => turn.at > this.now() - MAX_AGE_MS);
+      } catch (err) {
+        this.deps.debugLog('[Copies] Could not clean up:', err.message);
+      }
+    }
+  }
+
+  private trim(store: CopyStore, keep: (turn: TurnRecord) => boolean): Promise<void> {
+    return store.inTurn(async () => {
+      const all = await readTurns(store.place);
+      let turns = all.filter(keep);
+      const isInUse = () => [...this.running.values()].some((turn) => turn.store === store || turn.key === folderKey(store.folder));
+      const isTooBig = async () => await store.size() > MAX_STORE_BYTES;
+      if (turns.length === all.length && !await isTooBig()) return;
+      for (;;) {
+        // A turn that runs now needs its first copy, which is not in the list yet.
+        if (isInUse()) return;
+        if (turns.length === 0) {
+          this.stores.delete(folderKey(store.folder));
+          await fs.rm(store.place, { recursive: true, force: true, maxRetries: 3 });
+          return;
+        }
+        await writeTurns(store.place, store.folder, turns);
+        await store.clean(new Set(treesOf(turns)));
+        if (!await isTooBig()) return;
+        turns = turns.slice(Math.ceil(turns.length / 2));
+      }
+    });
+  }
+}

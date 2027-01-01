@@ -5,6 +5,7 @@
  * time. What was added since the request stays, below the saved messages, with its stop button.
  */
 import { hasWork, readParts } from '../../shared/message-parts.js';
+import type { ReplyChanges } from '../../shared/types/changes.js';
 import type { MessagePart } from '../../shared/types/message-parts.js';
 import { addMessageTo, clearMessages, renderMessage } from './renderer.js';
 import { elements } from './elements.js';
@@ -19,13 +20,13 @@ export function expectHistory() {
 }
 
 /**
- * An engine that remembers only the words must not make DRAM forget the work.
+ * An engine that remembers only the words must not make DRAM forget the work, or what the turn changed.
  * shortcut: a reply without words, or with other words than DRAM showed, loses its record here.
  */
-function workOf(text: string, parts: MessagePart[], withWork: any[]): MessagePart[] {
-    if (hasWork(parts)) return parts;
-    const at = withWork.findIndex((msg) => msg.content.trim() === text.trim());
-    return at < 0 ? parts : withWork.splice(at, 1)[0].parts;
+function recordOf(text: string, parts: MessagePart[], withRecord: any[]): { parts: MessagePart[]; changes?: ReplyChanges } {
+    const at = withRecord.findIndex((msg) => msg.content.trim() === text.trim());
+    const known = at < 0 ? null : withRecord.splice(at, 1)[0];
+    return { parts: hasWork(parts) || !known ? parts : known.parts, changes: known?.changes };
 }
 
 /** Opening a saved chat failed. Without this, the user would look at an empty chat and not know why. */
@@ -48,12 +49,12 @@ export function showHistory(saved: any[], chatId: string | null = null) {
 
     // No engine's history holds a reply that is still growing.
     const added = state.messages.filter((msg) => !shown.has(msg) || msg.streaming);
-    const withWork = state.messages.filter((msg) => hasWork(msg.parts) && !added.includes(msg));
+    const withRecord = state.messages.filter((msg) => (hasWork(msg.parts) || msg.changes) && msg.role === 'assistant' && !added.includes(msg));
     clearMessages({ keepTyping: true });
     for (const { role, content, parts } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
         const text = Array.isArray(content) ? content.map((part) => part.text || part).join('') : String(content || '');
-        addMessageTo(sessionKey, role, text, { scroll: false, parts: role === 'assistant' ? workOf(text, readParts(parts), withWork) : undefined });
+        addMessageTo(sessionKey, role, text, { scroll: false, ...(role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : {}) });
     }
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {

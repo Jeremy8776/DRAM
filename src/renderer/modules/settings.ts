@@ -3,6 +3,7 @@
  */
 import { elements } from './elements.js';
 import { state } from './state.js';
+import { showCopies } from '../components/settings/copies.js';
 import { renderModelOptions, renderLocalModelOptions } from '../components/settings/utils.js';
 import { refreshMainDisplay } from './rate-limits.js';
 import { isWhatsappOutboundEnabled } from './whatsapp-outbound.js';
@@ -474,6 +475,7 @@ export async function syncSettingsPageUI() {
         const settingAdvancedDash = document.getElementById('setting-advanced-mode');
         const settingChatSound = document.getElementById('setting-chat-sound') as HTMLSelectElement | null;
         if (settingChatSound) settingChatSound.value = getSetting('interface.chatSound') || 'silent';
+        showCopies(getSetting('interface.keepCopies') !== false);
         if (settingTrayDash) settingTrayDash.checked = getSetting('settings.minimizeToTray') || false;
         if (settingAdvancedDash) {
             const advanced = getSetting('settings.advancedMode') || false;

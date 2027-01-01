@@ -87,7 +87,7 @@ export function showRunActivity() {
 function replyOf(runId, session, isOnScreen) {
     let reply = replies.get(runId);
     if (!reply) {
-        reply = { id: crypto.randomUUID(), role: 'assistant', content: '', streaming: true, parts: [], meta: {} };
+        reply = { id: crypto.randomUUID(), runId, role: 'assistant', content: '', streaming: true, parts: [], meta: {} };
         if (runId) replies.set(runId, reply);
         session.messages.push(reply);
         if (isOnScreen) renderMessage(reply);

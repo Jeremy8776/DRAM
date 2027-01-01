@@ -13,7 +13,9 @@ import { state } from '../modules/state.js';
 import { isWaiting } from '../modules/turns.js';
 import { addSystemMessage } from '../modules/utils.js';
 import { showAgents } from './agents-window.js';
+import { toggleChanges } from './changes-panel.js';
 import { showChoiceDialog } from './dialog-choice.js';
+import { add } from './dialog-utils.js';
 import { showToast } from './dialog-toast.js';
 import { showSavedChats } from './saved-chats.js';
 
@@ -85,6 +87,10 @@ function render() {
     bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${chat.started ? '. Press to add or manage agents' : ''}${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, chat.started, () => chooseAgent(chat.id), showAgents));
     if (engine?.usesFolder) {
         bar.append(makeButton('Folder', lastPart(folder), folder, chat.started, () => chooseFolder(chat.id, folder)));
+        const changes = add(bar, 'button', 'chat-bar-button chat-bar-changes', 'Changes') as HTMLButtonElement;
+        changes.type = 'button';
+        changes.title = 'Show what each turn changed in the folder, and undo it';
+        changes.addEventListener('click', () => toggleChanges(chat.id));
     }
 }
 
