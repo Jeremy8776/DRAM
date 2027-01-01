@@ -21,13 +21,13 @@
 .stat-value {
     font-size: 1.5rem;
     font-weight: 600;
-    color: var(--primary);
+    color: var(--accent);
     font-family: var(--font-mono);
 }
 
 .stat-label {
     font-size: 0.75rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-top: var(--space-1);
@@ -64,7 +64,7 @@
 
 .memory-result-content {
     font-size: 0.85rem;
-    color: var(--text);
+    color: var(--text-primary);
     line-height: 1.5;
     margin-bottom: var(--space-2);
 }
@@ -73,11 +73,11 @@
     display: flex;
     justify-content: space-between;
     font-size: 0.75rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .memory-score {
-    color: var(--primary);
+    color: var(--accent);
     font-family: var(--font-mono);
 }
 

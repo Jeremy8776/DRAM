@@ -154,6 +154,8 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 /* Main Panel Content */
 .dashboard-main {
     flex: 1;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     background: #000;
@@ -164,6 +166,8 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* The page does not move when a tab is long enough to scroll. */
+    scrollbar-gutter: stable;
 }
 
 .settings-header {
@@ -195,7 +199,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .settings-content {
     overflow: visible;
-    padding: var(--space-5) var(--space-6) var(--space-7);
+    padding: var(--space-5) var(--layout-page-content-x) var(--space-7);
     width: 100%;
     max-width: none;
     margin: 0;
@@ -301,8 +305,8 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 .mono-input {
     width: 100%;
     background: rgba(10, 10, 12, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
     color: var(--text-primary);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -472,4 +476,34 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     border: none;
     box-shadow: none;
     animation: none;
+}
+
+/* Beside the page there is no room for the list of tabs, so it goes above. */
+@media (max-width: 640px) {
+    .settings-shell {
+        flex-direction: column;
+    }
+
+    .dashboard-sidebar {
+        flex-flow: row wrap;
+        width: 100%;
+        padding: var(--space-2) var(--layout-page-content-x);
+        border-right: 0;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dashboard-sidebar :is(.sidebar-label, .dashboard-sidebar-footer),
+    .dashboard-nav-item::before,
+    .platform-win32 .settings-view::before {
+        display: none;
+    }
+
+    .dashboard-nav-item {
+        padding: 6px var(--space-2);
+        border-radius: var(--radius-control);
+    }
+
+    .dashboard-nav-item.active {
+        background: var(--accent-glow);
+    }
 }

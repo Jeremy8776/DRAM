@@ -17,7 +17,7 @@
 
 .log-output {
     flex: 1;
-    background: var(--bg);
+    background: var(--bg-base);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: var(--space-2);
@@ -33,7 +33,7 @@
 }
 
 .log-line.info {
-    color: var(--text);
+    color: var(--text-primary);
 }
 
 .log-line.warn {
@@ -45,7 +45,7 @@
 }
 
 .log-line.debug {
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .log-status {
@@ -53,14 +53,14 @@
     align-items: center;
     gap: var(--space-2);
     font-size: 0.8rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .log-status .indicator {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--text-muted);
+    background: var(--text-secondary);
 }
 
 .log-status .indicator.streaming {

@@ -247,7 +247,7 @@
     color: var(--text-primary) !important;
     font-family: var(--font-mono) !important;
     font-size: 13px !important;
-    padding: var(--space-8) !important;
+    padding: var(--layout-page-content-x) !important;
     resize: none !important;
     outline: none !important;
     line-height: 1.8 !important;
@@ -271,21 +271,30 @@
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
 }
 
-/* Scrollbar refinement */
-.code-editor::-webkit-scrollbar {
-    width: 12px;
-}
+/* Beside the editor there is no room for the list of files, so it goes above. */
+@media (max-width: 640px) {
+    .memory-dam-container {
+        flex-direction: column;
+    }
 
-.code-editor::-webkit-scrollbar-track {
-    background: transparent;
-}
+    .memory-browser {
+        width: 100%;
+        max-height: 30vh;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-subtle);
+    }
 
-.code-editor::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.05);
-    border: 4px solid var(--bg-base);
-    border-radius: 10px;
-}
+    .browser-footer {
+        margin-top: var(--space-2);
+        padding: var(--space-2) var(--layout-pane-nav-x) 0;
+    }
 
-.code-editor::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.1);
+    .platform-win32 .memory-viewport::before {
+        display: none;
+    }
+
+    .editor-header {
+        flex-wrap: wrap;
+        gap: var(--space-3);
+    }
 }

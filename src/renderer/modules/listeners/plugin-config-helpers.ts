@@ -84,7 +84,7 @@ export function buildConfigContent(req, _pluginId) {
                 <input type="password" id="config-token" class="mono-input" placeholder="${escapeHtml(req.placeholder)}">
                 <p class="setting-description" style="white-space: pre-wrap;">${escapeHtml(req.instructions)}</p>
             </div>
-            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
         `;
     }
 
@@ -99,8 +99,8 @@ export function buildConfigContent(req, _pluginId) {
             <button class="tactile-btn primary oauth-btn" type="button" data-provider="${escapeHtml(req.provider || '')}">
                 Connect ${escapeHtml(req.provider || 'Provider')}
             </button>
-            <div class="setting-description" id="oauth-status" style="margin-top: 8px; font-size: 11px; color: var(--text-muted);"></div>
-            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted); margin-top: 12px;">Documentation: <a href="#" id="oauth-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+            <div class="setting-description" id="oauth-status" style="margin-top: 8px; font-size: 11px; color: var(--text-secondary);"></div>
+            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary); margin-top: 12px;">Documentation: <a href="#" id="oauth-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
         `;
     }
 
@@ -115,7 +115,7 @@ export function buildConfigContent(req, _pluginId) {
             </div>
         `).join('') + `
             <p class="setting-description" style="white-space: pre-wrap;">${escapeHtml(req.instructions)}</p>
-            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
         `;
     }
 
@@ -126,7 +126,7 @@ export function buildConfigContent(req, _pluginId) {
                 <button class="tactile-btn primary" id="cli-run-btn" data-cli-command="${escapeHtml(req.cliCommand)}">
                     ${escapeHtml(req.cliLabel || 'Run Setup')}
                 </button>
-                <div class="setting-description" id="cli-status" style="margin-top: 8px; font-size: 11px; color: var(--text-muted);"></div>
+                <div class="setting-description" id="cli-status" style="margin-top: 8px; font-size: 11px; color: var(--text-secondary);"></div>
             `
             : '';
         return `
@@ -138,7 +138,7 @@ export function buildConfigContent(req, _pluginId) {
             </div>
             ${cliHint}
             ${cliButton}
-            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted);">Documentation: <a href="#" id="cli-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary);">Documentation: <a href="#" id="cli-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
         `;
     }
 
@@ -148,8 +148,8 @@ export function buildConfigContent(req, _pluginId) {
                 <div id="qr-container" style="width: 200px; height: 200px; background: #fff; border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 12px; border: 1px solid var(--border);">
                     <span class="muted" style="color: #666; font-size: 11px; text-align: center;">Click "Generate QR" to link this account</span>
                 </div>
-                <p class="setting-description" style="text-align: center; font-size: 11px; color: var(--text-muted);">${escapeHtml(req.instructions)}</p>
-                ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted); margin-top: -8px;">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+                <p class="setting-description" style="text-align: center; font-size: 11px; color: var(--text-secondary);">${escapeHtml(req.instructions)}</p>
+                ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary); margin-top: -8px;">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
                 <div id="qr-status" style="font-size: 11px; font-weight: 500; height: 16px; color: var(--accent);"></div>
                 <button class="tactile-btn primary" id="generate-qr-btn">Generate QR Code</button>
                 <div id="qr-loader" class="qr-spinner" style="display: none;"></div>
@@ -173,11 +173,11 @@ export function buildConfigContent(req, _pluginId) {
             <div class="input-group" style="flex-direction: column; gap: 8px; margin-bottom: 12px;">
                 <label class="setting-label">${escapeHtml(req.label || 'Upload File')}</label>
                 <button class="tactile-btn secondary file-upload-btn" type="button">Select JSON File</button>
-                <div class="setting-description" id="file-status" style="font-size: 11px; color: var(--text-muted);">No file selected</div>
+                <div class="setting-description" id="file-status" style="font-size: 11px; color: var(--text-secondary);">No file selected</div>
             </div>
             ${extraFields}
             <p class="setting-description" style="white-space: pre-wrap;">${escapeHtml(req.instructions || '')}</p>
-            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-muted);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
+            ${req.docsUrl ? `<p style="font-size: 12px; color: var(--text-secondary);">Documentation: <a href="#" id="config-docs-link" style="color: var(--accent);">${escapeHtml(req.docsUrl)}</a></p>` : ''}
         `;
     }
 

@@ -47,7 +47,7 @@
 
 .health-icon.unknown {
     background: var(--bg-hover);
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .health-info {
@@ -57,13 +57,13 @@
 
 .health-name {
     font-weight: 500;
-    color: var(--text);
+    color: var(--text-primary);
     font-size: 0.9rem;
 }
 
 .health-message {
     font-size: 0.8rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     margin-top: 2px;
 }
 

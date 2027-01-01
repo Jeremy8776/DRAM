@@ -1,7 +1,7 @@
 /**
  * Gateway Settings Tab (OpenClaw Management)
  */
-import { renderInput, renderSecureKey, renderSwitch, renderSection } from '../../../modules/ui-components.js';
+import { renderActionButton, renderInput, renderSecureKey, renderSwitch, renderSection } from '../../../modules/ui-components.js';
 
 export function renderGatewayTab() {
     const handshakeContent = `
@@ -18,11 +18,12 @@ export function renderGatewayTab() {
         description: 'System-level handshake credentials.',
         placeholder: '••••••••••••••••'
     })}
-    <div style="margin: -12px 0 24px 0; padding-right: 2px; text-align: right;">
-        <button class="tactile-btn sm secondary" id="btn-rotate-token" style="font-size: 0.75rem; padding: 4px 10px; opacity: 0.8;">
-            Rotate Token
-        </button>
-    </div>
+        ${renderActionButton({
+        id: 'btn-rotate-token',
+        label: 'New Token',
+        description: 'Replaces the token above with a new one.',
+        actionLabel: 'Rotate Token'
+    })}
         <div class="settings-control">
             <div class="control-label">
                 <span class="label-text">Vault Credentials</span>

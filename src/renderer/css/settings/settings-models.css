@@ -25,8 +25,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--primary);
-    color: var(--text);
+    background: var(--accent);
+    color: var(--text-primary);
     border-radius: 50%;
     font-size: 0.75rem;
     font-weight: 600;
@@ -37,7 +37,7 @@
     flex: 1;
     font-family: var(--font-mono);
     font-size: 0.85rem;
-    color: var(--text);
+    color: var(--text-primary);
 }
 
 .fallback-actions {
@@ -53,15 +53,15 @@
     justify-content: center;
     background: transparent;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .fallback-btn:hover {
     background: var(--bg-hover);
-    color: var(--text);
+    color: var(--text-primary);
 }
 
 .fallback-btn.remove:hover {
