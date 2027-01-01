@@ -13,12 +13,13 @@ npm run dev
 npm run lint
 npm run test
 npm run check:loc
+npm run check:agnostic
 ```
 
 ## Contribution Guidelines
 
-- Keep changes modular and scoped.
-- Preserve [OpenClaw](https://github.com/openclaw/openclaw) compatibility.
+- Meet the five rules in [ETHOS.md](ETHOS.md).
+- Keep changes scoped, and keep existing backends working.
 - Avoid introducing large files or unrelated refactors in feature PRs.
 - Include tests when behavior changes.
 - Update docs for user-visible or architecture-impacting changes.

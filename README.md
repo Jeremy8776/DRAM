@@ -6,7 +6,8 @@
 [![Linux](https://img.shields.io/badge/Linux-Installer-FCC624?logo=linux&logoColor=black)](https://github.com/Jeremy8776/DRAM/releases/latest)
 [![All Assets](https://img.shields.io/badge/All-Release_Assets-7c3aed)](https://github.com/Jeremy8776/DRAM/releases/latest)
 
-DRAM is the runtime orchestration layer for the DataCert local AI stack.
+DRAM is one front end for any AI agent: modular, agnostic, shared, and easy to make your own.
+It is also the runtime orchestration layer for the DataCert local AI stack.
 It manages API daemons, local models, hosted model calls, routing, logs, queues, and process health while preserving [OpenClaw][openclaw-repo] as an external engine.
 
 > [!IMPORTANT]
@@ -38,9 +39,12 @@ See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the system boundaries.
 
 ## Mission
 
-- Preserve [OpenClaw][openclaw-repo] as the external engine.
-- Add a production-grade desktop surface on top.
-- Keep security, local control, and modularity as first-class constraints.
+- Be the front end for whichever agent you choose. [OpenClaw][openclaw-repo] works today and more are on the [roadmap](TODO.md).
+- Combine the best ideas from other agent tools in one polished place.
+- Let you change themes, layout, commands and panels without forking DRAM.
+- Keep security and local control as first-class constraints.
+
+The rules behind this are in [docs/ETHOS.md](docs/ETHOS.md).
 
 ## At a Glance
 

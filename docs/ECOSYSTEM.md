@@ -14,7 +14,7 @@ The short version:
 
 ## DRAM's Boundary
 
-DRAM owns execution for the ecosystem:
+DRAM is the front end for every agent in the stack (see [ETHOS.md](ETHOS.md)). It owns execution for the ecosystem:
 
 - model/API daemon lifecycle
 - local runtime health

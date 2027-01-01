@@ -6,6 +6,8 @@ Other Backends: Ollama agents, HTTP daemons and CLI tools are in progress and ca
 Summary:
 DRAM is an Electron desktop interface for local AI agents. It provides chat, canvas, voice, file workflows, and secure local controls. It runs OpenClaw today and is being extended to other agents through a backend registry.
 
+Ethos (docs/ETHOS.md, read before changing anything): modular, agnostic, shared, polished, yours.
+
 Key Properties:
 - Local-first desktop architecture
 - Security-focused process and IPC boundaries

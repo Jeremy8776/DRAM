@@ -36,3 +36,6 @@ jobs:
 
       - name: LOC policy
         run: npm run check:loc
+
+      - name: Agnostic interface
+        run: npm run check:agnostic

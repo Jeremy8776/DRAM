@@ -6,9 +6,30 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by `ollama launch <agent>`, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* The registry, switcher IPC and preload API work and have tests. OpenClaw is the only registered engine. Next: translate DRAM's chat protocol in one adapter, register it in `register-backends.ts`, then build the sidebar selector.
+> *Current Step (01/01/2027):* The registry, switcher IPC and preload API work and have tests. OpenClaw is the only registered engine. Next: stage 1 of the order of work below.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
+
+## Order of Work (from docs/ETHOS.md)
+
+Each stage is usable on its own. Finish one before starting the next.
+
+1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter replaces `ollama-agent-backend.ts` and `ndjson-stream-backend.ts`.
+   - [ ] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
+   - [ ] Prove it with Hermes first. `hermes acp` answered an ACP handshake on 01/01/2027. No chat has been tested yet.
+   - [ ] List agents from the public ACP registry (46 on 01/01/2027). Ask before installing or running one.
+   - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
+   - [ ] Start the selected engine at launch, not always OpenClaw.
+2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
+   - [ ] Backend picker in the sidebar, with availability.
+   - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
+   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. Target: 0.
+3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
+   - [ ] Themes first: one file of tokens, live preview, reload on save, contrast check, reset.
+   - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
+   - [ ] Safe mode that starts without user files.
+4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them.
+5. [ ] **The highlights.** Hand over a conversation between agents, compare two agents, session tree, one review view, comment on canvas and diffs, skills suggested from finished work.
 
 ## P0 - Critical Bug Fixes (Blockers)
 
@@ -61,9 +82,7 @@ This list is prioritized for mission-critical readiness: secure-by-default behav
   - [x] Build `ollama-agent-backend.ts` to manage the lifecycle of `ollama launch` subprocesses.
   - [x] Build `http-rest-backend.ts` for OpenAI-compatible HTTP daemons (Hermes, LocalAI).
   - [x] Build `ndjson-stream-backend.ts` for stdout-streaming CLI tools.
-  - [ ] Translate chat for the three non-OpenClaw adapters. The renderer sends `chat.send` with `sessionKey` and `message` and expects gateway `chat` events back. The adapters read `params.messages` and return `{ text }`.
-  - [ ] Check that `ollama launch <agent>` can be driven this way at all. The adapter assumes the agent answers on Ollama's `/api/chat`, which is untested.
-  - [ ] Register each adapter in `register-backends.ts` once it works.
+  - [ ] Replace the Ollama and NDJSON drafts with one ACP adapter (stage 1 above). They guess each tool's protocol and do not work yet.
 
 - [x] **Refactor `src/main/ipc-bridge.ts`**
   - [x] Decouple `socket:connect`, `socket:send`, and `socket:status` from the hardcoded WebSocket implementation.
