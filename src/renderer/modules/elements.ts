@@ -105,9 +105,6 @@ export function refreshElements() {
     // Devices Tab
     elements.deviceRegistry = document.getElementById('device-registry');
 
-    // Cron Tab
-    elements.cronRegistry = document.getElementById('cron-registry');
-
     // Logs Tab
     elements.btnStartLogs = document.getElementById('btn-start-logs');
     elements.btnStopLogs = document.getElementById('btn-stop-logs');

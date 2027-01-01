@@ -8,6 +8,7 @@ import { backendRegistry } from '../engine/backends/backend-registry.js';
 import { getDramEngine } from '../engine/core.js';
 import { registerPluginHandlers } from './plugins.js';
 import { registerDeviceHandlers } from './devices.js';
+import { registerScheduleHandlers } from './schedules.js';
 import { registerSystemHandlers } from './system.js';
 import { registerChannelHandlers } from './channels.js';
 import { registerSkillsHandlers } from './skills.js';
@@ -115,6 +116,7 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
     registerChannelHandlers(ipc, internalRequest);
     registerSkillsHandlers(ipc, internalRequest, secureStorage);
     registerDeviceHandlers(ipc, internalRequest);
+    registerScheduleHandlers(ipc, internalRequest, () => backendRegistry.getCurrentEngine()?.name ?? null);
     registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog);
     registerTtsHandlers(ipc, internalRequest);
     registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog);

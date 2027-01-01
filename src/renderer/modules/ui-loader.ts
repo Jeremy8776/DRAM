@@ -139,7 +139,6 @@ export async function loadUiComponents() {
         channels: [],
         skills: [],
         devices: [],
-        cronJobs: [],
         memoryStatus: {},
         healthChecks: []
     };
@@ -181,7 +180,6 @@ export async function loadUiComponents() {
                     withTimeout(window.dram.util.getSkills(), 15000, []),
                     withTimeout(window.dram.util.getChannels(), 5000, []),
                     withTimeout(window.dram.util.getDevices(), 5000, []),
-                    withTimeout(window.dram.util.getCronJobs(), 5000, []),
                     withTimeout(window.dram.util.getMemoryStatus(), 5000, {}),
                     withTimeout(window.dram.util.getHealth(), 5000, [])
                 ]);
@@ -191,9 +189,8 @@ export async function loadUiComponents() {
                 settingsData.skills = results[2].status === 'fulfilled' ? (results[2].value || []) : [];
                 settingsData.channels = results[3].status === 'fulfilled' ? (results[3].value || []) : [];
                 settingsData.devices = results[4].status === 'fulfilled' ? (results[4].value || []) : [];
-                settingsData.cronJobs = results[5].status === 'fulfilled' ? (results[5].value || []) : [];
-                settingsData.memoryStatus = results[6].status === 'fulfilled' ? (results[6].value || {}) : {};
-                const rawHealth = results[7].status === 'fulfilled' ? results[7].value : null;
+                settingsData.memoryStatus = results[5].status === 'fulfilled' ? (results[5].value || {}) : {};
+                const rawHealth = results[6].status === 'fulfilled' ? results[6].value : null;
                 settingsData.healthChecks = normalizeHealthChecks(rawHealth);
 
                 console.log('UI: Data fetch complete:', {

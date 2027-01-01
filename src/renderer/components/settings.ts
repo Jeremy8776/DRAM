@@ -25,7 +25,6 @@ export function renderSettingsPage({
     channels = [],
     skills = [],
     devices = [],
-    cronJobs = [],
     memoryStatus = {},
     healthChecks = []
 } = {}) {
@@ -90,7 +89,7 @@ export function renderSettingsPage({
                     ${renderSkillsTab(skills)}
                     ${renderGatewayTab()}
                     ${renderDaemonTab()}
-                    ${renderCronTab(cronJobs)}
+                    ${renderCronTab()}
                     ${renderLogsTab()}
                     ${renderMemoryTabContent(memoryStatus)}
                     ${renderHealthTab(healthChecks)}

@@ -78,41 +78,6 @@ test('util:searchMemory returns empty array on internal request failure', async 
     assert.deepEqual(results, []);
 });
 
-test('util:getCronJobs normalizes cron list payload', async () => {
-    const { harness } = createSystemFixture(async (method) => {
-        assert.equal(method, 'cron.list');
-        return {
-            ok: true,
-            data: {
-                jobs: [
-                    {
-                        jobId: 'nightly',
-                        jobName: 'Nightly Check',
-                        cron: '0 2 * * *',
-                        cmd: 'status',
-                        enabled: true,
-                        lastRunAt: '2026-02-10T02:00:00.000Z',
-                        nextRunAt: '2026-02-11T02:00:00.000Z'
-                    }
-                ]
-            }
-        };
-    });
-
-    const jobs = await harness.invoke('util:getCronJobs');
-    assert.deepEqual(jobs, [
-        {
-            id: 'nightly',
-            name: 'Nightly Check',
-            schedule: '0 2 * * *',
-            command: 'status',
-            enabled: true,
-            lastRun: '2026-02-10T02:00:00.000Z',
-            nextRun: '2026-02-11T02:00:00.000Z'
-        }
-    ]);
-});
-
 test('util:getMemoryStatus returns fallback values when backend fails', async () => {
     const { harness } = createSystemFixture(async () => ({ ok: false, error: { message: 'offline' } }));
     const originalError = console.error;

@@ -1,6 +1,6 @@
 /**
  * DRAM IPC - System Handlers
- * Cron, memory, health, logs, and system status.
+ * Memory, health, logs, and system status.
  */
 import { validateString } from '../ipc-validation.js';
 import { subscribeLogStream } from '../log-bus.js';
@@ -75,51 +75,6 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
                 update: (msg) => debugLog(`[OAuth] ${msg}`),
                 stop: (msg) => debugLog(`[OAuth] ${msg || 'done'}`)
             };
-        }
-    });
-
-    /**
-     * Get scheduled cron jobs
-     */
-    ipc.handle('util:getCronJobs', async () => {
-        try {
-            const result = await internalRequest('cron.list');
-            if (!result?.ok) {
-                throw new Error(result?.error?.message || 'Failed to fetch cron jobs');
-            }
-            const data = result.data;
-            // Handle various response formats
-            const jobs = data?.jobs || data?.cronJobs || data || [];
-            if (!Array.isArray(jobs)) return [];
-
-            return jobs.map(j => ({
-                id: j.id || j.jobId || 'unknown',
-                name: j.name || j.jobName || j.id || 'Unknown',
-                schedule: j.schedule || j.cron || '',
-                command: j.command || j.cmd || '',
-                enabled: j.enabled !== false,
-                lastRun: j.lastRun || j.lastRunAt || null,
-                nextRun: j.nextRun || j.nextRunAt || null
-            }));
-        } catch (err) {
-            console.error('util:getCronJobs error:', err);
-            return { error: err.message, jobs: [] };
-        }
-    });
-
-    ipc.handle('util:toggleCronJob', async (_event, jobId, enabled) => {
-        try {
-            validateString(jobId, 100);
-            if (enabled) {
-                const runResult = await internalRequest('cron.run', { id: jobId });
-                if (!runResult?.ok) {
-                    throw new Error(runResult?.error?.message || 'Failed to run cron job');
-                }
-            }
-            return true;
-        } catch (err) {
-            console.error('util:toggleCronJob error:', err);
-            throw err;
         }
     });
 

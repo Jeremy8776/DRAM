@@ -237,28 +237,6 @@ export function setupUtilListeners(on) {
 
 
 
-    // ===== Cron Toggle Handlers =====
-    document.addEventListener('change', async (e) => {
-        if (e.target.classList.contains('cron-toggle')) {
-            if (e.target.closest('.wizard-modal')) return;
-            const jobId = e.target.dataset.jobId;
-            const jobName = e.target.closest('.cron-item')?.querySelector('.cron-name')?.textContent || jobId;
-            const enabled = e.target.checked;
-            try {
-                await window.dram.util.toggleCronJob(jobId, enabled);
-                showToast({
-                    message: `Cron job "${jobName}" ${enabled ? 'enabled' : 'disabled'}`,
-                    type: enabled ? 'success' : 'warning'
-                });
-            } catch (err) {
-                console.error('Cron toggle error:', err);
-                e.target.checked = !enabled;
-                addSystemMessage(elements, humanizeError(err));
-                showToast({ message: humanizeError(err), type: 'error' });
-            }
-        }
-    });
-
     // ===== Log Streaming Handlers =====
     let logCleanup = null;
     const MAX_LOG_LINES = 1000;
