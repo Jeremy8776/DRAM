@@ -14,6 +14,7 @@ const waiting = new Map();
 const cancels = new Map();
 let nextId = 1;
 let prompts = 0;
+const opened = [];
 const ask = (method, params) => new Promise((resolve) => {
     const id = `agent-${nextId++}`;
     waiting.set(id, resolve);
@@ -60,6 +61,10 @@ const behaviours = {
         process.stderr.write(`answer:${JSON.stringify(answer)}\n`);
         return { stopReason: 'cancelled' };
     },
+    async where(sessionId) {
+        say(sessionId, JSON.stringify({ started: process.cwd(), opened }));
+        return { stopReason: 'end_turn' };
+    },
     async pid(sessionId) {
         say(sessionId, String(process.pid));
         return { stopReason: 'end_turn' };
@@ -89,11 +94,13 @@ const methods = {
         agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
         authMethods: []
     }),
-    'session/new': () => {
+    'session/new': ({ cwd }) => {
+        opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
         return { sessionId: `s${nextId++}-${process.pid}` };
     },
-    'session/load': ({ sessionId }) => {
+    'session/load': ({ sessionId, cwd }) => {
+        opened.push(cwd);
         if (options.forgetful) return null;
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });
         say(sessionId, 'Earlier ');

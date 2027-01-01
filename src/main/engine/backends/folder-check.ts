@@ -1,0 +1,214 @@
+/**
+ * Looks at a folder before an agent opens it, and asks the user about files that can run something there.
+ *
+ * Invariants:
+ * - A file is passed without a question only when the user approved exactly this content before.
+ * - A file that cannot be read is asked about every time. It is never passed and never remembered.
+ * - Approvals are kept in DRAM's own data, never in the project.
+ *
+ * This is a check, not a guarantee: it knows the files in `folder-watch-list.ts` and no others, and a
+ * file can still change after an agent has opened the folder.
+ */
+import { createHash } from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
+import { shorten, visible } from './acp-permission.js';
+import type { PermissionQuestion } from './acp-permission.js';
+import { HARMLESS_GIT_SETTINGS, WATCHED_GIT, WATCHED_PATHS } from './folder-watch-list.js';
+
+const MAX_FILE_BYTES = 1_000_000;
+const MAX_FILES_PER_FOLDER = 200;
+const EXCERPT_LINES = 12;
+const EXCERPT_CHARS = 1_200;
+const MAX_APPROVALS = 2_000;
+const OPEN = 'open';
+
+export interface FolderApprovals {
+  /** The SHA-256 that the user approved for this file, or null. */
+  get(file: string): string | null;
+  add(hashes: Record<string, string>): Promise<unknown>;
+}
+
+export interface FolderFinding {
+  file: string;
+  why: string;
+  /** What can run, word for word. */
+  text: string;
+  /** Null when the file could not be read, so nothing about it can be remembered. */
+  hash: string | null;
+  isChanged: boolean;
+}
+
+type Ask = (question: PermissionQuestion) => Promise<string | null>;
+
+export interface FolderGuard {
+  /** True when the agent may open the folder. */
+  allow(folder: string, agentName: string, ask: Ask, signal?: AbortSignal): Promise<boolean>;
+}
+
+export function createFolderApprovals(stateManager: any): FolderApprovals {
+  const key = 'folderApprovals';
+  const all = (): Record<string, string> => stateManager.get(key) || {};
+  return {
+    get: (file) => (typeof all()[file] === 'string' ? all()[file] : null),
+    async add(hashes) {
+      const others = Object.entries(all()).filter(([file]) => !(file in hashes));
+      await stateManager.set(key, Object.fromEntries([...others, ...Object.entries(hashes)].slice(-MAX_APPROVALS)));
+    }
+  };
+}
+
+// ---- Finding files ---------------------------------------------------------
+
+const isMissing = (err: any) => err.code === 'ENOENT' || err.code === 'ENOTDIR';
+const exists = (file: string) => fs.lstat(file).then(() => true, (err) => !isMissing(err));
+
+const keepAll = (text: string) => text;
+
+/** `pick` keeps the part that matters. An empty result means there is nothing to ask. */
+async function look(file: string, why: string, pick = keepAll): Promise<FolderFinding[]> {
+  if (!await exists(file)) return [];
+  const found = { file, why, isChanged: false };
+  try {
+    const { size } = await fs.stat(file);
+    if (size > MAX_FILE_BYTES) throw new Error('it is too large');
+    const bytes = await fs.readFile(file);
+    const text = pick(bytes.toString('utf8'));
+    if (!text.trim()) return [];
+    const target = await fs.realpath(file);
+    // Without upper and lower case, which mean nothing on Windows.
+    const isLink = target.toLowerCase() !== file.toLowerCase();
+    // The bytes, because two different files can look the same as text.
+    const hash = createHash('sha256').update(target).update('\0').update(pick === keepAll ? bytes : text).digest('hex');
+    return [{ ...found, text: isLink ? `(a link to ${target})\n${text}` : text, hash }];
+  } catch (err) {
+    return [{ ...found, text: `DRAM could not read this file: ${err.message}`, hash: null }];
+  }
+}
+
+/** A file, or every file in a folder. */
+async function lookIn(place: string, why: string, isWanted = (_name: string) => true): Promise<FolderFinding[]> {
+  const isFolder = await fs.stat(place).then((stat) => stat.isDirectory(), () => false);
+  if (!isFolder) return look(place, why);
+  let files: string[];
+  try {
+    const entries = await fs.readdir(place, { recursive: true, withFileTypes: true });
+    files = entries.filter((entry) => !entry.isDirectory() && isWanted(entry.name)).map((entry) => path.join(entry.parentPath, entry.name));
+    if (files.length > MAX_FILES_PER_FOLDER) throw new Error(`it holds ${files.length} files`);
+  } catch (err) {
+    return [{ file: place, why, text: `DRAM could not check this folder: ${err.message}`, hash: null, isChanged: false }];
+  }
+  return (await Promise.all(files.sort().map((file) => look(file, why)))).flat();
+}
+
+/** The lines of a git config that are not known to be harmless, each with its section. */
+export function unusualGitSettings(text: string): string {
+  // A value can go on over several lines and hide where a section starts. That is rare, so show it all.
+  if (/\\\r?\n/.test(text)) return text;
+  let section = '';
+  const unusual: string[] = [];
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const header = line.match(/^\s*\[\s*([\w.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\](.*)$/);
+    if (header) section = header[2] === undefined ? header[1] : `${header[1]}.${header[2]}`;
+    // A setting may stand on the same line as its section.
+    const rest = (header ? header[3] : line).trim();
+    if (!rest || rest.startsWith('#') || rest.startsWith(';')) continue;
+    const name = rest.match(/^([A-Za-z][\w-]*)\s*(?:=.*)?$/)?.[1];
+    if (!name || !HARMLESS_GIT_SETTINGS.test(`${section}.${name}`)) unusual.push(`[${section}] ${rest}`);
+  }
+  return unusual.join('\n');
+}
+
+async function lookAtGit(dotGit: string): Promise<FolderFinding[]> {
+  let own = dotGit;
+  let shared = dotGit;
+  try {
+    if (!(await fs.stat(dotGit)).isDirectory()) {
+      // A worktree or a submodule: a file that says where git keeps its data.
+      own = path.resolve(path.dirname(dotGit), (await fs.readFile(dotGit, 'utf8')).replace(/^gitdir:\s*/, '').trim());
+      const common = await fs.readFile(path.join(own, 'commondir'), 'utf8').catch((err) => { if (isMissing(err)) return '.'; throw err; });
+      shared = path.resolve(own, common.trim());
+    }
+  } catch (err) {
+    return [{ file: dotGit, why: WATCHED_GIT.config, text: `DRAM could not read this file: ${err.message}`, hash: null, isChanged: false }];
+  }
+  return (await Promise.all([
+    lookIn(path.join(shared, 'hooks'), WATCHED_GIT.hooks, (name) => !name.endsWith('.sample')),
+    look(path.join(shared, 'config'), WATCHED_GIT.config, unusualGitSettings),
+    look(path.join(own, 'config.worktree'), WATCHED_GIT.config, unusualGitSettings)
+  ])).flat();
+}
+
+/** The folder, and the ones above it up to the top of its git project, because agents read those too. */
+async function foldersToCheck(folder: string): Promise<{ folders: string[]; dotGit: string | null }> {
+  const folders: string[] = [];
+  for (let each = path.resolve(folder); ; each = path.dirname(each)) {
+    folders.push(each);
+    const dotGit = path.join(each, '.git');
+    if (await exists(dotGit)) return { folders, dotGit };
+    if (path.dirname(each) === each) return { folders: folders.slice(0, 1), dotGit: null };
+  }
+}
+
+/** Everything in the folder that the user has not approved as it is now. */
+export async function findUnapproved(folder: string, approvals: FolderApprovals): Promise<FolderFinding[]> {
+  const { folders, dotGit } = await foldersToCheck(folder);
+  const found = await Promise.all([
+    ...folders.flatMap((each) => WATCHED_PATHS.map(({ path: name, why }) => lookIn(path.join(each, name), why))),
+    ...(dotGit ? [lookAtGit(dotGit)] : [])
+  ]);
+  return found.flat()
+    .filter(({ file, hash }) => hash === null || approvals.get(file) !== hash)
+    .map((finding) => ({ ...finding, isChanged: approvals.get(finding.file) !== null }));
+}
+
+// ---- Asking ----------------------------------------------------------------
+
+function describe(folder: string, { file, why, text, hash, isChanged }: FolderFinding): string {
+  const label = hash === null ? 'CANNOT BE CHECKED' : isChanged ? 'CHANGED' : 'NEW';
+  const lines = text.trim().split('\n');
+  const excerpt = lines.slice(0, EXCERPT_LINES).join('\n').slice(0, EXCERPT_CHARS);
+  const isCut = excerpt.length < text.trim().length;
+  return `${label}: ${path.relative(folder, file)}\n${why}\n\n${excerpt}${isCut ? '\n... THERE IS MORE. Open the whole files below.' : ''}`;
+}
+
+export function folderQuestion(agentName: string, folder: string, findings: FolderFinding[]): PermissionQuestion {
+  const files = findings.length === 1 ? 'One file there' : `${findings.length} files there`;
+  return {
+    title: 'Open this folder?',
+    message: `${agentName} is about to work in ${visible(folder)}. ${files} can run programs, or let an agent do more without asking you. Open the folder only if you know why ${findings.length === 1 ? 'it is' : 'they are'} there.`,
+    detail: shorten(visible(findings.map((finding) => describe(folder, finding)).join('\n\n----\n\n'))),
+    raw: shorten(visible(findings.map(({ file, text }) => `==== ${file}\n${text}`).join('\n\n'))),
+    rawLabel: findings.length === 1 ? 'Show the whole file' : 'Show the whole files',
+    choices: [
+      { id: 'no', label: 'Do not open it', tone: 'no', lasting: false },
+      { id: OPEN, label: 'Open the folder', tone: 'yes', lasting: false }
+    ]
+  };
+}
+
+export function createFolderGuard(approvals: FolderApprovals): FolderGuard {
+  /** One folder at a time, so that two chats in the same folder give one question, not two. */
+  let last: Promise<unknown> = Promise.resolve();
+
+  async function check(folder: string, agentName: string, ask: Ask, signal?: AbortSignal): Promise<boolean> {
+    const unreadable = new Set<string>();
+    for (;;) {
+      // Looks again after each answer, because a file may change while the question is open.
+      const findings = (await findUnapproved(folder, approvals)).filter(({ file, hash }) => hash !== null || !unreadable.has(file));
+      if (signal?.aborted) return false;
+      if (findings.length === 0) return true;
+      if (await ask(folderQuestion(agentName, folder, findings)) !== OPEN || signal?.aborted) return false;
+      await approvals.add(Object.fromEntries(findings.filter(({ hash }) => hash !== null).map(({ file, hash }) => [file, hash as string])));
+      for (const { file, hash } of findings) if (hash === null) unreadable.add(file);
+    }
+  }
+
+  return {
+    allow(folder, agentName, ask, signal) {
+      const answer = last.then(() => check(folder, agentName, ask, signal));
+      last = answer.catch(() => undefined);
+      return answer;
+    }
+  };
+}

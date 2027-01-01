@@ -5,6 +5,8 @@
  * Invariants:
  * - One process per agent, one ACP session per DRAM chat, and one turn at a time in each chat.
  * - A permission request is answered "no" unless the user says yes while the turn is still running.
+ * - The program starts in an empty folder of DRAM's own. The user's folder goes along with each session,
+ *   which ACP says an agent must use, and only after the folder was checked.
  * - DRAM offers the agent no file or terminal access of its own. Every such request is refused.
  *
  * ACP v2 ends a turn with a `state_update` instead of the prompt's reply, and replaces
@@ -16,6 +18,7 @@ import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { permissionOutcome, permissionQuestion } from './acp-permission.js';
 import type { PermissionQuestion } from './acp-permission.js';
+import type { FolderGuard } from './folder-check.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
 import { addToTranscript, failTurn, finishTurn, mergeToolCall, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
@@ -36,7 +39,10 @@ export interface AcpDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
   /** Resolves to the answer the user pressed, or null for none. Must settle when `signal` aborts. */
   askUser(question: PermissionQuestion & { sessionKey: string }, signal: AbortSignal): Promise<string | null>;
+  /** An empty folder to start the program in. */
+  getStartFolder(): Promise<string>;
   getWorkingFolder(): Promise<string>;
+  folderGuard: FolderGuard;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
   savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
   env: NodeJS.ProcessEnv;
@@ -82,6 +88,8 @@ export class AcpBackend implements GatewayEngine {
   private stops = 0;
   private sessions = new Map<string, Promise<Session>>();
   private sessionsById = new Map<string, Session>();
+  /** Withdraws the question about a folder, for each chat that waits for its answer. */
+  private openings = new Map<string, AbortController>();
   private turns = new TurnQueue();
 
   constructor(agent: AcpAgent, deps: AcpDeps) {
@@ -154,7 +162,7 @@ export class AcpBackend implements GatewayEngine {
     const program = await findProgram(this.agent.command, this.deps.env);
     if (!program) throw new Error(`${this.name} is not installed. DRAM could not find "${this.agent.command}".`);
 
-    const folder = await this.deps.getWorkingFolder();
+    const folder = await this.deps.getStartFolder();
     if (this.stops !== stops) throw new Error(`${this.name} was stopped.`);
     const child = startProgram(program, this.agent.args, folder, this.deps.env);
     this.child = child;
@@ -203,6 +211,7 @@ export class AcpBackend implements GatewayEngine {
     const running = this.running;
     this.running = null;
     for (const session of this.sessionsById.values()) this.dropQuestions(session);
+    for (const opening of this.openings.values()) opening.abort();
     this.sessions.clear();
     this.sessionsById.clear();
     if (!running) return;
@@ -229,8 +238,8 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private async openSession(sessionKey: string): Promise<Session> {
+    const where = { cwd: await this.openFolder(sessionKey), mcpServers: [] };
     const { rpc, capabilities } = this.connection();
-    const where = { cwd: await this.deps.getWorkingFolder(), mcpServers: [] };
     const savedId = this.deps.savedSessions.get(sessionKey);
     // `session/load` replays the conversation, so it is better than `session/resume`.
     const canLoad = Boolean(capabilities.loadSession);
@@ -264,6 +273,23 @@ export class AcpBackend implements GatewayEngine {
     });
     await this.deps.savedSessions.set(sessionKey, session.id);
     return session;
+  }
+
+  /** The chat's folder. Throws when the user does not want an agent in it. */
+  private async openFolder(sessionKey: string): Promise<string> {
+    const folder = await this.deps.getWorkingFolder();
+    const opening = new AbortController();
+    this.openings.set(sessionKey, opening);
+    try {
+      const ask = (question: PermissionQuestion) => this.deps.askUser({ ...question, sessionKey }, opening.signal).catch((err) => {
+        this.deps.debugLog('[ACP] No answer about a folder, so it was not opened:', err.message);
+        return null;
+      });
+      if (await this.deps.folderGuard.allow(folder, this.name, ask, opening.signal)) return folder;
+    } finally {
+      this.openings.delete(sessionKey);
+    }
+    throw new Error(`${this.name} did not open this chat's folder, because you did not choose to open it. Send the message again to see its files once more.`);
   }
 
   private trackSession(id: string, known: Partial<Session>): Session {
@@ -339,6 +365,7 @@ export class AcpBackend implements GatewayEngine {
 
   private async cancel(sessionKey: string): Promise<void> {
     this.turns.cancel(sessionKey);
+    this.openings.get(sessionKey)?.abort();
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     const stopWaiting = session?.cancelTurn;
     if (!session?.turn || !stopWaiting) return;

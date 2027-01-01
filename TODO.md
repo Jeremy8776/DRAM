@@ -30,7 +30,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Try a real chat through it. On 01/01/2027 a reply, a stop, a restart and a follow-up worked in the DRAM window with a local Ollama model, and the app left no process of its own behind. Servers saved under `modelServers.<id>` are registered at launch (`model-servers.ts`).
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
-   - [ ] Check a folder before an agent starts in it.
+   - [x] Check a folder before an agent opens it (`folder-check.ts`). The program starts in an empty folder of DRAM's own, and the user is asked about files that can run something. `folder-watch-list.ts` holds the list. It is a check, not a guarantee.
    - [ ] Save chats, and give each one its own agent and folder. Today only the first tab survives a restart, and choosing another agent stops the one before. The picker needs this first.
    - [ ] Show the model, modes, commands, title and context size that the agent sends, instead of DRAM's own model and thinking settings.
    - [ ] Keep tool calls, file changes and plans as typed records in each message, not as one text that is deleted when the turn ends.

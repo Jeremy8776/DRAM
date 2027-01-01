@@ -12,6 +12,8 @@ export interface PermissionQuestion {
   detail: string;
   /** The tool's input, word for word. Empty when the agent sent none. */
   raw: string;
+  /** What to call `raw`, when it is not something that the agent sent. */
+  rawLabel?: string;
   choices: PermissionChoice[];
 }
 
@@ -34,7 +36,8 @@ const MAX_LABEL_CHARS = 200;
 /** Characters that are invisible or reorder text. They could make a command look like another one. */
 const HIDDEN_CHARS = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 
-function visible(text: string): string {
+/** Text from outside, with everything that could hide or reorder it written out. */
+export function visible(text: string): string {
   return text
     .replace(/\r\n/g, '\n')
     .replace(HIDDEN_CHARS, (char) => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`);
@@ -99,7 +102,7 @@ export function permissionQuestion(agentName: string, call: ToolCall, options: P
   };
 }
 
-function shorten(text: string): string {
+export function shorten(text: string): string {
   const hidden = text.length - MAX_DETAIL_CHARS;
   return hidden > 0 ? `WARNING: ${hidden} more characters are not shown.\n\n${text.slice(0, MAX_DETAIL_CHARS)}` : text;
 }

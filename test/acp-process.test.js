@@ -77,7 +77,9 @@ function startAgent({ work, env, running }, options = {}) {
             if (payload && payload.state !== 'delta') waiting.get(payload.runId)?.(payload);
         },
         askUser: async () => false,
+        getStartFolder: async () => os.tmpdir(),
         getWorkingFolder: async () => work,
+        folderGuard: { allow: async () => true },
         savedSessions: { get: () => null, set: async () => { } },
         env: { ...env, FAKE_ACP: JSON.stringify(options) },
         version: '0.0.0',

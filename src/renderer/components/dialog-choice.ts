@@ -21,6 +21,7 @@ interface ChoiceQuestion {
     detail?: string;
     /** What was sent, word for word, for whoever wants to look. */
     raw?: string;
+    rawLabel?: string;
     /** Which chat asks, when it is not the one on screen. */
     from?: string;
     choices: Choice[];
@@ -35,7 +36,7 @@ function add(parent: HTMLElement, tag: string, className: string, text = ''): HT
     return element;
 }
 
-export function showChoiceDialog({ title, message, detail = '', raw = '', from = '', choices }: ChoiceQuestion): Promise<string | null> {
+export function showChoiceDialog({ title, message, detail = '', raw = '', rawLabel = 'Show exactly what was sent', from = '', choices }: ChoiceQuestion): Promise<string | null> {
     return new Promise((resolve) => {
         closeDialog();
         const overlay = createDialogOverlay();
@@ -51,7 +52,7 @@ export function showChoiceDialog({ title, message, detail = '', raw = '', from =
         if (detail) add(box, 'pre', 'dialog-choice-detail', detail);
         if (raw) {
             const more = add(box, 'details', 'dialog-choice-raw');
-            add(more, 'summary', '', 'Show exactly what was sent');
+            add(more, 'summary', '', rawLabel);
             add(more, 'pre', 'dialog-choice-detail', raw);
         }
 

@@ -1,6 +1,7 @@
 /** The ACP engine against a fake agent: real processes and real protocol, no model and no network. */
 import assert from 'node:assert/strict';
 import { once, EventEmitter } from 'node:events';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import test from 'node:test';
@@ -19,7 +20,9 @@ function setup(t, { options = {}, saved = {}, askUser = async () => null, ...dep
     const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT] }, {
         send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); },
         askUser,
+        getStartFolder: async () => tmpdir(),
         getWorkingFolder: async () => path.dirname(AGENT),
+        folderGuard: { allow: async () => true },
         savedSessions: { get: (key) => saved[key] ?? null, set: async (key, id) => { saved[key] = id; } },
         env: { ...process.env, FAKE_ACP: JSON.stringify(options) },
         version: '0.0.0',
@@ -124,6 +127,38 @@ test('stopping a turn withdraws its question and never approves it', async (t) =
     await waiting;
     await request('chat.abort', { sessionKey: 'main' });
     assert.equal(signal.aborted, true);
+    assert.equal((await end('r1')).state, 'final');
+});
+
+test('the agent starts outside the folder, and enters it only after a yes', async (t) => {
+    const asked = [];
+    let answer = false;
+    const { chat, post, end, request } = setup(t, {
+        askUser: async (question) => { asked.push(question.sessionKey); return answer ? 'open' : 'no'; },
+        folderGuard: { allow: async (_folder, _name, ask) => await ask({ title: 'Open?' }) === 'open' }
+    });
+    assert.match((await chat('where', 'r1')).errorMessage, /did not open this chat's folder/);
+    answer = true;
+    const { started, opened } = JSON.parse(textOf(await chat('where', 'r2')));
+    assert.deepEqual(opened, [path.dirname(AGENT)], 'the refused folder never reached the agent');
+    assert.notEqual(started, path.dirname(AGENT));
+    assert.deepEqual(asked, ['main', 'main']);
+    await post('hello', 'r3');
+    await end('r3');
+    assert.equal(asked.length, 2, 'an open chat is not asked about again');
+    await request('sessions.reset', { key: 'main' });
+});
+
+test('stopping a chat withdraws its question about the folder', async (t) => {
+    let asked;
+    const waiting = new Promise((resolve) => { asked = resolve; });
+    const { post, request, end } = setup(t, {
+        askUser: (_question, signal) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve(null)); asked(); }),
+        folderGuard: { allow: async (_folder, _name, ask) => await ask({}) === 'open' }
+    });
+    await post('hello', 'r1');
+    await waiting;
+    await request('chat.abort', { sessionKey: 'main' });
     assert.equal((await end('r1')).state, 'final');
 });
 

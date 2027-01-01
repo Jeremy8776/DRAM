@@ -12,6 +12,7 @@ import { ACP_AGENTS } from './acp-agents.js';
 import { AcpBackend } from './acp-backend.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
+import { createFolderApprovals, createFolderGuard } from './folder-check.js';
 import { HttpRestBackend } from './http-rest-backend.js';
 import { readModelServers } from './model-servers.js';
 import { OpenClawBackend } from './openclaw-backend.js';
@@ -31,6 +32,13 @@ async function getWorkingFolder(stateManager): Promise<string> {
   return fallback;
 }
 
+/** Where an agent's program starts. Nothing but DRAM writes here, so it holds no files to run. */
+async function getStartFolder(agentId: string): Promise<string> {
+  const folder = path.join(app.getPath('userData'), 'agents', agentId);
+  await fs.mkdir(folder, { recursive: true });
+  return folder;
+}
+
 export function registerBackends(stateManager, windowManager, debugLog) {
   backendRegistry.registerEngine(new OpenClawBackend(
     getDramEngine(windowManager, debugLog),
@@ -41,6 +49,7 @@ export function registerBackends(stateManager, windowManager, debugLog) {
   // Copied before config sync adds the API keys saved in DRAM, so an agent gets only what the
   // user's own environment holds.
   const env = { ...process.env };
+  const folderGuard = createFolderGuard(createFolderApprovals(stateManager));
   for (const agent of ACP_AGENTS) {
     backendRegistry.registerEngine(new AcpBackend(agent, {
       send: (channel, data) => windowManager.sendToRenderer(channel, data),
@@ -48,6 +57,8 @@ export function registerBackends(stateManager, windowManager, debugLog) {
         const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
         return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
       },
+      getStartFolder: () => getStartFolder(agent.id),
+      folderGuard,
       getWorkingFolder: () => getWorkingFolder(stateManager),
       savedSessions: createSavedSessions(stateManager, agent.id),
       env,
