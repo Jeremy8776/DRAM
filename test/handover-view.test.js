@@ -24,7 +24,8 @@ const { elements } = await import('../runtime/renderer/modules/elements.js');
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { noteChanges } = await import('../runtime/renderer/modules/changes.js');
 const { loadChats, rememberChat } = await import('../runtime/renderer/modules/chats.js');
-const { agentRemark, findingsText, suggestAgent } = await import('../runtime/renderer/modules/handover-text.js');
+const { addImageField } = await import('../runtime/renderer/components/handover-images.js');
+const { agentRemark, findingsText, imageRemark, suggestAgent } = await import('../runtime/renderer/modules/handover-text.js');
 const { sendText } = await import('../runtime/renderer/modules/send-text.js');
 const { endTurns, isWaiting } = await import('../runtime/renderer/modules/turns.js');
 
@@ -63,6 +64,55 @@ test('images go to the agent with the text, and are in the message that the chat
     assert.deepEqual(requests[0].params.attachments, [{ type: 'image', fileName: 'image-1', mimeType: 'image/png', content: image }]);
     assert.deepEqual(state.sessions[1].messages[0].meta, { byDram: 'brief', images: [image] });
     endTurns();
+});
+
+test('each image can be left out, and stays out in another way of handing over', () => {
+    /** Enough of an element to press a box. */
+    class Element extends Node {
+        addEventListener(type, run) { (this.on ??= {})[type] = run; }
+        replaceChildren() { this.children = []; }
+        press(isOn) { this.checked = isOn; this.on.change(); }
+    }
+    const { createElement } = document;
+    document.createElement = () => new Element();
+    try {
+        let changes = 0;
+        const form = new Element();
+        const field = addImageField(form, () => { changes += 1; });
+        const [place] = form.children;
+        const all = place.children[0].children[0];
+        const name = place.children[0].children[1].children[0];
+        const boxes = () => place.children[1].children.map(({ children }) => children[0]);
+        assert.equal(place.hidden, true);
+        field.show(['a', 'b', 'c']);
+        assert.deepEqual([place.hidden, all.checked, field.chosen()], [false, true, ['a', 'b', 'c']]);
+        boxes()[1].press(false);
+        assert.deepEqual([field.chosen(), all.checked, all.indeterminate, name.innerHTML, changes], [['a', 'c'], false, true, 'Send 2 of 3 images along', 1]);
+        field.show(['b', 'c', 'b']);
+        assert.deepEqual([field.chosen(), boxes().map(({ checked }) => checked)], [['c'], [false, true, false]]);
+        all.press(true);
+        assert.deepEqual([field.chosen(), all.indeterminate], [['b', 'c', 'b'], false]);
+        field.remark({ text: 'No', isBlocked: true });
+        assert.deepEqual([field.chosen(), all.disabled, all.checked, boxes()[0].disabled], [[], true, false, true]);
+        field.remark(null);
+        assert.deepEqual([field.chosen().length, all.disabled], [3, false], 'an agent that reads images gets them again');
+        all.press(false);
+        assert.deepEqual([field.chosen(), name.innerHTML], [[], 'Send 3 images along']);
+    } finally {
+        document.createElement = createElement;
+    }
+});
+
+test('DRAM says when an agent or its model reads no images, and only the agent itself can rule them out', () => {
+    const agent = { name: 'One', readsImages: null };
+    const model = { modelName: 'M', supportsImages: false, source: 'heuristic' };
+    assert.equal(imageRemark({ ...agent, readsImages: false }, null).isBlocked, true);
+    assert.equal(imageRemark(agent, null), null);
+    assert.equal(imageRemark({ ...agent, readsImages: true }, model), null);
+    assert.equal(imageRemark(agent, { ...model, supportsImages: true }), null);
+    assert.equal(imageRemark(agent, { ...model, source: 'none' }), null);
+    assert.deepEqual(imageRemark(agent, model), { text: "One works with DRAM's model. As far as DRAM knows, M reads no images. Untick them, or choose another model first.", isBlocked: false });
+    assert.match(imageRemark(agent, { ...model, source: 'default' }).text, /does not know if M reads images\./);
 });
 
 test('a review says when the folder changed, and a chat that is no review does not', () => {

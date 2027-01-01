@@ -365,8 +365,8 @@ export async function getActiveModelImageCapability() {
     };
 }
 
-export async function getActiveModelUploadPolicy() {
-    const agent = agentLabel(state.currentSessionId);
+/** About the chat on screen. With null it is about DRAM's own model, whichever chat is on screen. */
+export async function getActiveModelUploadPolicy(agent = agentLabel(state.currentSessionId)) {
     const { modelId, modelName } = agent ? { modelId: null, modelName: agent.name } : resolveActiveModel();
     if (!modelId) {
         // An agent that does not say whether it reads images gets them, and answers for itself.

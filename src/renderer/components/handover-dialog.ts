@@ -8,8 +8,9 @@ import type { Brief, HandoverKind } from '../../shared/types/handover.js';
 import { plainError } from '../modules/agent-text.js';
 import { engineIdOf, getEngines } from '../modules/chat-engines.js';
 import { getDefaultFolder, listChats, reopen } from '../modules/chats.js';
-import { agentRemark, findingsText, KINDS, suggestAgent } from '../modules/handover-text.js';
+import { agentRemark, findingsText, imageRemark, KINDS, suggestAgent } from '../modules/handover-text.js';
 import type { OfferedAgent } from '../modules/handover-text.js';
+import { getActiveModelUploadPolicy } from '../modules/model-capabilities.js';
 import { sendText } from '../modules/send-text.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
@@ -80,7 +81,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     const text = add(textField, 'textarea', 'mono-input handover-text') as HTMLTextAreaElement;
     text.spellcheck = false;
     add(textField, 'span', 'agents-note', 'The new agent gets exactly this text. Change what you like.');
-    const images = addImageField(form);
+    const images = addImageField(form, () => fitWords());
     const leftOut = add(form, 'details', 'handover-left-out') as HTMLDetailsElement;
     leftOut.open = true;
     const leftOutTitle = add(leftOut, 'summary', '');
@@ -109,17 +110,30 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
     const fitWords = () => {
         const brief = briefs.get(kind);
         if (!brief || text.disabled) return;
-        const words = withImageWords(withCopyWords(text.value, isInCopy()), brief.images.length, images.input.checked);
+        const words = withImageWords(withCopyWords(text.value, isInCopy()), brief.images.length, images.chosen().length);
         if (words === text.value) return;
         text.value = words;
         briefs.set(kind, { ...brief, text: words });
+    };
+    const showImageRemark = async () => {
+        const { value } = agent;
+        const chosen = agents.find(({ id }) => id === value);
+        images.remark(chosen ? imageRemark(chosen, null) : null);
+        fitWords();
+        if (!chosen?.usesDramModel) return;
+        const model = await getActiveModelUploadPolicy(null);
+        if (agent.value === value) images.remark(imageRemark(chosen, model));
+    };
+    const showAgent = () => {
+        showPlace();
+        showImageRemark().catch((err) => { console.error('[Handover] Could not tell if the model reads images:', plainError(err)); });
     };
     const isReady = () => briefs.has(kind) && agent.value !== '';
 
     const show = async () => {
         const mine = kind;
         drawAgents(agent, agents, ownId, mine);
-        showPlace();
+        showAgent();
         let brief = briefs.get(mine);
         if (!brief) {
             text.value = '';
@@ -157,8 +171,8 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         const brief = briefs.get(kind);
         if (brief) briefs.set(kind, { ...brief, text: text.value });
     });
-    for (const field of [agent, copy]) field.addEventListener('change', () => { showPlace(); fitWords(); });
-    images.input.addEventListener('change', fitWords);
+    copy.addEventListener('change', () => { showPlace(); fitWords(); });
+    agent.addEventListener('change', showAgent);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (send.disabled || !isReady()) return;
@@ -180,6 +194,7 @@ export async function showHandover(chatId: string, first: HandoverKind = 'contin
         } catch (err) {
             for (const field of fields) field.disabled = false;
             copy.disabled = whyNoCopy !== null;
+            showAgent();
             say(plainError(err), 'bad');
         }
     });

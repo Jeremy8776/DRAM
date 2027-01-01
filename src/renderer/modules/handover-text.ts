@@ -10,7 +10,7 @@ export const KINDS: { kind: HandoverKind; label: string; about: string }[] = [
     { kind: 'review', label: 'Review', about: 'The new agent looks for mistakes. DRAM refuses every edit that it asks for, and tells you if the folder changed all the same.' }
 ];
 
-export type OfferedAgent = Pick<ChatEngine, 'id' | 'name' | 'canReview' | 'usesFolder'>;
+export type OfferedAgent = Pick<ChatEngine, 'id' | 'name' | 'canReview' | 'usesFolder' | 'usesDramModel' | 'readsImages'>;
 
 /**
  * One that works in the chat's folder, and then another agent than now, because it makes other mistakes. With one agent,
@@ -26,6 +26,24 @@ export function suggestAgent(agents: OfferedAgent[], ownId: string | null, kind:
 export function agentRemark({ id, canReview, usesFolder }: OfferedAgent, ownId: string | null, kind: HandoverKind): string {
     if (kind === 'review' && !canReview) return ' (DRAM cannot refuse its edits)';
     return [id === ownId ? ' (the same agent, in a new chat)' : '', usesFolder ? '' : ' (does not work in this folder)'].join('');
+}
+
+export interface ImageRemark {
+    text: string;
+    /** No image can go along. */
+    isBlocked: boolean;
+}
+
+/**
+ * What to say beside the images for this agent, or null. `model` is DRAM's own, for an agent that works with it. What
+ * DRAM knows about a model can be wrong, so the user decides there.
+ */
+export function imageRemark({ name, readsImages }: OfferedAgent, model: { modelName: string; supportsImages: boolean; source: string } | null): ImageRemark | null {
+    if (readsImages === false) return { text: `${name} says that it reads no images, so none go along.`, isBlocked: true };
+    if (readsImages || !model || model.supportsImages) return null;
+    if (model.source === 'none') return null;
+    const doubt = model.source === 'default' ? `DRAM does not know if ${model.modelName} reads images` : `As far as DRAM knows, ${model.modelName} reads no images`;
+    return { text: `${name} works with DRAM's model. ${doubt}. Untick them, or choose another model first.`, isBlocked: false };
 }
 
 /** What the chat says after a turn of a review, or empty. */

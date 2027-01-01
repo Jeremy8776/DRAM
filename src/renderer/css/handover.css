@@ -51,12 +51,38 @@
     color: var(--text-primary);
 }
 
-/* One row that wraps. Each image is whole, so the user sees what goes along. */
+/* One row that wraps, below the words beside the first box. Each image is whole, so the user sees what goes along. */
 .handover-images {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 6px;
+    gap: 8px 14px;
+    margin: 6px 0 0 23px;
+}
+
+.handover-image-field[hidden] {
+    display: none;
+}
+
+.handover-image {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    cursor: pointer;
+}
+
+.handover-image input {
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.handover-image input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.handover-image input:not(:checked) + .message-image {
+    opacity: 0.35;
 }
 
 .handover-images .message-image {

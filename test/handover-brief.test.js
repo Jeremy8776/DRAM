@@ -97,11 +97,14 @@ test('only the images of messages that the agent reads can go along, the oldest 
 test('the agent is told whether it sees the images, and a text without that line stays as it is', () => {
     const { text } = makeBrief('continue', source({ messages: [user('Like this', { images: 2 })] }));
     assert.ok(text.includes('\n\nThe user sent images in the chat before. You cannot see them.\n\n'));
-    const on = withImageWords(text, 2, true);
+    const on = withImageWords(text, 2, 2);
     assert.ok(on.includes('2 of them, the oldest first, are attached to this message.') && !on.includes('cannot see'));
-    assert.equal(withImageWords(on, 2, true), on);
-    assert.equal(withImageWords(on, 2, false), text);
-    assert.equal(withImageWords('My own words', 2, true), 'My own words');
+    assert.equal(withImageWords(on, 2, 2), on);
+    assert.equal(withImageWords(on, 2, 0), text);
+    const one = withImageWords(on, 2, 1);
+    assert.ok(one.includes('1 of them is attached to this message.'));
+    assert.equal(withImageWords(one, 2, 2), on);
+    assert.equal(withImageWords('My own words', 2, 2), 'My own words');
     assert.doesNotMatch(makeBrief('continue', source({ messages: [user('Words')] })).text, /images/);
 });
 

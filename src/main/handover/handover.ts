@@ -69,7 +69,7 @@ export class Handovers {
     const images = await readNewest(kept, this.deps.images);
     const missing = imagesSent - images.length;
     if (missing > 0) brief.leftOut.push(`${missing} ${missing === 1 ? 'image' : 'images'} that you sent. Only images of the messages in this text can go along, ${MAX_IMAGES} at most, if DRAM still has them and they are not too large`);
-    return { leftOut: brief.leftOut, text: this.deps.hide(withImageWords(brief.text, images.length, true)), images };
+    return { leftOut: brief.leftOut, text: this.deps.hide(withImageWords(brief.text, images.length, images.length)), images };
   }
 
   /** The agent runs before the chat is there, so that a failure leaves nothing behind. */

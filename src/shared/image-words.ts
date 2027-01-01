@@ -7,6 +7,8 @@ export function imageWords(attached: number): string {
   return `${BEFORE} ${attached === 1 ? '1 of them is' : `${attached} of them, the oldest first, are`} attached to this message.`;
 }
 
-/** After the user ticks or unticks the images. A text from which the user took this line stays as it is. */
-export const withImageWords = (text: string, count: number, isOn: boolean): string =>
-  text.replace(imageWords(isOn ? 0 : count), imageWords(isOn ? count : 0));
+/** After the user ticks or unticks some of the `total` images. A text from which the user took this line stays as it is. */
+export function withImageWords(text: string, total: number, attached: number): string {
+  const now = Array.from({ length: total + 1 }, (_, count) => imageWords(count)).find((words) => text.includes(words));
+  return now ? text.replace(now, imageWords(attached)) : text;
+}
