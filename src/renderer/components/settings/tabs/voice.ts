@@ -144,7 +144,7 @@ export function renderVoiceTab() {
         ${renderSwitch({
         id: 'setting-tts-enabled',
         label: 'Auto-Spoken Responses',
-        description: 'Automatically speak incoming messages in Voice Mode.',
+        description: 'Automatically speak incoming messages in Voice Mode. Speak to interrupt a reply. This does not work with the voice of this computer.',
         checked: true
     })}
         <div id="tts-status" class="setting-status-indicator"></div>

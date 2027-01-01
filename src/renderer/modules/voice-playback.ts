@@ -4,6 +4,7 @@
  * Invariant: a reply is never silent without a reason on screen. The voice that the user chose comes first. When it
  * cannot speak, the voice of this computer reads the reply, and the user is told why, once for each reason.
  * The sound of the next sentence is made while one plays, so that there is no gap between them.
+ * A reply that was cut short says nothing more, also not with a sentence that was on its way here.
  */
 import { DEFAULT_LOCAL_VOICE, LOCAL_VOICES } from '../../shared/local-voices.js';
 import { sayWithComputer, stopComputerVoice } from './computer-voice.js';
@@ -28,6 +29,13 @@ let queue: { text: string; made?: Made }[] = [];
 let isPlayingAudio = false;
 let isReading = false;
 let currentAudioSource = null;
+/** The sentence that sounds now, after the one before it, whose end the microphone may still hear. */
+let saying = '';
+let before = '';
+/** The voice of this computer does not play through the window, so nothing can take it out of the microphone. */
+let isDeaf = false;
+/** Counts the times that the voice was cut short. */
+let cuts = 0;
 let stopSound: (() => void) | null = null;
 const told = new Set<string>();
 
@@ -35,7 +43,8 @@ const stored = async (key: string, other: string) => await window.dram.storage.g
 
 /** Adds a sentence to what is read aloud. */
 export async function queueVoiceResponse(text: string, params: VoicePlaybackParams = {}) {
-    if (!text || !params.isVoiceActive || await window.dram.storage.get('settings.ttsEnabled') === false) return;
+    const mine = cuts;
+    if (!text || !params.isVoiceActive || await window.dram.storage.get('settings.ttsEnabled') === false || mine !== cuts) return;
     const plain = stripMarkdownForTTS(text);
     if (!/[\p{L}\p{N}]/u.test(plain)) return;
     queue.push({ text: plain });
@@ -56,6 +65,7 @@ async function readQueue({ updateStatus = () => { }, isUserSpeaking = () => fals
         }
     } finally {
         isReading = isPlayingAudio = false;
+        before = '';
         updateStatus('');
     }
 }
@@ -83,18 +93,24 @@ async function read(text: string, made: Made, audioContext?: AudioContext, analy
     makeNext();
     if (dataUri) {
         try {
+            saying = text;
             return await playSound(dataUri, audioContext, analyser);
         } catch (error) {
             why = error.message;
+        } finally {
+            [before, saying] = [text, ''];
         }
         if (!isPlayingAudio) return;
     }
     try {
+        isDeaf = true;
         await sayWithComputer(text, () => {
             if (why) tell(`${why} This computer's voice reads the replies. You can choose a voice in Settings, Voice.`, 'info');
         });
     } catch (error) {
         tell(`This reply cannot be read aloud. ${why} ${error.message}`, 'error');
+    } finally {
+        isDeaf = false;
     }
 }
 
@@ -145,11 +161,13 @@ async function playSound(dataUri: string, audioContext?: AudioContext, analyser?
 }
 
 export function getPlaybackState() {
-    return { isPlayingAudio, currentAudioSource };
+    return { isPlayingAudio, currentAudioSource, isDeaf, saying: saying && `${before} ${saying}`.trim() };
 }
 
+/** Stops the voice and forgets what it had still to read. */
 export function resetPlayback() {
     queue = [];
+    cuts++;
     isPlayingAudio = false;
     stopSound?.();
     stopComputerVoice();

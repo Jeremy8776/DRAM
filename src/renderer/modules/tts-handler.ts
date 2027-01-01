@@ -5,6 +5,9 @@
  * the meantime, and would else read the same sentence again.
  */
 let ttsBuffer = '';
+/** The run whose reply comes in now, and the one that the user talked over. Some engines give their runs no id. */
+let current: string | null = null;
+let hushed: string | null = null;
 
 /** The whole sentences at the start of a text, and what is left. A line end closes a sentence too. */
 export function takeSentences(text: string) {
@@ -17,14 +20,29 @@ export function takeSentences(text: string) {
 /** Forgets the start of a sentence. Called on new requests or errors. */
 export function resetTtsBuffer() {
     ttsBuffer = '';
+    current = hushed = null;
 }
 
-/** Takes the next piece of a reply. With isFinal, what is left is a sentence too. */
-export async function processTtsStreaming(content: string | null, isFinal = false) {
+/** The rest of the reply that comes in now is not read aloud. The agent goes on with it. */
+export function hushReply() {
+    ttsBuffer = '';
+    hushed = current ?? hushed;
+}
+
+/** Takes the next piece of a reply. With isFinal, what is left is a sentence too. `speak` is for tests. */
+export async function processTtsStreaming(content: string | null, isFinal = false, run: string | null = '', speak?: (sentence: string) => unknown) {
+    const runId = run ?? '';
+    if (runId === hushed) {
+        if (isFinal) hushed = null;
+        if (isFinal && current === runId) current = null;
+        return;
+    }
+    if (current !== null && current !== runId) ttsBuffer = ''; // The start of a sentence of another reply.
+    current = isFinal ? null : runId;
     const { sentences, rest } = takeSentences(ttsBuffer + (content || ''));
     ttsBuffer = isFinal ? '' : rest;
     if (isFinal && rest.trim()) sentences.push(rest.trim());
     if (!sentences.length) return;
-    const { queueVoiceResponse } = await import('./voice-mode.js');
-    for (const sentence of sentences) void queueVoiceResponse(sentence);
+    speak ??= (await import('./voice-mode.js')).queueVoiceResponse;
+    for (const sentence of sentences) void speak(sentence);
 }

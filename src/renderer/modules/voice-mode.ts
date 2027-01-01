@@ -6,6 +6,8 @@ import { queueVoiceResponse as queueVoiceResponseImported, resetPlayback, getPla
 import { captureVoice } from './voice-capture.js';
 import { VoiceListener } from './voice-listener.js';
 import { sendSpoken, speechChoice, wordsIn } from './voice-send.js';
+import { TalkOver } from './talk-over.js';
+import { hushReply } from './tts-handler.js';
 import { showToast } from '../components/dialog.js';
 import {
     setVoiceStatus,
@@ -77,27 +79,39 @@ export function stopAndSend() {
     listener?.send();
 }
 
+/** Back from a sentence to what voice mode was doing. */
+function showWaiting() {
+    setVoiceTranscript('');
+    if (isVoiceActive) setVoiceStatus(getPlaybackState().isPlayingAudio ? 'Speaking...' : LISTENING);
+}
+
 function makeListener() {
-    return new VoiceListener({
+    const talkOver = new TalkOver(() => { resetPlayback(); hushReply(); });
+    const made = new VoiceListener({
         decode: wordsIn,
         isFast: () => isFast,
-        onDraft: setVoiceTranscript,
-        onWork: () => setVoiceStatus('Transcribing...'),
-        onWords: (text, asked) => {
-            setVoiceTranscript('');
-            if (isVoiceActive) setVoiceStatus(LISTENING);
+        onDraft: (text, said) => {
+            const whose = talkOver.draft(text, said);
+            if (whose === 'user') setVoiceTranscript(text);
+            else if (whose === 'echo') made.reset();
+        },
+        onWork: () => { if (!getPlaybackState().isPlayingAudio) setVoiceStatus('Transcribing...'); },
+        onWords: (text, asked, said) => {
+            const isUsers = talkOver.finished(text, said, asked);
+            showWaiting();
             // Noise that held no words is not news, unless the user pressed send.
             if (!text && asked) showToast({ message: 'No words were heard. Nothing was sent.', type: 'info' });
-            if (!text) return;
+            if (!isUsers) return;
             showVoiceThinking();
             sendSpoken(text).catch((error) => fail('Your words could not be sent', error));
         },
         onError: (error) => {
-            setVoiceTranscript('');
-            if (isVoiceActive) setVoiceStatus(LISTENING);
+            talkOver.forget();
+            showWaiting();
             fail('Your voice could not be turned into words', error);
         }
     });
+    return made;
 }
 
 function fail(what: string, error: Error) {
@@ -143,8 +157,8 @@ async function activateVoiceMode() {
         warmVoice().catch((error) => console.warn('Voice Mode: the voice is not loaded yet:', error.message));
         const heard = listener = makeListener();
         const stop = await captureVoice(activeStream, (samples) => {
-            // DRAM must not answer its own voice.
-            if (getPlaybackState().isPlayingAudio) heard.reset(); else heard.hear(samples);
+            const { isDeaf, saying } = getPlaybackState();
+            if (isDeaf) heard.reset(); else heard.hear(samples, saying);
         });
         if (listener !== heard) { stop(); return; } // Closed in the meantime.
         stopCapture = stop;

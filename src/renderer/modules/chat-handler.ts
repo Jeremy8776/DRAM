@@ -292,7 +292,7 @@ export function handleChatEvent(payload) {
                 updateMessageElement(reply);
                 updateRecord(reply);
             }
-            if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false);
+            if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false, runId);
         }
         rememberChat(sessionId, { soon: true });
     }
@@ -310,7 +310,7 @@ export function handleChatEvent(payload) {
                     if (previewText) reply.content = previewText;
                 }
             }
-            if (isCurrentTab) void processTtsStreaming(null, true);
+            if (isCurrentTab) void processTtsStreaming(null, true, runId);
             if (isShown(sessionId)) updateMessageElement(reply);
         }
 

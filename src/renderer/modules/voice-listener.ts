@@ -6,7 +6,8 @@
  * With a slow way, the quiet closes the sentence at once, and the next one is heard while the words are made.
  *
  * Invariants: no sound is dropped between two sentences; a sentence keeps LEAD of sound from before its first speech,
- * because a quiet first word starts under the loudness limit; sentences go out in the order in which they were said.
+ * because a quiet first word starts under the loudness limit; sentences go out in the order in which they were said;
+ * each one comes with what DRAM said during it, and with nothing that DRAM said before it.
  */
 import { RATE, SpeechEnd } from './speech-end.js';
 
@@ -22,9 +23,12 @@ export type ListenerParams = {
     /** The words in these samples. A draft is a quick guess to look at. */
     decode(samples: Float32Array, options: { draft: boolean }): Promise<string>;
     isFast(): boolean;
-    /** A finished sentence. Empty when nobody said a word; `asked` is true when the user pressed send for it. */
-    onWords(text: string, asked: boolean): void;
-    onDraft(text: string): void;
+    /**
+     * A finished sentence. Empty when nobody said a word; `asked` is true when the user pressed send for it. `said` is
+     * what DRAM itself said meanwhile, which the microphone may have heard too.
+     */
+    onWords(text: string, asked: boolean, said: string): void;
+    onDraft(text: string, said: string): void;
     onError(error: Error): void;
     /** A slow sentence is on its way to words. */
     onWork?(): void;
@@ -43,6 +47,8 @@ export class VoiceListener {
     private drafting = false;
     private draftsAreSlow = false;
     private sentence = 0;
+    private said = new Set<string>();
+    private wasSaying = false;
     private sending: Promise<void> = Promise.resolve();
 
     constructor(private params: ListenerParams) { }
@@ -50,11 +56,15 @@ export class VoiceListener {
     /** Whether somebody is in the middle of a sentence. */
     get isBusy() { return this.end.spoken; }
 
-    hear(samples: Float32Array) {
+    /** `saying` is what DRAM says at this moment. */
+    hear(samples: Float32Array, saying = '') {
+        // The sound from before a sentence must not hold the end of the reply.
+        if (this.wasSaying && !saying && !this.end.begun) this.reset();
+        this.wasSaying = Boolean(saying);
         this.chunks.push(samples);
         this.length += samples.length;
         const heard = this.end.hear(samples);
-        if (!this.end.begun) this.keep(LEAD);
+        if (!this.end.begun) { this.keep(LEAD); this.said.clear(); } else if (saying) this.said.add(saying);
         if (this.answer && this.end.talking && !this.isAsked) { // They go on speaking.
             this.answer = null;
             this.isDone = false;
@@ -77,13 +87,13 @@ export class VoiceListener {
 
     private finish() {
         if (!this.params.isFast()) {
-            const [samples, asked] = [this.sound(), this.isAsked];
+            const [samples, asked, said] = [this.sound(), this.isAsked, this.saidMeanwhile()];
             this.close(TAIL);
             this.params.onWork?.();
             const words = this.params.decode(samples, { draft: false });
             words.catch(() => { /* Told below, in its turn. */ });
             this.sending = this.sending.then(async () => {
-                try { this.params.onWords(await words, asked); } catch (error) { this.params.onError(error); }
+                try { this.params.onWords(await words, asked, said); } catch (error) { this.params.onError(error); }
             });
             return;
         }
@@ -103,12 +113,12 @@ export class VoiceListener {
     private settle(answer: Answer) {
         if (this.answer !== answer || (answer.text === undefined && !answer.error)) return;
         if (!this.isDone) {
-            if (answer.text) this.params.onDraft(answer.text);
+            if (answer.text) this.params.onDraft(answer.text, this.saidMeanwhile());
             return;
         }
-        const asked = this.isAsked;
+        const [asked, said] = [this.isAsked, this.saidMeanwhile()];
         this.close(TAIL);
-        if (answer.error) this.params.onError(answer.error); else this.params.onWords(answer.text, asked);
+        if (answer.error) this.params.onError(answer.error); else this.params.onWords(answer.text, asked, said);
     }
 
     private async draft() {
@@ -120,7 +130,7 @@ export class VoiceListener {
         try {
             const text = await this.params.decode(this.sound(), { draft: true });
             this.draftsAreSlow = performance.now() - from > DRAFT_TOO_SLOW_MS;
-            if (text && sentence === this.sentence) this.params.onDraft(text);
+            if (text && sentence === this.sentence) this.params.onDraft(text, this.saidMeanwhile());
         } catch { /* The finished sentence says what is wrong. */ } finally {
             this.drafting = false;
         }
@@ -132,12 +142,17 @@ export class VoiceListener {
         this.answer = null;
         this.isDone = this.isAsked = false;
         this.drafted = 0;
+        this.said.clear();
         this.sentence++;
     }
 
     /** Drops all but the newest samples, to the nearest chunk. */
     private keep(count: number) {
         while (this.chunks.length && this.length - this.chunks[0].length >= count) this.length -= this.chunks.shift().length;
+    }
+
+    private saidMeanwhile() {
+        return [...this.said].join(' ');
     }
 
     private sound() {
