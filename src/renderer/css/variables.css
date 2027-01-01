@@ -1,4 +1,7 @@
 :root {
+    /* The browser's own parts (radio buttons, lists of a select, form arrows) are dark too. */
+    color-scheme: dark;
+
     /* Sophisticated Dark Mode Palette */
     --bg-deep: #000000;
     --bg-base: #000000;
@@ -10,6 +13,7 @@
     --accent: #7c3aed;
     --accent-subtle: rgba(124, 58, 237, 0.1);
     --accent-glow: rgba(124, 58, 237, 0.2);
+    --accent-border: rgba(124, 58, 237, 0.45);
 
     /* ═══════════════════════════════════════════
        SEMANTIC COLORS - Status & Feedback
@@ -62,6 +66,8 @@
 
     /* System Typography */
     --radius: 12px;
+    /* Buttons and fields */
+    --radius-control: 6px;
     --radius-row: 14px;
     --radius-panel: 18px;
     --font-sans: 'Inter Variable',
@@ -139,6 +145,11 @@
     --space-7: 48px;
     --space-8: 64px;
 
+    /* Everything in a chat starts and ends here: the tabs, the rows, the messages and the message box. */
+    --chat-gutter: var(--space-5);
+    --chat-width: 850px;
+    --scrollbar-width: 8px;
+
     /* Layout Rhythm */
     --layout-page-header-y: var(--space-6);
     --layout-page-header-x: var(--space-8);
@@ -146,4 +157,14 @@
     --layout-pane-nav-y: var(--space-5);
     --layout-pane-nav-x: var(--space-6);
     --layout-pane-width: 224px;
+}
+
+/* The pages (Settings, Usage, Memory) in a narrow window */
+@media (max-width: 860px) {
+    :root {
+        --layout-page-header-y: var(--space-5);
+        --layout-page-header-x: var(--space-5);
+        --layout-page-content-x: var(--space-5);
+        --layout-pane-nav-y: var(--space-4);
+    }
 }

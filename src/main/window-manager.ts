@@ -94,7 +94,8 @@ export class WindowManager {
       show: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        color: '#060607',
+        // The page shows through, so that the buttons never stand in a block of another colour.
+        color: '#00000000',
         symbolColor: '#8e8e93',
         height: 48
       },

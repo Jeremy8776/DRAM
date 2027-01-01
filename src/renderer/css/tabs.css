@@ -8,7 +8,7 @@
     gap: var(--space-3);
     height: 48px;
     /* Match sidebar brand height for perfect alignment */
-    padding: 0 var(--space-5);
+    padding: 0 var(--chat-gutter);
     background: var(--bg-base);
     /* Match overall background */
     -webkit-app-region: no-drag;
@@ -33,6 +33,8 @@
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
+    /* A tab is never wider than the row, so that its close button stays in reach. */
+    max-width: 100%;
     padding: var(--space-2) var(--space-4);
     background: var(--bg-surface);
     border: 1px solid var(--border);
@@ -43,24 +45,19 @@
     color: var(--text-secondary);
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
     user-select: none;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .chat-tab:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
 
 .chat-tab.active {
     background: var(--bg-elevated);
     color: var(--accent);
-    border-color: var(--accent-subtle);
-    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.15);
-    z-index: 2;
+    border-color: var(--accent-border);
 }
 
 .chat-tab.active::after {
@@ -72,10 +69,15 @@
     height: 2px;
     background: var(--accent);
     border-radius: 2px;
-    box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* Only the name gives way. */
+.chat-tab > * {
+    flex-shrink: 0;
 }
 
 .chat-tab .tab-name {
+    flex-shrink: 1;
     max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -121,14 +123,13 @@
     color: var(--text-secondary);
     cursor: pointer;
     flex-shrink: 0;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .add-tab-btn:hover {
     background: var(--bg-hover);
     border-color: var(--accent-subtle);
     color: var(--accent);
-    transform: rotate(90deg);
 }
 
 
@@ -137,12 +138,27 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: 6px var(--space-5);
+    padding: 6px var(--chat-gutter);
     border-bottom: 1px solid var(--border);
     -webkit-app-region: no-drag;
 }
 
-.chat-bar-button {
+/* What the user does with the chat. They stay together at the end of the row, also on a second line. */
+.chat-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: flex-end;
+    margin-left: auto;
+}
+
+.chat-bar-actions:empty {
+    display: none;
+}
+
+/* A mark says something that cannot be changed here, like a button that is off. Both have a fainter edge. */
+.chat-bar-button,
+.chat-bar-mark {
     display: flex;
     gap: 6px;
     max-width: 320px;
@@ -153,16 +169,20 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    cursor: pointer;
     background: transparent;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
 }
 
+.chat-bar-button {
+    cursor: pointer;
+}
+
+.chat-bar-mark,
 .chat-bar-button:disabled {
     color: var(--text-secondary);
     cursor: default;
-    border-color: transparent;
+    border-color: var(--border-subtle);
 }
 
 .chat-bar-button:not(:disabled):hover {
@@ -180,10 +200,6 @@
 }
 
 /* The list of saved chats (components/saved-chats.ts) */
-#btn-saved-chats:hover {
-    transform: none;
-}
-
 .saved-chats-list {
     display: flex;
     flex-direction: column;

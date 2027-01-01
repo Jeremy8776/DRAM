@@ -7,15 +7,20 @@
     box-sizing: border-box;
 }
 
-/* Global Scrollbar Styling */
-* {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+/* The browser does not give its own font to these. */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
 }
 
+/* Scrollbars. `scrollbar-width` or `scrollbar-color` on an element would turn these rules off there, and bring back
+   the system's scrollbar with its arrows. */
+
 *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
 }
 
 *::-webkit-scrollbar-track {

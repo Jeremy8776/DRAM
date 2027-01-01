@@ -145,7 +145,8 @@ function render() {
     const chat: (ChatRecord & { id: string }) | undefined = current();
     if (!bar || !chat) return;
     // The buttons are made again, and the keyboard must not lose its place.
-    const focused = [...bar.children].indexOf(document.activeElement!);
+    const buttons = () => [...bar.querySelectorAll<HTMLElement>('.chat-bar-button, .chat-bar-mark')];
+    const focused = buttons().indexOf(document.activeElement as HTMLElement);
     const engine = engineOf(chat.id);
     const isReview = chat.from?.kind === 'review';
     const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
@@ -165,19 +166,20 @@ function render() {
         add(done, 'span', 'chat-bar-command', check?.isOn ? check.command : 'not set');
         done.addEventListener('click', () => showCheckDialog(chat.id));
     }
-    if (engine?.usesFolder) addAction(bar, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
+    const actions = add(bar, 'div', 'chat-bar-actions');
+    if (engine?.usesFolder) addAction(actions, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
     const { worktree, pair } = chat;
     const isBeside = otherSide(chat.id) !== null;
-    if (pair && !isBeside) addAction(bar, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));
+    if (pair && !isBeside) addAction(actions, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));
     // While both sides are shown, each one has "Keep this one".
     if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview) {
-        addAction(bar, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
+        addAction(actions, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
     }
     if (chat.started && isReview) {
-        addAction(bar, 'findings', 'Use findings', 'Put this review in the message box of the chat that it is about', () => whenDone(chat.id, () => takeFindingsBack(chat.id)));
+        addAction(actions, 'findings', 'Use findings', 'Put this review in the message box of the chat that it is about', () => whenDone(chat.id, () => takeFindingsBack(chat.id)));
     }
-    if (chat.started) addAction(bar, 'handover', 'Hand over', 'Let another agent go on, start again or review this', () => whenDone(chat.id, () => showHandover(chat.id)));
-    (bar.children[focused] as HTMLElement | undefined)?.focus();
+    if (chat.started) addAction(actions, 'handover', 'Hand over', 'Let another agent go on, start again or review this', () => whenDone(chat.id, () => showHandover(chat.id)));
+    buttons()[focused]?.focus();
 }
 
 export function initChatBar() {

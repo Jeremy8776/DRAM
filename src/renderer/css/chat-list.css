@@ -177,14 +177,10 @@
     display: none;
 }
 
-#btn-chat-list:hover {
-    transform: none;
-}
-
 /* The question of the chat on screen (components/question-card.ts) */
 .question-card-place {
     width: 100%;
-    max-width: 850px;
+    max-width: var(--chat-width);
 }
 
 .question-card {

@@ -9,7 +9,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease;
 }
 
 .icon-btn:hover {
@@ -26,12 +26,13 @@
 .tactile-btn {
     background: var(--bg-elevated);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: var(--text-sm);
-    padding: 6px 12px;
+    min-height: 32px;
+    padding: 4px 12px;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .tactile-btn:hover {
@@ -41,18 +42,19 @@
 }
 
 .tactile-btn.sm {
-    padding: 2px 8px;
+    min-height: 28px;
+    padding: 2px 10px;
     font-size: var(--text-xs);
 }
 
 .tactile-btn.primary {
     background: var(--accent);
-    color: var(--bg-base);
+    color: #fff;
     border-color: var(--accent);
 }
 
 .tactile-btn.primary:hover {
-    background: var(--accent-hover, var(--accent));
+    background: var(--accent);
     filter: brightness(1.2);
 }
 

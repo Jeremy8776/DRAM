@@ -11,9 +11,13 @@
     overflow-y: auto;
     background: var(--bg-elevated, #111114);
     border: 1px solid var(--border, #333);
-    border-radius: 6px;
-    outline: none;
+    border-radius: 8px;
     animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A dialog gets the focus when it opens, only so that the keyboard starts there. */
+.dialog-choice:focus-visible {
+    outline: none;
 }
 
 :is(.dialog-choice, .question-card) :is(h3, p, pre) {
@@ -70,7 +74,7 @@
     cursor: pointer;
     background: transparent;
     border: 1px solid var(--border, #333);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
 }
 
 .dialog-choice-button.yes {

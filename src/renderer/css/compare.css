@@ -2,7 +2,8 @@
 
 .panes {
     flex: 1;
-    min-height: 0;
+    /* The drawer below gets smaller first. */
+    min-height: min(120px, 20vh);
     container: panes / inline-size;
 }
 
@@ -29,6 +30,16 @@
     display: none;
 }
 
+/* Here the list has a head above it, and the question is in the pane. */
+.panes.is-split {
+    min-height: min(300px, 45vh);
+}
+
+/* The message box is as wide as the two sides together. */
+.chat-main:has(.panes.is-split) {
+    --chat-width: 100vw;
+}
+
 .panes.is-split .hero-text {
     display: none;
 }
@@ -38,7 +49,18 @@
 }
 
 .panes.is-split :is(.check-row-place, .question-card-place):not(:empty) {
-    padding: 0 var(--space-4);
+    padding: 0 var(--chat-gutter);
+}
+
+/* A long question scrolls. It does not grow over the other side. */
+.panes.is-split .question-card-place {
+    display: flex;
+    min-height: 0;
+}
+
+.panes.is-split .question-card {
+    flex: 1;
+    min-width: 0;
 }
 
 .pane-head {
@@ -49,7 +71,7 @@
     justify-content: space-between;
     width: 100%;
     min-height: 56px;
-    padding: 8px var(--space-4);
+    padding: 8px var(--chat-gutter);
     border-top: 2px solid transparent;
     border-bottom: 1px solid var(--border);
 }
@@ -65,7 +87,8 @@
 
 .pane-title {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 0 10px;
     align-items: baseline;
 }
 
@@ -109,19 +132,18 @@
 
 .chat-tab.beside {
     color: var(--text-primary);
-    border-color: var(--accent-subtle);
 }
 
+/* The first row in the message box */
 .tell-both {
     display: flex;
     gap: 8px;
     align-items: center;
-    width: 100%;
-    max-width: 850px;
-    padding-bottom: var(--space-2);
+    padding: 8px 12px;
     font-size: 12px;
     color: var(--text-secondary);
     cursor: pointer;
+    border-bottom: 1px solid var(--border-subtle);
 }
 
 .tell-both[hidden] {

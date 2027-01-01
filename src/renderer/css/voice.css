@@ -86,7 +86,7 @@
 .voice-toast-btn {
     background: transparent;
     border: none;
-    color: var(--text-dim);
+    color: var(--text-secondary);
     cursor: pointer;
     width: 24px;
     height: 24px;
@@ -253,7 +253,7 @@
 }
 
 .voice-transcript {
-    font-family: var(--font-main);
+    font-family: var(--font-sans);
     font-size: var(--text-lg);
     color: #fff;
     text-align: center;

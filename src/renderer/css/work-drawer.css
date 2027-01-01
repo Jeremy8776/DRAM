@@ -1,46 +1,45 @@
-/* Thinking Drawer */
+/* What the agent thought and did for one reply (modules/work-drawer.ts). A box of its own above the message box. */
+
 .thinking-drawer {
-    width: 100%;
-    max-width: 850px;
-    background: rgba(10, 10, 12, 0.6);
-    border: 1px solid var(--border);
-    border-bottom: none;
-    border-radius: var(--radius) var(--radius) 0 0;
-    overflow: hidden;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     display: flex;
+    /* When there is little room, this gives way before the chat does. */
+    flex: 0 1 auto;
     flex-direction: column;
-    z-index: 10;
-}
-
-.thinking-drawer.hidden {
-    display: none !important;
-}
-
-.thinking-drawer.collapsed {
-    height: 32px;
+    width: 100%;
+    max-width: var(--chat-width);
+    min-height: 34px;
+    margin-bottom: var(--space-2);
+    overflow: hidden;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
 }
 
 .thinking-drawer.expanded {
-    height: 200px;
-    background: rgba(10, 10, 12, 0.9);
+    flex-basis: 200px;
     border-color: var(--accent);
 }
 
+.thinking-drawer.collapsed .thinking-content {
+    display: none;
+}
+
 .thinking-drawer-header {
-    height: 32px;
-    padding: 0 12px;
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
+    height: 32px;
+    padding: 0 var(--space-2) 0 var(--space-3);
     cursor: pointer;
     user-select: none;
 }
 
 .thinking-drawer-title {
     display: flex;
+    gap: var(--space-2);
     align-items: center;
-    gap: 8px;
+    min-width: 0;
     font-family: var(--font-mono);
     font-size: 10px;
     color: var(--text-secondary);
@@ -49,32 +48,37 @@
 }
 
 #thinking-status-text {
-    opacity: 0.8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .thinking-drawer-actions {
     display: flex;
-    align-items: center;
+    flex-shrink: 0;
     gap: 4px;
+    align-items: center;
 }
 
-.toggle-thinking-btn, .close-thinking-btn {
-    background: transparent;
-    border: none;
-    color: var(--text-tertiary);
-    cursor: pointer;
+.toggle-thinking-btn,
+.close-thinking-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
     width: 24px;
     height: 24px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    background: transparent;
+    border: none;
     border-radius: 4px;
+    transition: color 0.2s ease, background-color 0.2s ease;
 }
 
-.toggle-thinking-btn:hover, .close-thinking-btn:hover {
+.toggle-thinking-btn:hover,
+.close-thinking-btn:hover {
     color: var(--text-primary);
-    background: var(--bg-hover);
+    background: var(--border-subtle);
 }
 
 .thinking-drawer.expanded .toggle-thinking-btn {
@@ -82,24 +86,14 @@
 }
 
 .thinking-content {
-    flex-grow: 1;
-    padding: 12px;
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-3);
+    overflow-y: auto;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    color: var(--text-primary);
     line-height: 1.5;
-    overflow-y: auto;
+    color: var(--text-primary);
     white-space: pre-wrap;
     border-top: 1px solid var(--border-subtle);
-    opacity: 0;
-    transition: opacity 0.2s ease;
-}
-
-.thinking-drawer.expanded .thinking-content {
-    opacity: 1;
-}
-
-.thinking-line {
-    margin-bottom: 4px;
-    opacity: 0.8;
 }

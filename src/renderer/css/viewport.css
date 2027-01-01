@@ -47,7 +47,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 var(--space-4);
     height: 48px;
     min-height: 48px;
 }
@@ -65,7 +64,7 @@
 
 .platform-win32 .top-bar-content {
     /* The row is 48px high, like the buttons (titleBarOverlay in window-manager.ts). */
-    padding-right: max(var(--space-4), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+    padding-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
 }
 
 /* What is free in this row moves the window. */

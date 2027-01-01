@@ -6,6 +6,7 @@
 
 .changes-panel .canvas-panel-header {
     gap: var(--space-2);
+    padding-inline: var(--chat-gutter);
 }
 
 .changes-panel h2.canvas-panel-title {
@@ -41,8 +42,10 @@
     flex-direction: column;
     gap: 10px;
     min-height: 0;
-    padding: var(--space-2);
+    /* The room for the scrollbar counts, so that the files stay in line with the head. */
+    padding: var(--space-2) calc(var(--chat-gutter) - var(--scrollbar-width));
     overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
 }
 
 .changes-body > * {
@@ -225,10 +228,6 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
-}
-
-.chat-bar-changes {
-    margin-left: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

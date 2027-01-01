@@ -4,7 +4,7 @@
 }
 
 .rate-reset-info {
-    color: var(--text-dim);
+    color: var(--text-secondary);
     font-size: 10px;
     margin-left: 2px;
 }

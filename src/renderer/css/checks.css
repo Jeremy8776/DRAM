@@ -7,7 +7,7 @@
 
 .check-row-place {
     width: 100%;
-    max-width: 850px;
+    max-width: var(--chat-width);
 }
 
 .check-row {

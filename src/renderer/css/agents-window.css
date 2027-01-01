@@ -5,10 +5,14 @@
     min-height: 320px;
 }
 
-/* The window gets the focus when a page opens, only so that the keyboard starts there. */
-.dialog-choice.agents-window:focus-visible {
-    outline: none;
-    box-shadow: none;
+/* In a narrow window the buttons go below the name. */
+.agents-window .saved-chat {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.agents-window .saved-chat-open {
+    flex-basis: 200px;
 }
 
 .agents-window :is(dl, dd, h4) {
