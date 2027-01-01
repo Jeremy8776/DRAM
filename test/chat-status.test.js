@@ -7,6 +7,7 @@ import { Node } from './helpers/fake-page.mjs';
 
 register('./helpers/app-paths.mjs', import.meta.url);
 const notices = [];
+const unseen = [];
 const answers = [];
 const listeners = new Map();
 let hasFocus = true;
@@ -16,6 +17,7 @@ Object.assign(globalThis.window, {
     dram: {
         chats: {
             ...Object.fromEntries(['saveMessages', 'rename', 'setTabs', 'remove'].map((name) => [name, async () => { }])),
+            setUnseen: async (id, isUnseen) => { unseen.push([id, isUnseen]); },
             notify: async (id, news) => { notices.push([id, news]); }, clearNotice: async (id) => { notices.push([id, 'clear']); }
         },
         socket: { send() { } }, storage: { get: async () => null },
@@ -58,6 +60,7 @@ test.beforeEach(async () => {
     checkChats();
     await settled();
     notices.length = 0;
+    unseen.length = 0;
     answers.length = 0;
 });
 
@@ -96,6 +99,26 @@ test('a reply in another chat is news until the user looks at it', async () => {
     await settled();
     assert.equal(statusOfChat('b'), 'idle');
     assert.deepEqual(notices, [['b', 'finished'], ['b', 'clear']]);
+});
+
+test('finished and not seen is saved once, and taken back when the user looks', async () => {
+    const reply = ask('b');
+    await settled();
+    assert.deepEqual(unseen, []);
+    reply(text('final', 'done'));
+    await settled();
+    checkChats();
+    assert.deepEqual(unseen, [['b', true]]);
+    switchTab('b');
+    await settled();
+    assert.deepEqual(unseen, [['b', true], ['b', false]]);
+});
+
+test('a chat that opens as not seen is in the list as finished, and that is not news', async () => {
+    state.sessions.push({ ...chat('c'), isUnseen: true, isSavedUnseen: true });
+    checkChats();
+    assert.equal(statusOfChat('c'), 'finished');
+    assert.deepEqual([notices, unseen], [[], []]);
 });
 
 test('an error stays when the user has seen it, and counts as one change', async () => {

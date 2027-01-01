@@ -170,6 +170,11 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     return { id, tellsHistory };
   });
 
+  ipc.handle('chats:setUnseen', async (_event, id, isUnseen) => {
+    const chat = find(id);
+    if (Boolean(chat.isUnseen) !== (isUnseen === true)) index.change(chat.id, { isUnseen: isUnseen === true ? true : undefined });
+  });
+
   ipc.handle('chats:notify', async (_event, id, news) => {
     if (!isChatNews(news)) throw new Error('Invalid news');
     const chat = find(id);

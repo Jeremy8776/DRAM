@@ -31,9 +31,10 @@ export const getDefaultFolder = () => defaultFolder;
 
 // ---- Opening ---------------------------------------------------------------
 
-function toSession({ id, title, engineId, folder, started, from, worktree, pair }: ChatRecord) {
+function toSession({ id, title, engineId, folder, started, from, worktree, pair, isUnseen }: ChatRecord) {
     return {
         id, name: title, engineId, folder, started, from, worktree, pair, messages: [] as any[], isUnreadable: false,
+        isUnseen: Boolean(isUnseen), isSavedUnseen: Boolean(isUnseen),
         sessionCost: 0, sessionInputTokens: 0, sessionOutputTokens: 0, localRequestCount: 0,
         localProviderRequests: {}, localModelUsage: {}, sessionStartedAt: Date.now()
     };

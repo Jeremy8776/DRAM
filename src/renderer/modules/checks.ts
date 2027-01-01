@@ -19,13 +19,17 @@ export const resultOf = (chatId: string) => known.get(chatId)?.result ?? null;
 export const isChecking = (chatId: string) => ['waiting', 'running', 'sent'].includes(resultOf(chatId)?.phase ?? '');
 export const hasFailedCheck = (chatId: string) => ['failed', 'refused'].includes(resultOf(chatId)?.phase ?? '');
 
-export function noteCheck(news: ChatCheck): void {
+function show(news: ChatCheck): void {
     known.set(news.chatId, news);
+    announceActivity();
+    window.dispatchEvent(new CustomEvent(CHECK_EVENT, { detail: { chatId: news.chatId } }));
+}
+
+export function noteCheck(news: ChatCheck): void {
     const session = state.sessions.find(({ id }) => id === news.chatId);
     // The user may have looked when the agent was done, and not since.
     if (session && news.result?.phase === 'passed') session.isUnseen = true;
-    announceActivity();
-    window.dispatchEvent(new CustomEvent(CHECK_EVENT, { detail: { chatId: news.chatId } }));
+    show(news);
 }
 
 /** Takes the check off the screen too. It does not stop the agent. */
@@ -47,7 +51,7 @@ export async function initChecks(): Promise<void> {
     window.dram.checks.onChanged(inOrder(noteCheck));
     window.dram.checks.onMessage(inOrder(sendFailure));
     try {
-        for (const each of await window.dram.checks.list()) if (!known.has(each.chatId)) noteCheck(each);
+        for (const each of await window.dram.checks.list()) if (!known.has(each.chatId)) show(each);
     } catch (err) {
         console.error('[Checks] Could not read the checks:', err?.message || err);
     }

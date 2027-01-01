@@ -20,6 +20,8 @@ export interface ChatRecord {
   from?: ChatOrigin;
   /** Set while it is compared with another chat, which got the same start. Gone when the other chat is deleted. */
   pair?: ChatPair;
+  /** Something finished in it while the user looked at something else, and they have not looked since. */
+  isUnseen?: true;
   createdAt: number;
   updatedAt: number;
 }

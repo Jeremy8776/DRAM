@@ -15,7 +15,7 @@ Object.assign(globalThis.window, {
     dispatchEvent: (event) => (listeners.get(event.type) || []).forEach((listener) => listener(event)),
     dram: {
         chats: {
-            ...Object.fromEntries(['saveMessages', 'rename', 'setTabs', 'remove', 'clearNotice'].map((name) => [name, async () => { }])),
+            ...Object.fromEntries(['saveMessages', 'rename', 'setTabs', 'remove', 'clearNotice', 'setUnseen'].map((name) => [name, async () => { }])),
             notify: async (id, news) => { notices.push([id, news]); }
         },
         checks: { stop: async (id) => { stopped.push(id); } },

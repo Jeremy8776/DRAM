@@ -7,6 +7,7 @@
  * - A notification is only for a change that the user cannot see. It goes away when they look, or when it is
  *   no longer true.
  * - What a chat was when it opened is not news.
+ * - "Finished and not seen" is saved with the chat each time it changes, so it is still there after a restart.
  */
 import { onActivity } from './chat-activity.js';
 import { hasFailedCheck, isChecking } from './checks.js';
@@ -33,11 +34,18 @@ function forget(id: string): void {
     if (told.delete(id)) window.dram.chats.clearNotice(id).catch(report);
 }
 
+function keepUnseen(session: any): void {
+    const isUnseen = Boolean(session.isUnseen);
+    if (isUnseen === Boolean(session.isSavedUnseen)) return;
+    session.isSavedUnseen = isUnseen;
+    window.dram.chats.setUnseen(session.id, isUnseen).catch((err: any) => console.error('[Chats] Could not save that a chat was seen:', err?.message || err));
+}
+
 function look(session: any): boolean {
     const { id, messages } = session;
     const isSeen = isLookedAt(id);
-    // shortcut: this is lost when DRAM quits. Save it with the chat when that turns out to matter.
     if (isSeen) session.isUnseen = false;
+    keepUnseen(session);
     const status = statusOf({
         isAsked: Boolean(questionOf(id)),
         isWorking: isWaiting(id) || isChecking(id) || messages.some(({ streaming }) => streaming) || hasWorkingAgent(messages),

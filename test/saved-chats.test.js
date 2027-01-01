@@ -73,6 +73,12 @@ test('the tabs of last time open with their messages, and the same one is on scr
     assert.deepEqual(session('one').messages.map(({ role, content, meta }) => [role, content, Boolean(meta.failed)]), [['user', 'hello', false], ['assistant', 'It broke', true]]);
 });
 
+test('a chat that finished and was not seen is still so after a restart', async () => {
+    stored.chats[0].isUnseen = true;
+    await loadChats();
+    assert.deepEqual(state.sessions.map(({ isUnseen }) => isUnseen), [true, false]);
+});
+
 test('with no open tab there is a new chat, and a chat asked for by name comes first', async () => {
     Object.assign(stored, { open: [], active: null });
     await loadChats();

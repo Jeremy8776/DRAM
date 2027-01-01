@@ -112,6 +112,7 @@ const dramApi = {
         },
         listFromAgent: (id) => safeInvoke('chats:listFromAgent', id),
         openFromAgent: (ownId) => safeInvoke('chats:openFromAgent', ownId),
+        setUnseen: (id, isUnseen) => safeInvoke('chats:setUnseen', id, isUnseen),
         notify: (id, news) => safeInvoke('chats:notify', id, news),
         clearNotice: (id) => safeInvoke('chats:clearNotice', id),
         onOpen: (callback) => {

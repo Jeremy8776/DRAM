@@ -78,6 +78,8 @@ export interface ChatsApi {
   listFromAgent(id: string): Promise<AgentChatList & { agentName: string; folder: string }>;
   /** Takes one of the last list into DRAM. `id` is its new name here. */
   openFromAgent(ownId: string): Promise<{ id: string; tellsHistory: boolean }>;
+  /** Keeps whether something finished in this chat that the user has not seen. */
+  setUnseen(id: string, isUnseen: boolean): Promise<void>;
   /** Shows a notification outside the window. */
   notify(id: string, news: ChatNews): Promise<void>;
   clearNotice(id: string): Promise<void>;

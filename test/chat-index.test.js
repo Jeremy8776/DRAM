@@ -183,6 +183,21 @@ test('each chat reaches its own agent, and a switch stops only an agent that no 
     await assert.rejects(send('one'), /which DRAM no longer has/);
 });
 
+test('a chat that finished and was not seen is marked until the user looks, also after a restart', async (t) => {
+    const root = await folder(t);
+    const first = open(root);
+    await first.invoke('create', 'one', 'New chat');
+    first.sent.length = 0;
+    await first.invoke('setUnseen', 'one', true);
+    await first.invoke('setUnseen', 'one', true);
+    assert.equal(first.sent.length, 1, 'the same again is no change');
+    const second = open(root);
+    assert.equal(second.index.get('one').isUnseen, true);
+    await second.invoke('setUnseen', 'one', false);
+    assert.equal('isUnseen' in open(root).index.get('one'), false);
+    await assert.rejects(second.invoke('setUnseen', 'gone', true), /does not have this chat/);
+});
+
 test("the agent's title names its own chat, and no chat that moved to another agent", async (t) => {
     const { index, sent, invoke } = open(await folder(t));
     await invoke('create', 'one', 'First words');
