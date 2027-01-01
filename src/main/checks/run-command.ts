@@ -12,12 +12,19 @@ import { stripVTControlCharacters } from 'util';
 import { killTree } from '../engine/backends/acp-process.js';
 
 const IS_WINDOWS = process.platform === 'win32';
-export const TIME_LIMIT_MS = 10 * 60_000;
 /** More than is shown, because colours and progress bars are taken out of it. */
 const KEEP_CHARS = 64_000;
 const SHOW_CHARS = 3_000;
 /** A program that the command left running can hold the output open for ever. */
 const CLOSE_GRACE_MS = 1_000;
+/** A command can print thousands of lines in a second. */
+const TELL_EVERY_MS = 500;
+
+export interface RunOptions {
+  limitMs: number;
+  /** Gets the end of the output now and then while the command runs. */
+  onOutput?(output: string): void;
+}
 
 export interface CommandEnd {
   /** Null when it was stopped. */
@@ -46,16 +53,23 @@ function start(command: string, folder: string, env: NodeJS.ProcessEnv) {
   return spawn(shell, ['/d', '/s', '/c', `"${command}"`], { ...options, windowsVerbatimArguments: true });
 }
 
-export function runCommand(command: string, folder: string, signal: AbortSignal, env: NodeJS.ProcessEnv, limitMs = TIME_LIMIT_MS): Promise<CommandEnd> {
+export function runCommand(command: string, folder: string, signal: AbortSignal, env: NodeJS.ProcessEnv, { limitMs, onOutput }: RunOptions): Promise<CommandEnd> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return resolve({ code: null, output: '', isTooSlow: false });
     const child = start(command, folder, env);
     let text = '';
     let isTooSlow = false;
     let grace: NodeJS.Timeout | undefined;
+    let news: NodeJS.Timeout | undefined;
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8');
-      stream.on('data', (chunk) => { text = (text + chunk).slice(-KEEP_CHARS); });
+      stream.on('data', (chunk) => {
+        text = (text + chunk).slice(-KEEP_CHARS);
+        if (onOutput) news ??= setTimeout(() => {
+          news = undefined;
+          onOutput(endOfOutput(text));
+        }, TELL_EVERY_MS);
+      });
     }
     const stop = () => killTree(child);
     const limit = setTimeout(() => {
@@ -66,6 +80,7 @@ export function runCommand(command: string, folder: string, signal: AbortSignal,
     const settle = (finish: () => void) => {
       clearTimeout(limit);
       clearTimeout(grace);
+      clearTimeout(news);
       signal.removeEventListener('abort', stop);
       child.stdout.destroy();
       child.stderr.destroy();

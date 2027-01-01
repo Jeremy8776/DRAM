@@ -10,7 +10,8 @@ import { add } from './dialog-utils.js';
 import { showHandover } from './handover-dialog.js';
 
 /** What each place shows now. An agent's news must not close an output that the user opened. */
-const drawn = new Map<HTMLElement, string>();
+const drawn = new Map<HTMLElement, { wanted: string; output: HTMLElement | null }>();
+const NOTHING_YET = 'It has printed nothing yet.';
 
 async function stopAll(chatId: string): Promise<void> {
     await stopCheck(chatId);
@@ -43,12 +44,27 @@ function addActions(row: HTMLElement, chatId: string, { phase, canSend }: CheckR
 
 const render = () => placesFor('check-row').forEach(([place, chatId]) => draw(place, chatId));
 
+/** Stays at the end, unless the user has scrolled up to read. */
+function renew(box: HTMLElement, output: string): void {
+    const text = output || NOTHING_YET;
+    if (box.textContent === text) return;
+    const isAtEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    box.textContent = text;
+    if (isAtEnd) box.scrollTop = box.scrollHeight;
+}
+
 function draw(place: HTMLElement, chatId: string | null): void {
     const result = chatId === null ? null : resultOf(chatId);
     const title = result ? checkTitle(result) : '';
-    const wanted = title ? JSON.stringify([chatId, result]) : '';
-    if (wanted === (drawn.get(place) ?? '')) return;
-    drawn.set(place, wanted);
+    const isRunning = result?.phase === 'running';
+    // New output goes into the same box, so that the Stop button keeps the focus.
+    const wanted = title ? JSON.stringify([chatId, isRunning ? { ...result, output: '' } : result]) : '';
+    const now = drawn.get(place);
+    if (wanted === (now?.wanted ?? '')) {
+        if (isRunning && now?.output) renew(now.output, result.output);
+        return;
+    }
+    drawn.set(place, { wanted, output: null });
     place.replaceChildren();
     if (chatId === null || !result || !title) return;
 
@@ -62,11 +78,12 @@ function draw(place: HTMLElement, chatId: string | null): void {
     add(words, 'code', 'check-row-command', result.command).title = result.command;
     addActions(head, chatId, result);
     if (result.why) add(row, 'p', 'check-row-why', result.why);
-    if (!result.output) return;
+    if (!result.output && !isRunning) return;
     const more = add(row, 'details', 'check-row-output') as HTMLDetailsElement;
     more.open = result.phase === 'failed';
-    add(more, 'summary', '', 'The end of its output');
-    const text = add(more, 'pre', '', result.output);
+    add(more, 'summary', '', isRunning ? 'Its output until now' : 'The end of its output');
+    const text = add(more, 'pre', '', result.output || NOTHING_YET);
+    drawn.set(place, { wanted, output: text });
     text.tabIndex = 0;
     const toEnd = () => { text.scrollTop = text.scrollHeight; };
     more.addEventListener('toggle', toEnd);

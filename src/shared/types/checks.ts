@@ -8,10 +8,14 @@ export interface DoneCheck {
   protect: string[];
   /** How many times DRAM may send a failure back after one message of the user. */
   retries: number;
+  /** How long the command may run. */
+  minutes: number;
 }
 
 export const MAX_RETRIES = 5;
 export const USUAL_RETRIES = 2;
+export const MAX_MINUTES = 240;
+export const USUAL_MINUTES = 10;
 
 /**
  * - `waiting`: the agent works on the user's message. The check may come after it.
@@ -28,7 +32,7 @@ export interface CheckResult {
   /** Which run this is, and how many there can be. */
   run: number;
   runs: number;
-  /** The end of what the command printed. */
+  /** The end of what the command printed, also while it runs. */
   output: string;
   /** Why it failed or did not run, and why DRAM goes no further. Can be empty. */
   why: string;

@@ -225,6 +225,8 @@ async function init() {
 
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
+    // Before the watch begins, because a result from before the start is not news.
+    await initChecks();
     initChatWatch();
     initQuestionCard();
     await initChatListWidth();
@@ -235,7 +237,6 @@ async function init() {
     initCheckRow();
     initCompareHeads();
     watchSizes(allLists());
-    await initChecks();
     initSessionInfo(() => {
       refreshMainDisplay();
       renderAgentOptions();

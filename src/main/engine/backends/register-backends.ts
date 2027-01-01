@@ -11,6 +11,7 @@ import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
 import { ImageRoom } from '../../chats/image-room.js';
+import { createCheckResults } from '../../checks/check-results.js';
 import { readSavedChecks } from '../../checks/check-words.js';
 import { DoneChecks } from '../../checks/done-check.js';
 import { readPrints } from '../../checks/protected-files.js';
@@ -145,9 +146,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   });
   const doneChecks = new DoneChecks({
     saved: { get: () => readSavedChecks(stateManager.get(CHECKS_KEY)), set: (all) => stateManager.set(CHECKS_KEY, all) },
+    results: createCheckResults(path.join(app.getPath('userData'), 'check-results.json'), debugLog),
     getFolder,
     // Without the API keys that are saved in DRAM, as for an agent.
-    run: (command, folder, signal) => runCommand(command, folder, signal, env),
+    run: (command, folder, signal, options) => runCommand(command, folder, signal, env, options),
     readPrints,
     send: (message) => windowManager.sendToRenderer('checks:message', message),
     tell: (news) => windowManager.sendToRenderer('checks:changed', news),

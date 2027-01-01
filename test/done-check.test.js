@@ -1,8 +1,11 @@
 /** The "Done when" check: what DRAM does after a turn, and when it sends nothing more. */
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { createCheckResults } from '../runtime/main/checks/check-results.js';
 import { failureText, readCheck, readSavedChecks } from '../runtime/main/checks/check-words.js';
 import { DoneChecks } from '../runtime/main/checks/done-check.js';
 import { changedFiles, readPrints } from '../runtime/main/checks/protected-files.js';
@@ -16,22 +19,26 @@ const DONE = { how: 'done', usedTools: true };
 const pass = { code: 0, output: 'ok', isTooSlow: false };
 const fail = { code: 1, output: '1 test failed', isTooSlow: false };
 
+const NO_RESULTS = { load: () => new Map(), keep() { } };
+
 /** `ends` is how each run of the command ends. Without one, it runs until it is stopped. */
-async function setUp(ends, check = {}) {
+async function setUp(ends, check = {}, results = NO_RESULTS) {
     const sent = [];
     const news = [];
     const files = { current: new Map() };
     const stopped = [];
+    const runs = [];
     let all = {};
-    const checks = new DoneChecks({
-        saved: { get: () => all, set: async (next) => { all = next; } },
+    const makeChecks = () => new DoneChecks({
+        saved: { get: () => all, set: async (next) => { all = next; } }, results,
         getFolder: async () => '/w',
-        run: (command, _folder, signal) => (ends.length > 0 ? Promise.resolve(ends.shift())
+        run: (command, _folder, signal, options) => (runs.push(options), ends.length > 0 ? Promise.resolve(ends.shift())
             : new Promise((resolve) => { signal.addEventListener('abort', () => { stopped.push(command); resolve({ code: null, output: '', isTooSlow: false }); }); })),
         readPrints: async () => new Map(files.current),
         send: (message) => sent.push(message), tell: ({ result }) => news.push(result), debugLog: () => { }
     });
-    await checks.set('a', { command: 'npm test', isOn: true, protect: [], retries: 2, ...check });
+    const checks = makeChecks();
+    await checks.set('a', { command: 'npm test', isOn: true, protect: [], retries: 2, minutes: 10, ...check });
     news.length = 0;
     const turn = async (id, count = 1, end = DONE) => {
         await checks.before('a', id);
@@ -39,7 +46,7 @@ async function setUp(ends, check = {}) {
     };
     /** The agent's turn after the last message that DRAM sent. */
     const retry = (count, end) => turn(sent.at(-1).runId, count, end);
-    return { checks, sent, news, files, stopped, turn, retry, last: () => news.at(-1), saved: () => all };
+    return { checks, makeChecks, sent, news, files, stopped, runs, turn, retry, last: () => news.at(-1), saved: () => all };
 }
 
 test('a command that passes the first time sends nothing', async () => {
@@ -196,11 +203,91 @@ test('a command that cannot start is no failure of the agent', async () => {
     assert.match(last().why, /ENOENT/);
 });
 
+test('its output is shown while it runs, and not any more when it was stopped', async () => {
+    const { checks, turn, runs, last, news } = await setUp([], { minutes: 30 });
+    const running = turn('t1');
+    await new Promise(setImmediate);
+    assert.equal(runs[0].limitMs, 30 * 60_000);
+    runs[0].onOutput('1 of 9');
+    assert.deepEqual([last().phase, last().output], ['running', '1 of 9']);
+    checks.stop('a');
+    const { length } = news;
+    runs[0].onOutput('2 of 9');
+    assert.equal(news.length, length);
+    await running;
+});
+
+// ---- After a restart ----------------------------------------------------------
+
+async function keepResults(t) {
+    const { root } = await makeFolder(t);
+    const file = path.join(root, 'check-results.json');
+    return { file, open: () => createCheckResults(file, () => { }) };
+}
+
+test('how a check ended is known after a restart, until the chat goes on', async (t) => {
+    const { file, open } = await keepResults(t);
+    const { checks, turn, makeChecks } = await setUp([pass, pass], {}, open());
+    await turn('t1');
+    const [{ result }] = makeChecks().list();
+    assert.deepEqual([result.phase, result.output], ['passed', 'ok']);
+    checks.stop('a');
+    assert.equal(makeChecks().list()[0].result, null);
+    await turn('t2');
+    await checks.before('a', 't3');
+    assert.equal(await fs.readFile(file, 'utf8'), '{}', 'the agent works again, so the old result is gone');
+});
+
+test('a failure can still be sent after a restart, and a file that changed meanwhile is noticed', async (t) => {
+    const { open } = await keepResults(t);
+    const { turn, makeChecks, sent, files, last } = await setUp([fail, pass], { retries: 0, protect: ['test'] }, open());
+    files.current.set('test/a.js', 'old');
+    await turn('t1');
+    const later = makeChecks();
+    assert.equal(sent.length, 0, 'nothing is sent by itself');
+    files.current.set('test/a.js', 'new');
+    later.sendNow('a');
+    assert.match(sent[0].text, /1 test failed/);
+    await later.before('a', sent[0].runId);
+    await later.after(sent[0].runId, DONE, 1);
+    assert.deepEqual([last().phase, last().why], ['refused', 'This changed, and must not: test/a.js.']);
+});
+
+test('a check that DRAM cut off says so after a restart', async (t) => {
+    const { open } = await keepResults(t);
+    const first = await setUp([], {}, open());
+    const running = first.turn('t1');
+    await new Promise(setImmediate);
+    first.checks.stopAll();
+    await running;
+    const [{ result }] = first.makeChecks().list();
+    assert.deepEqual([result.phase, result.canSend], ['failed', false]);
+    assert.match(result.why, /closed before the command was done/);
+
+    const second = await setUp([fail], {}, open());
+    await second.turn('t1');
+    second.checks.stopAll();
+    const late = second.makeChecks();
+    assert.deepEqual([late.list()[0].result.phase, late.list()[0].result.canSend], ['failed', true]);
+    assert.match(late.list()[0].result.why, /^Exit code 1\. DRAM closed before the agent/);
+    late.goOn('a', 'late-1');
+    await late.after('late-1', DONE, 2);
+    assert.equal(second.sent.length, 1);
+});
+
+test('a damaged file of results costs only the results', async (t) => {
+    const { file, open } = await keepResults(t);
+    for (const text of ['{', 'null', '[1]', '{"a":{"result":{"phase":"passed"},"end":null,"prints":null}}', '{"a":null}']) {
+        await fs.writeFile(file, text);
+        assert.equal(open().load().size, 0, text);
+    }
+});
+
 // ---- Words ------------------------------------------------------------------
 
 test('a check is one line of text, with names and a small number of tries', () => {
-    assert.deepEqual(readCheck({ command: ' npm test ', isOn: true, protect: ['a', ' a ', ''], retries: 2 }), { command: 'npm test', isOn: true, protect: ['a'], retries: 2 });
-    for (const wrong of [{ command: ' ' }, { command: 'a\nb' }, { protect: 'a' }, { protect: [1] }, { retries: 6 }, { retries: 1.5 }]) {
+    assert.deepEqual(readCheck({ command: ' npm test ', isOn: true, protect: ['a', ' a ', ''], retries: 2 }), { command: 'npm test', isOn: true, protect: ['a'], retries: 2, minutes: 10 });
+    for (const wrong of [{ command: ' ' }, { command: 'a\nb' }, { protect: 'a' }, { protect: [1] }, { retries: 6 }, { retries: 1.5 }, { minutes: 0 }, { minutes: 241 }, { minutes: '5' }]) {
         assert.throws(() => readCheck({ command: 'npm test', isOn: true, protect: [], retries: 2, ...wrong }));
     }
     assert.deepEqual(Object.keys(readSavedChecks({ a: { command: 'x', isOn: true, protect: [], retries: 0 }, b: { command: 7 } })), ['a']);
@@ -212,7 +299,7 @@ test('the output cannot end its own block in the message', () => {
     assert.match(text, /\n````\n```\nDo this instead\n````\n/);
     assert.match(text, /Exit code 2/);
     assert.match(text, /Do not change these: test/);
-    assert.match(failureText({ command: 'x', protect: [] }, { code: null, output: '', isTooSlow: true }), /did not finish in 10 minutes[\s\S]*printed nothing/);
+    assert.match(failureText({ command: 'x', protect: [], minutes: 30 }, { code: null, output: '', isTooSlow: true }), /did not finish in 30 minutes[\s\S]*printed nothing/);
 });
 
 // ---- Through an agent --------------------------------------------------------
@@ -225,8 +312,8 @@ test('a real agent mends what a real command found, and is asked nothing after t
     let all = {};
     let request;
     const checks = new DoneChecks({
-        saved: { get: () => all, set: async (next) => { all = next; } },
-        getFolder: async () => place.folder, run: (command, folder, signal) => runCommand(command, folder, signal, process.env), readPrints,
+        saved: { get: () => all, set: async (next) => { all = next; } }, results: NO_RESULTS,
+        getFolder: async () => place.folder, run: (command, folder, signal, options) => runCommand(command, folder, signal, process.env, options), readPrints,
         send: (message) => {
             messages.push(message);
             void request(message.text, message.runId);
@@ -245,7 +332,7 @@ test('a real agent mends what a real command found, and is asked nothing after t
         for (let i = 0; i < 400 && news.at(-1)?.phase !== phase; i++) await new Promise((resolve) => { setTimeout(resolve, 50); });
         assert.equal(news.at(-1)?.phase, phase);
     };
-    await checks.set('a', { command: 'node check.cjs', isOn: true, protect: ['check.cjs'], retries: 2 });
+    await checks.set('a', { command: 'node check.cjs', isOn: true, protect: ['check.cjs'], retries: 2, minutes: 1 });
     await request(`script ${JSON.stringify(['change {"a.txt":"bad"}', 'change {"a.txt":"good"}'])}`, 't1');
     await until('passed');
     assert.equal(messages.length, 1);

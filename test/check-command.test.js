@@ -8,7 +8,7 @@ import { endOfOutput, runCommand } from '../runtime/main/checks/run-command.js';
 import { makeFolder } from './helpers/folder-of-chat.mjs';
 
 const never = new AbortController().signal;
-const run = (command, folder, { signal = never, limit } = {}) => runCommand(command, folder, signal, process.env, limit);
+const run = (command, folder, { signal = never, limit = 60_000, onOutput } = {}) => runCommand(command, folder, signal, process.env, { limitMs: limit, onOutput });
 const isAlive = (pid) => {
     try {
         process.kill(pid, 0);
@@ -55,6 +55,17 @@ test('one that hangs is stopped at the limit, with what it started', async (t) =
     const end = await run('node hang.cjs', folder, { limit: 2500 });
     assert.deepEqual([end.code, end.isTooSlow], [null, true]);
     assert.equal(await gone(await readPid(folder)), true);
+});
+
+test('its output comes in parts while it runs, and nothing comes after the end', async (t) => {
+    const { folder } = await makeFolder(t, { 'slow.cjs': "console.log('one'); const wait = setInterval(() => { if (!require('fs').existsSync('go.txt')) return; clearInterval(wait); console.log('two'); }, 20);" });
+    const parts = [];
+    const { output } = await run('node slow.cjs', folder, { onOutput: (text) => { parts.push(text); void fs.writeFile(path.join(folder, 'go.txt'), ''); } });
+    assert.equal(output, 'one\ntwo');
+    assert.equal(parts[0], 'one');
+    const { length } = parts;
+    await new Promise((resolve) => { setTimeout(resolve, 700); });
+    assert.equal(parts.length, length);
 });
 
 test('a stop ends it at once, with what it started', async (t) => {

@@ -1,5 +1,5 @@
 /** Where the user types the command that says when the work in a chat is done. */
-import { MAX_RETRIES, USUAL_RETRIES } from '../../shared/types/checks.js';
+import { MAX_RETRIES, USUAL_MINUTES, USUAL_RETRIES } from '../../shared/types/checks.js';
 import { plainError } from '../modules/agent-text.js';
 import { checkOf } from '../modules/checks.js';
 import { readNames } from '../modules/check-text.js';
@@ -8,6 +8,9 @@ import { closeDialog, setActiveDialog } from './dialog-state.js';
 import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
 
 const ABOUT = 'After each turn that changes a file, DRAM runs this command in the chat\'s folder. When it fails, DRAM sends the end of its output to the agent. So the command should print no secrets.';
+
+/** What the user can pick, in minutes. */
+const LIMITS = [5, 10, 30, 60, 120, 240];
 
 function addField<Field extends HTMLElement>(form: HTMLElement, tag: string, label: string, note = ''): Field {
     const box = add(form, 'label', 'agents-field');
@@ -45,6 +48,9 @@ export function showCheckDialog(chatId: string): void {
         option.value = String(count);
     }
     retries.value = String(check?.retries ?? USUAL_RETRIES);
+    const minutes = addField<HTMLSelectElement>(form, 'select', 'How long it may run', 'Then DRAM stops it, and that counts as a failure.');
+    for (const limit of LIMITS) (add(minutes, 'option', '', `${limit} minutes`) as HTMLOptionElement).value = String(limit);
+    minutes.value = String(check?.minutes ?? USUAL_MINUTES);
     const status = add(form, 'p', 'agents-status');
     status.setAttribute('role', 'alert');
     status.dataset.tone = 'bad';
@@ -54,7 +60,7 @@ export function showCheckDialog(chatId: string): void {
         status.textContent = '';
         for (const button of buttons.querySelectorAll('button')) button.disabled = true;
         try {
-            await window.dram.checks.set(chatId, { command: command.value, protect: readNames(protect.value), retries: Number(retries.value), isOn });
+            await window.dram.checks.set(chatId, { command: command.value, protect: readNames(protect.value), retries: Number(retries.value), minutes: Number(minutes.value), isOn });
             await act();
             if (box.isConnected) closeDialog();
         } catch (err) {

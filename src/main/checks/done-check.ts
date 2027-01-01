@@ -8,13 +8,15 @@
  * - It sends nothing more after a stop, a question to the user, a turn that changed nothing, or a change to a file
  *   that must not change.
  * - A new message of the user ends whatever the last one started.
+ * - How a check ended is still known after a restart, and DRAM does nothing with it by itself.
  */
 import { randomUUID } from 'crypto';
 import type { ChatCheck, CheckMessage, CheckResult, DoneCheck } from '../../shared/types/checks.js';
+import type { ResultStore } from './check-results.js';
 import { failureText, howItFailed } from './check-words.js';
 import { changedFiles, missingFiles } from './protected-files.js';
 import type { Prints } from './protected-files.js';
-import type { CommandEnd } from './run-command.js';
+import type { CommandEnd, RunOptions } from './run-command.js';
 import type { TurnEnd } from './turn-hooks.js';
 
 const ASKED = 'The agent asked you something on the way, so DRAM sent nothing more.';
@@ -25,8 +27,9 @@ const MAX_NAMED = 5;
 
 export interface CheckDeps {
   saved: { get(): Record<string, DoneCheck>; set(all: Record<string, DoneCheck>): Promise<unknown> };
+  results: ResultStore;
   getFolder(chatId: string): Promise<string>;
-  run(command: string, folder: string, signal: AbortSignal): Promise<CommandEnd>;
+  run(command: string, folder: string, signal: AbortSignal, options: RunOptions): Promise<CommandEnd>;
   readPrints(folder: string, names: string[]): Promise<Prints>;
   /** Sends a message in the chat, under this run id. */
   send(message: CheckMessage): void;
@@ -48,6 +51,8 @@ interface Task {
   wasAsked: boolean;
   /** Set while the command runs. */
   stop: AbortController | null;
+  /** It is from before DRAM was started. */
+  isOld: boolean;
 }
 
 interface Turn {
@@ -57,7 +62,7 @@ interface Turn {
   isRunning: boolean;
 }
 
-const newTask = (): Task => ({ sent: 0, run: 0, result: null, end: null, prints: null, wasAsked: false, stop: null });
+const newTask = (): Task => ({ sent: 0, run: 0, result: null, end: null, prints: null, wasAsked: false, stop: null, isOld: false });
 
 export class DoneChecks {
   private deps: CheckDeps;
@@ -67,6 +72,7 @@ export class DoneChecks {
 
   constructor(deps: CheckDeps) {
     this.deps = deps;
+    for (const [chatId, kept] of deps.results.load()) this.tasks.set(chatId, { ...newTask(), ...kept, run: kept.result.run, isOld: true });
   }
 
   // ---- What the user does --------------------------------------------------
@@ -110,7 +116,7 @@ export class DoneChecks {
     const task = this.tasks.get(chatId);
     if (!check || !task?.result?.canSend || !task.end) throw new Error('There is no failure to send any more.');
     if (this.isBusy(chatId)) throw new Error(BUSY);
-    Object.assign(task, { sent: 0, run: 1 });
+    Object.assign(task, { sent: 0, run: 1, isOld: false });
     this.sendBack(chatId, task, check, task.end);
   }
 
@@ -119,6 +125,7 @@ export class DoneChecks {
     const task = this.tasks.get(chatId);
     this.tasks.delete(chatId);
     task?.stop?.abort();
+    this.deps.results.keep(chatId, null);
     this.deps.tell({ chatId, check: this.deps.saved.get()[chatId] ?? null, result: null });
   }
 
@@ -129,7 +136,7 @@ export class DoneChecks {
     this.stop(chatId);
   }
 
-  /** DRAM closes. */
+  /** DRAM closes. What is kept of each check then says that it was cut off. */
   stopAll(): void {
     for (const task of this.tasks.values()) task.stop?.abort();
     this.tasks.clear();
@@ -157,7 +164,7 @@ export class DoneChecks {
   /** The agent goes on after its turn. */
   goOn(chatId: string, turnId: string): void {
     const task = this.tasks.get(chatId);
-    if (task) this.turns.set(turnId, { chatId, task, kind: 'late', isRunning: true });
+    if (task && !task.isOld) this.turns.set(turnId, { chatId, task, kind: 'late', isRunning: true });
   }
 
   /** An agent asks the user for permission. */
@@ -189,6 +196,7 @@ export class DoneChecks {
     if (how !== 'done') return this.stop(chatId);
     // The agent may still go on by itself, so the task stays.
     task.result = null;
+    this.deps.results.keep(chatId, null);
     this.deps.tell({ chatId, check: this.deps.saved.get()[chatId] ?? null, result: null });
   }
 
@@ -207,14 +215,21 @@ export class DoneChecks {
       if (problem) return this.show(chatId, task, check, 'refused', { why: problem, isCounted });
       Object.assign(task, { run: task.sent + 1, end: null });
       this.show(chatId, task, check, 'running', { isCounted });
-      const end = await this.deps.run(check.command, folder, stop.signal);
+      const end = await this.deps.run(check.command, folder, stop.signal, {
+        limitMs: check.minutes * 60_000,
+        onOutput: (output) => {
+          if (isOver() || task.result?.phase !== 'running') return;
+          task.result = { ...task.result, output };
+          this.deps.tell({ chatId, check, result: task.result });
+        }
+      });
       // The command itself may write some of them, such as snapshots.
       const prints = await this.look(chatId, check);
       if (isOver()) return;
       Object.assign(task, { prints, end });
       if (end.code === 0) return this.show(chatId, task, check, 'passed', { isCounted });
       if (mayGoOn && task.sent < check.retries) return this.sendBack(chatId, task, check, end);
-      this.show(chatId, task, check, 'failed', { why: [howItFailed(end), why].filter(Boolean).join(' '), canSend: true, isCounted });
+      this.show(chatId, task, check, 'failed', { why: [howItFailed(end, check.minutes), why].filter(Boolean).join(' '), canSend: true, isCounted });
     } catch (err) {
       this.deps.debugLog('[Checks] Could not run a check:', err.message);
       if (!isOver()) this.show(chatId, task, check, 'failed', { why: `DRAM could not run it: ${err.message}` });
@@ -228,7 +243,7 @@ export class DoneChecks {
     task.wasAsked = false;
     const runId = `check-${randomUUID()}`;
     this.turns.set(runId, { chatId, task, kind: 'retry', isRunning: false });
-    this.show(chatId, task, check, 'sent', { why: howItFailed(end), isCounted: true });
+    this.show(chatId, task, check, 'sent', { why: howItFailed(end, check.minutes), isCounted: true });
     this.deps.send({ chatId, runId, text: failureText(check, end) });
   }
 
@@ -256,6 +271,7 @@ export class DoneChecks {
     const runs = Math.max(isCounted ? check.retries + 1 : 1, task.run);
     const output = ['sent', 'passed', 'failed'].includes(phase) ? task.end?.output ?? '' : '';
     task.result = { phase, command: check.command, run: task.run, runs, output, why, canSend };
+    this.deps.results.keep(chatId, phase === 'waiting' ? null : { result: task.result, end: task.end, prints: task.prints });
     this.deps.tell({ chatId, check, result: task.result });
   }
 
