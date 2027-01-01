@@ -88,6 +88,7 @@ export function showConfirmDialog({
                         font-size: 14px;
                         line-height: 1.6;
                         color: var(--text-primary, #e0e0e0);
+                        overflow-wrap: anywhere;
                     ">${escapeHtml(message)}</p>
                     ${detail ? `<p style="
                         margin: 0;

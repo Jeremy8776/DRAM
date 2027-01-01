@@ -207,7 +207,8 @@ export function renderMessage(msg) {
     const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
 
     div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim())}</div><div class="message-meta"></div>`;
-    elements.messages.appendChild(div);
+    // Above the typing indicator, so that its stop button stays in view while a long reply streams.
+    elements.messages.insertBefore(div, typingIndicatorEl?.parentNode === elements.messages ? typingIndicatorEl : null);
 }
 
 export function updateMessageElement(msg) {
@@ -397,12 +398,13 @@ export function hideThinkingDrawer(force = false) {
     }
 }
 
-export function clearMessages() {
+export function clearMessages({ keepTyping = false } = {}) {
     state.messages = [];
     const hero = document.getElementById('hero-welcome');
 
     // Selectively remove messages while keeping the hero structure
-    const messages = elements.messages.querySelectorAll('.message');
+    if (!keepTyping) hideTypingIndicator();
+    const messages = elements.messages.querySelectorAll('.message:not(.typing)');
     messages.forEach(m => m.remove());
 
     if (hero) {

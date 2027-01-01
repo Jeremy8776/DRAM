@@ -4,6 +4,7 @@
 import { state } from '../../../modules/state.js';
 import { elements } from '../../../modules/elements.js';
 import { addMessage, clearMessages, renderAttachmentPreview, updateInfobar, showTypingIndicator, hideTypingIndicator, updateTypingStatus } from '../../../modules/renderer.js';
+import { expectHistory, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
@@ -796,16 +797,7 @@ export function handleHistoryResponse(payload) {
     historyLoadPending = false;
     if (payload?.meta) updateInfobar(payload.meta);
     const messages = payload?.messages || payload;
-    if (Array.isArray(messages)) {
-        clearMessages();
-        messages.forEach(m => {
-            if (m.role === 'user' || m.role === 'assistant') {
-                const content = Array.isArray(m.content) ? m.content.map(c => c.text || c).join('') : m.content;
-                addMessage(m.role, content, false, false);
-            }
-        });
-        if (elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
-    }
+    if (Array.isArray(messages)) showHistory(messages);
 }
 
 /**
@@ -824,6 +816,7 @@ export function loadHistory() {
     historyLoadPending = true;
     lastHistoryLoadTime = now;
 
+    expectHistory();
     sendGatewayRequest('chat.history', { sessionKey: state.sessionKey, limit: 50 }, 'history');
 
     // Reset pending flag after a timeout (in case response doesn't come back)
