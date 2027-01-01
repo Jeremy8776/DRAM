@@ -65,6 +65,14 @@ test('a reply or an error in one chat changes nothing in the other', () => {
     assert.deepEqual(said('a'), ['one', 'answer a']);
 });
 
+test('the reason an agent gives for a failure is shown as it is, and a raw gateway error is explained', () => {
+    const errorMessage = 'This API key has expired. Create a new API key in the Console.';
+    event('a', ask('a', 'one'), { state: 'error', errorMessage, isErrorWorded: true });
+    assert.equal(said('a').at(-1), `**Failed:** ${errorMessage}`);
+    event('b', ask('b', 'two'), { state: 'error', errorMessage: '401 Unauthorized' });
+    assert.match(said('b').at(-1), /Access denied/);
+});
+
 test('a refused request is reported in the chat that sent it', () => {
     ask('b', 'two');
     handleMessage({ type: 'res', id: 'send-two', ok: false, error: { message: 'no' } });

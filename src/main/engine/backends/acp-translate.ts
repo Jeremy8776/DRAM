@@ -236,9 +236,10 @@ export function finishTurn(turn: TurnState, stopReason: string, extra: Record<st
 /** Ends what the agent said by itself. All of it is on screen, and there may have been no text at all. */
 export const endLateTurn = (turn: TurnState): ChatFrame[] => finishTurn(turn, 'cancelled');
 
+/** The reason is the agent's own, or DRAM's about this agent, so the interface must show it as it is. */
 export function failTurn(turn: TurnState, errorMessage: string): ChatFrame[] {
   return [
     frame(turn, 'agent', { stream: 'lifecycle', data: { phase: 'error', error: errorMessage } }),
-    frame(turn, 'chat', { state: 'error', errorMessage })
+    frame(turn, 'chat', { state: 'error', errorMessage, isErrorWorded: true })
   ];
 }

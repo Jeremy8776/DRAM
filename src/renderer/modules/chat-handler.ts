@@ -271,7 +271,9 @@ export function handleChatEvent(payload) {
         if (reply) closeReply(reply, isCurrentTab);
         if (isCurrentTab) resetTtsBuffer();
         endRun();
-        addMessageTo(sessionId, 'assistant', translateGatewayError(errorMessage || 'An unknown error occurred.'), { meta: { failed: true } });
+        // A guess from a word in it, such as "check your key in Settings", would hide what the agent says to do.
+        const reason = payload?.isErrorWorded && errorMessage ? `**Failed:** ${errorMessage}` : translateGatewayError(errorMessage || 'An unknown error occurred.');
+        addMessageTo(sessionId, 'assistant', reason, { meta: { failed: true } });
         return;
     }
 

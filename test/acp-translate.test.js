@@ -111,7 +111,8 @@ test('a turn ends with one final or error event, whatever the stop reason', () =
     assert.match(textOf(last(startTurn('r', 'm').turn, 'end_turn')[0]), /There was no reply/);
     assert.deepEqual(last(turn, 'cancelled')[0].payload, { runId: 'run', sessionKey: 'main', state: 'final' });
     assert.equal(last(startTurn('r', 'm').turn, 'refusal')[0].payload.state, 'error');
-    assert.equal(failTurn(turn, 'Broken').find((frame) => frame.event === 'chat').payload.errorMessage, 'Broken');
+    const failed = failTurn(turn, 'Broken').find((frame) => frame.event === 'chat').payload;
+    assert.deepEqual([failed.errorMessage, failed.isErrorWorded], ['Broken', true]);
     for (const reason of ['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled', 'new_reason']) {
         assert.equal(last(turn, reason).length, 1, reason);
     }
