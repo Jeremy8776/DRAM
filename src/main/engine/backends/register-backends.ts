@@ -4,8 +4,10 @@
  */
 import { app } from 'electron';
 import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
+import { createToolServers } from '../../brain/tool-servers.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import { setupConfigSync } from '../../state/config-sync.js';
@@ -13,6 +15,7 @@ import { requestUiPrompt } from '../../ui-prompt.js';
 import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
 import { ACP_AGENTS } from './acp-agents.js';
 import { AcpBackend } from './acp-backend.js';
+import { findProgram } from './acp-process.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
@@ -55,6 +58,20 @@ async function getStartFolder(agentId: string): Promise<string> {
   return folder;
 }
 
+/** Asks for a secret that one of the user's files names, and keeps it. Null when there is none to use. */
+async function askSecret(stateManager, windowManager, name: string, serverName: string, signal: AbortSignal): Promise<string | null> {
+  const { secureStorage } = stateManager;
+  if (!secureStorage.isEncryptionAvailable()) return null;
+  const answer = await requestUiPrompt(windowManager, {
+    kind: 'secret',
+    title: `Secret for "${serverName}"`,
+    message: `This tool server needs the secret ${name}. DRAM keeps it encrypted on this computer, and gives it to an agent together with the server.`,
+    confirmText: 'Save'
+  }, signal).catch(() => null);
+  const value = typeof answer?.value === 'string' && !answer.cancelled ? answer.value.trim() : '';
+  return value && await secureStorage.setSecret(name, value) ? value : null;
+}
+
 export function registerBackends(stateManager, windowManager, debugLog): ChatDeps {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
@@ -68,6 +85,15 @@ export function registerBackends(stateManager, windowManager, debugLog): ChatDep
   // user's own environment holds.
   const env = { ...process.env };
   const folderGuard = createFolderGuard(createFolderApprovals(stateManager));
+  const toolServers = createToolServers({
+    file: path.join(os.homedir(), '.dram', 'mcp.json'),
+    stateManager,
+    findProgram: (command) => findProgram(command, env),
+    secrets: {
+      get: (name) => stateManager.secureStorage.getSecret(name),
+      ask: (name, serverName, signal) => askSecret(stateManager, windowManager, name, serverName, signal)
+    }
+  });
   for (const agent of ACP_AGENTS) {
     backendRegistry.registerEngine(new AcpBackend(agent, {
       send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
@@ -77,6 +103,7 @@ export function registerBackends(stateManager, windowManager, debugLog): ChatDep
       },
       getStartFolder: () => getStartFolder(agent.id),
       folderGuard,
+      toolServers,
       getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
       nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
       savedSessions: createSavedSessions(stateManager, agent.id),

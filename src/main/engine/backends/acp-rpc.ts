@@ -23,6 +23,8 @@ const INTERNAL_ERROR = -32603;
 export interface RpcHandlers {
   onRequest(method: string, params: any, signal: AbortSignal): Promise<any>;
   onNotification(method: string, params: any): void;
+  /** Takes out of an error what nobody should read. */
+  hide(text: string): string;
   debugLog(...args: any[]): void;
 }
 
@@ -121,7 +123,7 @@ export class RpcConnection {
     this.open.delete(message.id);
     clearTimeout(entry.timer);
     if (message.error) {
-      entry.reject(new RpcError(Number(message.error.code) || INTERNAL_ERROR, String(message.error.message || 'Unknown error')));
+      entry.reject(new RpcError(Number(message.error.code) || INTERNAL_ERROR, this.handlers.hide(String(message.error.message || 'Unknown error'))));
     } else {
       entry.resolve(message.result);
     }

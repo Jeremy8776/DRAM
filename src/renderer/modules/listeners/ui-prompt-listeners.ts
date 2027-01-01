@@ -59,7 +59,8 @@ export function setupUiPromptListeners() {
                 placeholder: payload?.placeholder || '',
                 initialValue: payload?.initialValue || '',
                 confirmText: payload?.confirmText || 'Continue',
-                cancelText: payload?.cancelText || 'Cancel'
+                cancelText: payload?.cancelText || 'Cancel',
+                isSecret: kind === 'secret'
             });
 
             await window.dram.util.respondPrompt({

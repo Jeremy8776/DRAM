@@ -59,6 +59,9 @@ async function chooseFolder(chatId: string, folder: string) {
     if (!canceled && filePaths?.[0]) await placeChat(chatId, { folder: filePaths[0] });
 }
 
+/** Says why DRAM's list of tool servers does nothing here, for an agent that does not get it. */
+const TOOLS_NOTE = { shared: '', own: '\nIt keeps its own tools, and does not use the list in DRAM.', none: '\nIt has no tools.' };
+
 function render() {
     const bar = document.getElementById('chat-bar');
     const chat: (ChatRecord & { id: string }) | undefined = current();
@@ -66,7 +69,7 @@ function render() {
     const engine = engineOf(chat.id);
     const folder = chat.folder || getDefaultFolder();
     const agentName = engine?.name || (engineIdOf(chat.id) ? 'not available any more' : 'none');
-    bar.replaceChildren(makeButton('Agent', agentName, 'The agent of this chat', chat.started, () => chooseAgent(chat.id)));
+    bar.replaceChildren(makeButton('Agent', agentName, `The agent of this chat${engine ? TOOLS_NOTE[engine.tools] ?? '' : ''}`, chat.started, () => chooseAgent(chat.id)));
     if (engine?.usesFolder) {
         bar.append(makeButton('Folder', lastPart(folder), folder, chat.started, () => chooseFolder(chat.id, folder)));
     }

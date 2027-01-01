@@ -1,0 +1,204 @@
+/**
+ * One list of tool servers (MCP) for every agent, in a plain file that the user owns.
+ *
+ * Invariants:
+ * - A server is given to an agent only when the user approved exactly this entry. Any change to it asks again.
+ * - A secret's value goes to the agent and nowhere else. No question, remark or approval holds one.
+ * - A chat keeps the servers it opened with for as long as it is open. A change is for chats that open later.
+ * - The file is read each time it is needed, so a saved change counts at once. A file with a mistake changes
+ *   nothing: the last good list stays in use.
+ */
+import { createHash } from 'crypto';
+import fs from 'fs/promises';
+import { redactSensitiveText } from '../redact.js';
+import { shorten, visible } from '../engine/backends/acp-permission.js';
+import type { PermissionQuestion } from '../engine/backends/acp-permission.js';
+import { EMPTY_LIST, fillSecrets, parseToolServers, secretsIn } from './tool-server-list.js';
+import type { LeftOut, ToolServer, ToolServerList } from './tool-server-list.js';
+
+const USE = 'use';
+const MAX_CHATS = 200;
+const SECRET_NAME = /key|token|secret|passw|credential|auth|cookie/i;
+const ADDRESS_WITH_PASSWORD = /:\/\/[^/\s]*:[^/\s]*@/;
+/** Shorter values could be part of any word, so they are not taken out of messages. */
+const MIN_HIDDEN = 6;
+
+/** A server that is approved and filled in. `target` is the full path of a program, or a web address. */
+export interface ReadyToolServer {
+  name: string;
+  transport: ToolServer['transport'];
+  target: string;
+  args: string[];
+  /** With the secrets filled in. Never show or log these. */
+  values: Record<string, string>;
+}
+
+export interface ToolChat {
+  id: string;
+  agentName: string;
+  /** False when the agent has this chat already, and DRAM only opens it again. */
+  isNew: boolean;
+  accepts: { http: boolean; sse: boolean };
+}
+
+type Ask = (question: PermissionQuestion) => Promise<string | null>;
+
+export interface ToolServers {
+  /** The servers for a chat that is about to open. `remarks` are for the user. */
+  choose(chat: ToolChat, ask: Ask, signal: AbortSignal): Promise<{ servers: ReadyToolServer[]; remarks: string[] }>;
+  /** What changed in the list since this chat opened, told once. */
+  news(chatId: string): Promise<string | null>;
+  /** Takes the values of secrets out of a text that comes from an agent. */
+  hide(text: string): string;
+}
+
+export interface ToolServerDeps {
+  file: string;
+  stateManager: any;
+  findProgram(command: string): Promise<string | null>;
+  /** `ask` gives null when the user gave no value, or when it could not be kept safely. */
+  secrets: { get(name: string): string | null; ask(name: string, serverName: string, signal: AbortSignal): Promise<string | null> };
+}
+
+interface FileState extends ToolServerList {
+  /** What is wrong with the file as a whole. The servers are then the last good ones. */
+  mistake: string | null;
+}
+
+/** One line of text with nothing hidden in it, so that a value cannot look like a line of DRAM's own. */
+const oneLine = (text: string) => visible(text).replace(/[\n\t]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/** A value as the user may see it. People also write keys in the file itself. */
+function shownValue(name: string, value: string): string {
+  const isSecret = secretsIn(value).length === 0
+    && (SECRET_NAME.test(name) || ADDRESS_WITH_PASSWORD.test(value) || redactSensitiveText(value) !== value);
+  return isSecret ? `(not shown here. It is in the file as plain text. Write \${secret:NAME} there, and DRAM keeps it encrypted)` : oneLine(value);
+}
+
+function hashOf({ name, transport, args, values }: ToolServer, target: string): string {
+  const sorted = Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1));
+  return createHash('sha256').update(JSON.stringify([name, transport, target, args, sorted])).digest('hex');
+}
+
+export function toolServerQuestion({ name, transport, args, values }: ToolServer, target: string, isChanged: boolean): PermissionQuestion {
+  const isLocal = transport === 'local';
+  const lines = [
+    isLocal ? `Program: ${oneLine(target)}` : `Address (${transport}): ${oneLine(target)}`,
+    ...args.map((arg, i) => `Argument ${i + 1}: ${oneLine(arg)}`),
+    ...Object.entries(values).map(([key, value]) => `${isLocal ? 'Variable' : 'Header'} ${oneLine(key)}: ${shownValue(key, value)}`)
+  ];
+  const what = isLocal ? 'It runs this program on your computer, with your rights.' : 'What an agent sends to it leaves DRAM for this address.';
+  return {
+    title: isChanged ? 'This tool server changed. Use it?' : 'Use this tool server?',
+    message: `"${name}" is in your list of tool servers${isChanged ? ', and it is not the same as when you approved it' : ''}. ${what} If you use it, every agent in DRAM can get its tools.`,
+    detail: shorten(lines.join('\n')),
+    raw: '',
+    choices: [
+      { id: 'no', label: 'Not in this chat', tone: 'no', lasting: false },
+      { id: USE, label: 'Use it', tone: 'yes', lasting: true }
+    ]
+  };
+}
+
+export function createToolServers({ file, stateManager, findProgram, secrets }: ToolServerDeps): ToolServers {
+  let good: ToolServerList = EMPTY_LIST;
+  const opened = new Map<string, { list: string; mistake: string | null }>();
+  const used = new Set<string>();
+  /** One chat at a time, so that two chats do not ask about the same server. */
+  let last: Promise<unknown> = Promise.resolve();
+
+  async function read(): Promise<FileState> {
+    try {
+      const text = await fs.readFile(file, 'utf8').catch((err) => {
+        if (err.code === 'ENOENT') return '{}';
+        throw new Error(`cannot be read (${err.code})`);
+      });
+      good = parseToolServers(text);
+      return { ...good, mistake: null };
+    } catch (err) {
+      const rest = good === EMPTY_LIST ? 'DRAM uses no tool servers until it is right.' : 'DRAM goes on with the last list that was right.';
+      return { ...good, mistake: `The list of tool servers, ${file}, ${err.message}. ${rest}` };
+    }
+  }
+  // At launch, so that there is a good list if the next save has a mistake.
+  void read();
+
+  const saved = (key: string, id: string) => {
+    const all = stateManager.get(key) || {};
+    return Object.hasOwn(all, id) ? all[id] : null;
+  };
+  /** Keeps the newest when there is a limit. */
+  const save = (key: string, id: string, value: unknown, max = Infinity) => {
+    const others = Object.entries(stateManager.get(key) || {}).filter(([each]) => each !== id);
+    return stateManager.set(key, Object.fromEntries([...others, [id, value]].slice(-max)));
+  };
+
+  /** Gives the reason as text when the server cannot be used. */
+  async function prepare(server: ToolServer, chat: ToolChat, ask: Ask, signal: AbortSignal): Promise<ReadyToolServer | string> {
+    const { name, transport, command, args, url } = server;
+    if (transport !== 'local' && !chat.accepts[transport]) return `${chat.agentName} cannot use tool servers over ${transport}.`;
+    const target = transport === 'local' ? await findProgram(command) : url;
+    if (!target) return `DRAM could not find the program "${visible(command)}".`;
+
+    const hash = hashOf(server, target);
+    const approved = saved('toolApprovals', name);
+    if (approved !== hash) {
+      if (await ask(toolServerQuestion(server, target, approved !== null)) !== USE || signal.aborted) return 'you did not choose to use it.';
+      await save('toolApprovals', name, hash);
+    }
+
+    const found = new Map<string, string>();
+    for (const secret of new Set(Object.values(server.values).flatMap(secretsIn))) {
+      const value = secrets.get(secret) ?? await secrets.ask(secret, name, signal);
+      if (!value || signal.aborted) return `the secret ${secret} is not saved in DRAM.`;
+      found.set(secret, value);
+      used.add(value);
+    }
+    const values = Object.fromEntries(Object.entries(server.values).map(([key, value]) => [key, fillSecrets(value, (secret) => found.get(secret)!)]));
+    return { name, transport, target, args, values };
+  }
+
+  async function choose(chat: ToolChat, ask: Ask, signal: AbortSignal) {
+    const { mistake, ...list } = await read();
+    const before: { names: string[]; told: string[] } = (!chat.isNew && saved('chatTools', chat.id)) || { names: [], told: [] };
+    const servers: ReadyToolServer[] = [];
+    const leftOut: LeftOut[] = [...list.leftOut];
+    for (const server of list.servers) {
+      if (signal.aborted) break;
+      const result = await prepare(server, chat, ask, signal);
+      if (typeof result === 'string') leftOut.push({ name: server.name, why: result });
+      else servers.push(result);
+    }
+    if (signal.aborted) return { servers: [], remarks: [] };
+
+    const names = servers.map(({ name }) => name);
+    const gone = before.names.filter((name) => !names.includes(name)).map((name) => `"${name}"`);
+    const remarks = [
+      ...(mistake ? [mistake] : []),
+      ...leftOut.map(({ name, why }) => `The tool server "${oneLine(name).slice(0, 64)}" is left out of this chat: ${why}`),
+      ...(gone.length > 0 ? [`This chat had ${gone.join(', ')} before. Some agents keep a tool server that they were given. Open a new chat to be sure that it is gone.`] : [])
+    ];
+    opened.set(chat.id, { list: JSON.stringify(list), mistake });
+    if (names.length + before.names.length + remarks.length > 0) await save('chatTools', chat.id, { names, told: remarks }, MAX_CHATS);
+    // A chat that opens again after each restart must not fill up with the same remark.
+    return { servers, remarks: remarks.filter((remark) => !before.told.includes(remark)) };
+  }
+
+  return {
+    choose(chat, ask, signal) {
+      const answer = last.then(() => choose(chat, ask, signal));
+      last = answer.catch(() => undefined);
+      return answer;
+    },
+    async news(chatId) {
+      const known = opened.get(chatId);
+      if (!known) return null;
+      const { mistake, ...list } = await read();
+      const now = { list: JSON.stringify(list), mistake };
+      opened.set(chatId, now);
+      if (mistake) return mistake === known.mistake ? null : mistake;
+      return now.list === known.list ? null : 'The list of tool servers changed. This chat keeps the ones that it opened with. New chats get the new list.';
+    },
+    hide: (text) => [...used].filter(({ length }) => length >= MIN_HIDDEN).reduce((rest, value) => rest.replaceAll(value, '(secret)'), text)
+  };
+}

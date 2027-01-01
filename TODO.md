@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Next: the first open lines of stage 2.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. Next: the first open lines of stage 2.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -38,7 +38,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Work that goes on after a turn cannot be stopped from DRAM, and it gets no permissions.
    - [x] Keep tool calls, file changes, thoughts and plans as typed records in each message (`src/shared/message-parts.ts`, used by main and the interface). They are saved with the chat, rebuilt when an agent replays one, and cut when they are very long. A button under each reply opens them in the drawer (`work-drawer.ts`).
    - [ ] An engine whose history has words only loses the record of a reply that had no words, or other words than DRAM showed (`chat-history.ts`).
-   - [ ] One list of tool servers (MCP) for every agent. Brought forward from stage 4, because it needs no new page.
+   - [x] One list of tool servers (MCP) for every agent: `~/.dram/mcp.json` (`src/main/brain/`, `acp-opening.ts`, example in `README.md`). Each entry is shown and approved before its first use and after any change. `${secret:NAME}` is filled from encrypted storage when a chat opens. An open chat keeps its servers, and a mistake in the file keeps the last good list.
+   - [ ] A place in Settings for the list of tool servers and its secrets. Until then a saved secret can only be replaced by using a new name, and nothing removes the old one.
+   - [ ] Try the list with a live agent and a real tool server. So far only a fake agent and a fake server have used it.
    - [ ] The `usage` field that DRAM reads has left ACP's draft schema. Read its replacement before a second agent is registered.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
    - [ ] A stopped turn shows no token count, and neither does the first turn after a chat is reopened.
@@ -52,7 +54,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Themes first: one file of tokens, live preview, reload on save, contrast check, reset.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
    - [ ] Safe mode that starts without user files.
-4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them.
+4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).
 5. [ ] **The highlights.** Hand over a conversation between agents, compare two agents, session tree, one review view, comment on canvas and diffs, skills suggested from finished work.
 
 ## P0 - Critical Bug Fixes (Blockers)

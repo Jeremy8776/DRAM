@@ -128,6 +128,7 @@ export function showNoteDialog({
  * @param {string} options.initialValue
  * @param {string} options.confirmText
  * @param {string} options.cancelText
+ * @param {boolean} options.isSecret Hides what is typed.
  * @returns {Promise<string|null>}
  */
 export function showTextPrompt({
@@ -136,7 +137,8 @@ export function showTextPrompt({
     placeholder = '',
     initialValue = '',
     confirmText = 'Continue',
-    cancelText = 'Cancel'
+    cancelText = 'Cancel',
+    isSecret = false
 } = {}) {
     return new Promise((resolve) => {
         closeDialog();
@@ -191,7 +193,7 @@ export function showTextPrompt({
                         color: var(--text-primary, #e0e0e0);
                         white-space: pre-wrap;
                     ">${escapeHtml(message)}</p>
-                    <input class="mono-input" type="text" id="prompt-input" placeholder="${escapeHtml(placeholder)}" style="
+                    <input class="mono-input" type="${isSecret ? 'password' : 'text'}" autocomplete="off" id="prompt-input" aria-label="${escapeHtml(title)}" placeholder="${escapeHtml(placeholder)}" style="
                         width: 100%;
                         box-sizing: border-box;
                     ">

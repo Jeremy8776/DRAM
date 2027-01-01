@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { NO_TOOL_SERVERS } from './helpers/no-tool-servers.mjs';
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { findProgram, startProgram, stopProgram } from '../runtime/main/engine/backends/acp-process.js';
 
@@ -80,6 +81,7 @@ function startAgent({ work, env, running }, options = {}) {
         getStartFolder: async () => os.tmpdir(),
         getWorkingFolder: async () => work,
         folderGuard: { allow: async () => true },
+        toolServers: NO_TOOL_SERVERS,
         savedSessions: { get: () => null, set: async () => { } },
         env: { ...env, FAKE_ACP: JSON.stringify(options) },
         version: '0.0.0',

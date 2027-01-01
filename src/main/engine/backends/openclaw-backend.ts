@@ -29,7 +29,7 @@ export class OpenClawBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { sharesChats: true, usesDramModel: true };
+    return { sharesChats: true, usesDramModel: true, tools: 'own' as const };
   }
 
   async isAvailable(): Promise<boolean> {

@@ -184,6 +184,23 @@ export class SecureStorage {
   }
 
   /**
+   * The secrets that the user's own files name as ${secret:NAME}. Unlike other sensitive keys, they are
+   * never written as plain text when encryption is not available.
+   */
+  getSecret(name) {
+    const secrets = this.secureData.secrets || {};
+    return Object.hasOwn(secrets, name) ? secrets[name] : null;
+  }
+
+  async setSecret(name, value) {
+    if (!this.isEncryptionAvailable()) return false;
+    this.setNestedValue(this.secureData, `secrets.${name}`, value);
+    const saved = await this.saveSecureData();
+    if (!saved) this.deleteNestedValue(this.secureData, `secrets.${name}`);
+    return saved;
+  }
+
+  /**
    * Check if a key should be stored securely
    */
   isSensitiveKey(key) {
@@ -282,7 +299,10 @@ export class SecureStorage {
     }
     // Deep merge settings and secureData
     // Secure data takes precedence if overlaps exist (though they shouldn't)
-    return this.deepMerge(this.settings, this.secureData);
+    const snapshot = this.deepMerge(this.settings, this.secureData);
+    // The interface can read the whole state, and it has no use for these.
+    delete snapshot.secrets;
+    return snapshot;
   }
 
   deepMerge(target, source) {

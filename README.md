@@ -183,6 +183,31 @@ Behavior:
 - DRAM writes config in compatible [OpenClaw][openclaw-repo] format.
 - CLI and desktop remain aligned.
 
+### Tool servers (MCP)
+
+Write your tool servers once, in `~/.dram/mcp.json` (Windows: `%USERPROFILE%\.dram\mcp.json`). DRAM gives them to every
+agent that it runs over ACP. The shape is the `mcpServers` list that many tools use:
+
+```json
+{
+  "mcpServers": {
+    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Projects"] },
+    "issues": {
+      "type": "http",
+      "url": "https://tools.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${secret:ISSUES_TOKEN}" }
+    }
+  }
+}
+```
+
+- DRAM shows each entry and asks before its first use, and again after any change to it.
+- Do not write a key in the file. Write `${secret:NAME}` in `env` or `headers`. DRAM asks for the value once and keeps it
+  encrypted. To give another value, use a new name.
+- A saved change counts for the next chat that opens. An open chat keeps the servers it has.
+- A server that cannot be used is left out, and the chat says which one and why. `"disabled": true` leaves one out quietly.
+- DRAM never reads tool servers from a project folder. An engine with its own tools keeps them and does not use this list.
+
 ## Development
 
 ### Repository Layout

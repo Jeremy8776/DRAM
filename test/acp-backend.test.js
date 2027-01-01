@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { findProgram } from '../runtime/main/engine/backends/acp-process.js';
 import { createSavedSessions } from '../runtime/main/engine/backends/saved-sessions.js';
+import { NO_TOOL_SERVERS } from './helpers/no-tool-servers.mjs';
 
 const AGENT = fileURLToPath(new URL('./helpers/fake-acp-agent.mjs', import.meta.url));
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -24,6 +25,7 @@ function setup(t, { options = {}, saved = {}, askUser = async () => null, ...dep
         getStartFolder: async () => tmpdir(),
         getWorkingFolder: async () => path.dirname(AGENT),
         folderGuard: { allow: async () => true },
+        toolServers: NO_TOOL_SERVERS,
         savedSessions: { get: (key) => saved[key] ?? null, set: async (key, id) => { saved[key] = id; } },
         nameChat: (...title) => titles.push(title),
         lateQuietMs: 300,

@@ -19,9 +19,9 @@ import type { SessionInfo } from '../../../shared/types/session-info.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { isLateWork, LateTurn } from './acp-late-turn.js';
+import { Openings } from './acp-opening.js';
+import type { OpeningDeps } from './acp-opening.js';
 import { permissionOutcome, permissionQuestion } from './acp-permission.js';
-import type { PermissionQuestion } from './acp-permission.js';
-import type { FolderGuard } from './folder-check.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
 import { buildPrompt, endReplay, MAX_TRANSCRIPT, newSession, remember, startReplay } from './acp-session.js';
@@ -42,21 +42,16 @@ const CANCEL_TIMEOUT_MS = 10_000;
 /** How long an agent that works after its turn may be silent before its message counts as finished. */
 const LATE_QUIET_MS = 5_000;
 
-export interface AcpDeps {
+export interface AcpDeps extends OpeningDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
-  /** Resolves to the answer the user pressed, or null for none. Must settle when `signal` aborts. */
-  askUser(question: PermissionQuestion & { sessionKey: string }, signal: AbortSignal): Promise<string | null>;
   /** An empty folder to start the program in. */
   getStartFolder(): Promise<string>;
-  getWorkingFolder(sessionKey: string): Promise<string>;
-  folderGuard: FolderGuard;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
   savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
   /** The agent gave the chat a title. */
   nameChat(sessionKey: string, title: string): void;
   env: NodeJS.ProcessEnv;
   version: string;
-  debugLog(...args: any[]): void;
   cancelTimeoutMs?: number;
   lateQuietMs?: number;
 }
@@ -81,8 +76,7 @@ export class AcpBackend implements GatewayEngine {
   private stops = 0;
   private sessions = new Map<string, Promise<Session>>();
   private sessionsById = new Map<string, Session>();
-  /** Withdraws the question about a folder, for each chat that waits for its answer. */
-  private openings = new Map<string, AbortController>();
+  private openings: Openings;
   private turns = new TurnQueue();
 
   constructor(agent: AcpAgent, deps: AcpDeps) {
@@ -90,6 +84,7 @@ export class AcpBackend implements GatewayEngine {
     this.id = agent.id;
     this.name = agent.name;
     this.deps = deps;
+    this.openings = new Openings(agent.name, deps);
   }
 
   async isAvailable(): Promise<boolean> {
@@ -119,7 +114,7 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const };
   }
 
   async getModels(): Promise<ModelInfo[]> {
@@ -179,10 +174,11 @@ export class AcpBackend implements GatewayEngine {
     const rpc = new RpcConnection(child.stdout, child.stdin, {
       onRequest: (method, params, signal) => this.onAgentRequest(method, params, signal),
       onNotification: (method, params) => { if (method === 'session/update') this.onUpdate(params); },
+      hide: (text) => this.deps.toolServers.hide(text),
       debugLog: this.deps.debugLog
     });
     const onEnd = (reason: string) => {
-      const detail = lastError.trim().split('\n').pop()?.trim().slice(0, 300);
+      const detail = this.deps.toolServers.hide(lastError).trim().split('\n').pop()?.trim().slice(0, 300);
       const error = new Error(`${this.name} ${reason}${detail ? `: ${detail}` : '.'}`);
       rpc.close(error);
       this.detach(child, error);
@@ -221,7 +217,7 @@ export class AcpBackend implements GatewayEngine {
       this.dropQuestions(session);
       session.late?.end();
     }
-    for (const opening of this.openings.values()) opening.abort();
+    this.openings.cancelAll();
     this.sessions.clear();
     this.sessionsById.clear();
     if (!running) return;
@@ -248,9 +244,10 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private async openSession(sessionKey: string): Promise<Session> {
-    const where = { cwd: await this.openFolder(sessionKey), mcpServers: [] };
-    const { rpc, capabilities } = this.connection();
     const savedId = this.deps.savedSessions.get(sessionKey);
+    const tell = (remark: string) => this.emit([noteFrame(sessionKey, remark)]);
+    const where = await this.openings.prepare(sessionKey, !savedId, this.connection().capabilities, tell);
+    const { rpc, capabilities } = this.connection();
     // `session/load` replays the conversation, so it is better than `session/resume`.
     const canLoad = Boolean(capabilities.loadSession);
     const reopen = canLoad ? 'session/load' : capabilities.sessionCapabilities?.resume ? 'session/resume' : null;
@@ -281,25 +278,8 @@ export class AcpBackend implements GatewayEngine {
     const session = this.trackSession(result.sessionId, sessionKey, { transcript: [], usage: { inputTokens: 0, outputTokens: 0, cost: null } });
     this.setInfo(session, readSetup(session.info, result));
     await this.deps.savedSessions.set(sessionKey, session.id);
-    if (savedId) this.emit([noteFrame(sessionKey, `${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`)]);
+    if (savedId) tell(`${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`);
     return session;
-  }
-
-  /** The chat's folder. Throws when the user does not want an agent in it. */
-  private async openFolder(sessionKey: string): Promise<string> {
-    const folder = await this.deps.getWorkingFolder(sessionKey);
-    const opening = new AbortController();
-    this.openings.set(sessionKey, opening);
-    try {
-      const ask = (question: PermissionQuestion) => this.deps.askUser({ ...question, sessionKey }, opening.signal).catch((err) => {
-        this.deps.debugLog('[ACP] No answer about a folder, so it was not opened:', err.message);
-        return null;
-      });
-      if (await this.deps.folderGuard.allow(folder, this.name, ask, opening.signal)) return folder;
-    } finally {
-      this.openings.delete(sessionKey);
-    }
-    throw new Error(`${this.name} did not open this chat's folder, because you did not choose to open it. Send the message again to see its files once more.`);
   }
 
   private trackSession(id: string, sessionKey: string, known: Partial<Session>): Session {
@@ -373,6 +353,8 @@ export class AcpBackend implements GatewayEngine {
     try {
       if (!isCancelled()) await this.initialize();
       if (!isCancelled()) session = await this.getSession(sessionKey);
+      const news = session && await this.deps.toolServers.news(sessionKey);
+      if (news) this.emit([noteFrame(sessionKey, news)]);
       if (isCancelled() || !session) {
         this.emit(finishTurn(started.turn, 'cancelled'));
         return;
@@ -407,7 +389,7 @@ export class AcpBackend implements GatewayEngine {
 
   private async cancel(sessionKey: string): Promise<void> {
     this.turns.cancel(sessionKey);
-    this.openings.get(sessionKey)?.abort();
+    this.openings.cancel(sessionKey);
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     const stopWaiting = session?.cancelTurn;
     if (!session?.turn || !stopWaiting) return;

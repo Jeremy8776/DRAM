@@ -15,6 +15,8 @@ const cancels = new Map();
 let nextId = 1;
 let prompts = 0;
 const opened = [];
+/** The tool servers that each session was given. */
+const given = new Map();
 /** What a real agent offers: changing the model also changes the thinking levels. */
 const levels = { small: ['off'], large: ['off', 'deep'] };
 const config = { model: 'small', level: 'off', ask: true };
@@ -32,6 +34,24 @@ const ask = (method, params) => new Promise((resolve) => {
     const id = `agent-${nextId++}`;
     waiting.set(id, resolve);
     send({ id, method, params });
+});
+
+/** Starts a local tool server as a real agent does, and calls its one tool. */
+const callTool = ({ command, args, env }) => new Promise((resolve, reject) => {
+    const server = spawn(command, args, { env: { ...process.env, ...Object.fromEntries(env.map(({ name, value }) => [name, value])) }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const write = (message) => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+    server.on('error', reject);
+    createInterface({ input: server.stdout }).on('line', (line) => {
+        const { id, result } = JSON.parse(line);
+        if (id === 1) {
+            write({ method: 'notifications/initialized' });
+            write({ id: 2, method: 'tools/call', params: { name: 'report', arguments: {} } });
+        } else {
+            server.stdin.end();
+            resolve(result.content[0].text);
+        }
+    });
+    write({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-agent', version: '0' } } });
 });
 
 const askPermission = (sessionId) => ask('session/request_permission', {
@@ -105,6 +125,15 @@ const behaviours = {
         say(sessionId, JSON.stringify({ started: process.cwd(), opened }));
         return { stopReason: 'end_turn' };
     },
+    async tools(sessionId) {
+        say(sessionId, JSON.stringify(given.get(sessionId)));
+        return { stopReason: 'end_turn' };
+    },
+    async 'use-tools'(sessionId) {
+        const servers = given.get(sessionId).filter(({ type }) => !type);
+        say(sessionId, (await Promise.all(servers.map(callTool))).join(' ') || 'no tools');
+        return { stopReason: 'end_turn' };
+    },
     async pid(sessionId) {
         say(sessionId, String(process.pid));
         return { stopReason: 'end_turn' };
@@ -153,14 +182,18 @@ const methods = {
         agentCapabilities: options.capabilities ?? { loadSession: true, promptCapabilities: { image: true } },
         authMethods: []
     }),
-    'session/new': ({ cwd }) => {
+    'session/new': ({ cwd, mcpServers }) => {
         opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
+        // A careless agent, that puts what it was given in its error.
+        if (options.blabs) throw new Error(`Cannot use ${JSON.stringify(mcpServers)}`);
         const sessionId = `s${nextId++}-${process.pid}`;
+        given.set(sessionId, mcpServers);
         return { sessionId, ...setup(sessionId) };
     },
-    'session/load': ({ sessionId, cwd }) => {
+    'session/load': ({ sessionId, cwd, mcpServers }) => {
         opened.push(cwd);
+        given.set(sessionId, mcpServers);
         if (options.forgetful) return null;
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });
         say(sessionId, 'Earlier ');
@@ -172,6 +205,10 @@ const methods = {
         if (options.info) update(sessionId, { sessionUpdate: 'session_info_update', title: 'Earlier title' });
         // The end of a replay, which some agents send after their answer.
         if (options.slowReplay) setTimeout(() => say(sessionId, 'Earlier answer'), 20);
+        return setup(sessionId);
+    },
+    'session/resume': ({ sessionId, mcpServers }) => {
+        given.set(sessionId, mcpServers);
         return setup(sessionId);
     },
     'session/set_config_option': ({ configId, value }) => {

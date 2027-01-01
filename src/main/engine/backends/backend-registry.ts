@@ -120,7 +120,7 @@ export interface GatewayEngine {
   getEmbeddedToken?(): string | null;
 }
 
-const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false };
+const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none' };
 
 export const capabilitiesOf = (engine: GatewayEngine): EngineCapabilities => ({ ...NO_CAPABILITIES, ...engine.getCapabilities?.() });
 

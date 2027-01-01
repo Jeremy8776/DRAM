@@ -35,6 +35,8 @@ export interface EngineCapabilities {
   usesDramModel: boolean;
   /** Says what it uses in each chat: answers `chat.info`, and may send `session` events. */
   sendsInfo: boolean;
+  /** Which tools it has: DRAM's one list of tool servers, its own that DRAM does not touch, or none. */
+  tools: 'shared' | 'own' | 'none';
 }
 
 export interface ChatEngine extends EngineCapabilities {
