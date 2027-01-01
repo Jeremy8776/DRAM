@@ -88,7 +88,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Try Compare with live agents, and on macOS and Linux. So far only fake agents on Windows have used it.
    - [ ] Try separate copies with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used them.
    - [x] One look for boxes, edges and scrollbars, also in a narrow window. The sizes are in `variables.css` (`--chat-gutter`, `--chat-width`, `--radius-control`). A reply carries its agent's name, and the end of a chat stays in view when something below it opens (`list-end.ts`). `test/css-rules.test.js` finds CSS variables that are not set, and scrollbars that the system would draw.
-   - [ ] Settings, Usage and Memory have an empty strip of 48 px at the top, where the chat has its tabs. Decide if it goes.
+   - [x] On Windows, Settings, Usage and Memory have their title in the top row, beside the window's own buttons (`page-title-row.css`). Below 800 px there is no room, and the row stays empty.
    - [x] "Scheduled Tasks" in Settings was empty because only its page, and not its line in the menu, needed Advanced Mode. It reads the schedule each time it opens, and says when the agent shares none, has no tasks or cannot be read (`ipc/schedules.ts`). The switch turns a task on or off. Before, it ran the task, or did nothing.
    - [ ] Try Scheduled Tasks with a live agent that has some. So far only tests have used the list and the switch.
    - [ ] An engine that keeps its own tools cannot review, because DRAM does not answer its requests.

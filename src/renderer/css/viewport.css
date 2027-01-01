@@ -57,14 +57,19 @@
     min-width: 0;
 }
 
-/* The tabs share the top row with the window's own buttons, and stay clear of them. In full screen there are none. */
+/* How wide the window's own buttons are. In full screen there are none. */
+.platform-win32 {
+    --window-buttons: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+
+/* The tabs share the top row with those buttons, and stay clear of them. */
 .platform-win32 .top-bar {
     padding-top: 0;
 }
 
 .platform-win32 .top-bar-content {
     /* The row is 48px high, like the buttons (titleBarOverlay in window-manager.ts). */
-    padding-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+    padding-right: var(--window-buttons);
 }
 
 /* What is free in this row moves the window. */
