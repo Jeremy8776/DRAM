@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Next: the rest of stage 1.
+> *Current Step (01/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. DRAM can list the public registry's agents, with no screen for it yet. Permission requests, stopping and reopening a chat work with a live Hermes. Next: the rest of stage 1.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -17,14 +17,16 @@ Each stage is usable on its own. Finish one before starting the next.
 1. [ ] **Any agent.** One ACP (Agent Client Protocol) adapter, `acp-backend.ts`, replaces the Ollama and NDJSON drafts.
    - [x] Map ACP session updates (text, tool calls, plan, usage) and permission requests to DRAM's chat events.
    - [x] Prove it with Hermes first. On 01/01/2027 one prompt streamed into the DRAM window, with token counts, and quitting left no process behind.
-   - [ ] Test with a live agent: a permission request on screen, stopping a reply, and a chat reopened after a restart. So far only the fake agent covers a permission request and a stop.
+   - [x] Test with a live agent (Hermes, 01/01/2027): a file edit denied and allowed on screen, a reply stopped part way, a chat reopened after a restart, and token counts equal to the agent's own log.
    - [x] Count cached input in the token figures. Agents report it in different ways, so `readUsage` in `acp-translate.ts` works it out from the total.
+   - [x] Keep the stop button in view while a reply streams, keep a message sent while the chat's history loads (`chat-history.ts`), and do not show a reply twice when the agent sends it again with notes (`withoutRepeat` in `acp-translate.ts`).
    - [x] Find and start `.cmd` programs on Windows, which most npm agents use (`acp-process.ts`). A path or argument with `"`, `%`, `!` or a line break is refused, because cmd.exe cannot quote it safely.
    - [x] List agents from the public ACP registry (46 on 01/01/2027) and say which are installed (`listAgentOffers` in `acp-registry.ts`). Every entry is checked as untrusted, and the last good list is used offline. Nothing calls it yet: the picker in stage 2 will.
    - [ ] Keep `http-rest-backend.ts` for plain model servers, which are not agents.
    - [x] Start the selected engine at launch, not always OpenClaw. Settings pages and the canvas use the selected engine too.
 2. [ ] **An interface that asks, not assumes.** Backends report what they can do (sessions, plan, usage, channels, skills) and the interface follows.
    - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
+   - [ ] A stopped turn shows no token count, and neither does the first turn after a chat is reopened.
    - [ ] DRAM's thinking level is not passed to ACP agents. Map it to the agent's `thought_level` option.
    - [ ] The message box shows DRAM's own model setting, not the model the agent uses.
    - [ ] Backend picker in the sidebar, with availability.
