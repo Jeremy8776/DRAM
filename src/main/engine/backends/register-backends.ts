@@ -32,6 +32,7 @@ import { findProgram } from './acp-process.js';
 import { AgentLibrary } from './agent-library.js';
 import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
+import { createImageFiles } from './image-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
 import { HttpRestBackend } from './http-rest-backend.js';
 import { readModelServers } from './model-servers.js';
@@ -198,6 +199,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     backendRegistry.registerEngine(new HttpRestBackend(server, {
       send: (channel, data) => windowManager.sendToRenderer(channel, data, server.id),
       chats: createChatFiles(path.join(chatFolder, server.id)),
+      images: createImageFiles(path.join(chatFolder, server.id, 'images')),
       debugLog
     }));
   }
@@ -219,6 +221,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const chats = {
     index,
     messages: createChatFiles<ChatMessage>(path.join(chatFolder, 'messages')),
+    images: createImageFiles(path.join(chatFolder, 'messages', 'images')),
     registry: backendRegistry,
     getDefaultFolder: () => getWorkingFolder(stateManager),
     worktrees,

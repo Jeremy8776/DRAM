@@ -25,6 +25,8 @@ Object.assign(globalThis.window, {
             list: async () => stored,
             getMessages: async (id) => { if (messages[id] instanceof Error) throw messages[id]; return messages[id] || []; },
             onChanged: (callback) => { onChanged = callback; },
+            keepImage: async (id, image) => { calls.push(['keepImage', id, image]); if (image === 'data:bad') throw new Error('disk full'); return `${image.slice(5)}.png`; },
+            readImage: async (_id, name) => { if (name === 'gone.png') throw new Error('not there'); return `data:${name}`; },
             ...Object.fromEntries(['create', 'rename', 'place', 'setTabs', 'remove', 'saveMessages'].map((name) => [name, record(name)]))
         },
         gateway: { onEngineChanged: (callback) => { onEngineChanged = callback; }, getConnection: async () => ({ url: 'ws://127.0.0.1:1', token: 'test' }) },
@@ -38,10 +40,12 @@ globalThis.CustomEvent ??= class { constructor(type, options) { Object.assign(th
 const { elements } = await import('../runtime/renderer/modules/elements.js');
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { addMessageTo } = await import('../runtime/renderer/modules/renderer.js');
-const { handleAgentEvent } = await import('../runtime/renderer/modules/chat-handler.js');
+const { handleAgentEvent, handleChatEvent } = await import('../runtime/renderer/modules/chat-handler.js');
 const { beginTurn, endTurns, isWaiting } = await import('../runtime/renderer/modules/turns.js');
 const { handleMessage } = await import('../runtime/renderer/modules/socket.js');
 const { createNewTab, deleteTab, removeTab, switchTab } = await import('../runtime/renderer/modules/tabs.js');
+const { readPictures } = await import('../runtime/renderer/modules/saved-images.js');
+const { expectHistory, showHistory } = await import('../runtime/renderer/modules/chat-history.js');
 const { loadChats, reopen } = await import('../runtime/renderer/modules/chats.js');
 const { followChatOnScreen, handleConnectionStatus } = await import('../runtime/renderer/modules/listeners/gateway-listeners.js');
 
@@ -103,6 +107,65 @@ test('the work in a reply is saved and comes back, and words alone are saved as 
     messages.one = saved;
     await loadChats();
     assert.deepEqual(session('one').messages.map((message) => message.parts), [parts, undefined]);
+});
+
+test('an image is saved once under its own name, after the words, and comes back without the mark', async () => {
+    addMessageTo('one', 'user', '', { meta: { images: ['data:a', 'data:bad'] } });
+    await settle();
+    addMessageTo('one', 'assistant', 'Nice');
+    await settle();
+    const [first, second] = named('saveMessages').map(([, list]) => list[2]);
+    assert.deepEqual(first, { role: 'user', content: '[image]', images: 2 });
+    assert.deepEqual(second, { role: 'user', content: '[image]', images: 2, imageFiles: ['a.png'] });
+    assert.deepEqual(named('keepImage'), [['one', 'data:a'], ['one', 'data:bad']], 'the next save does not send them again');
+
+    messages.one = [second, { role: 'user', content: '[image]', images: 1 }];
+    await loadChats();
+    assert.deepEqual(session('one').messages.map(({ content }) => content), ['', '[image]'], 'without a saved image, the mark is all there is');
+    addMessageTo('one', 'note', 'x');
+    await settle();
+    assert.deepEqual(named('saveMessages').at(-1)[1].slice(0, 2), messages.one);
+});
+
+test('an image is saved when its tab closes at once', async () => {
+    addMessageTo('one', 'user', 'see', { meta: { images: ['data:a'] } });
+    removeTab('one');
+    await settle();
+    assert.deepEqual(named('saveMessages').at(-1)[1].at(-1).imageFiles, ['a.png']);
+});
+
+test('a saved image is read when it is drawn, and one that is gone says so', async () => {
+    Node.prototype.decode = async () => { };
+    const whole = { imageFiles: ['a.png'] };
+    assert.deepEqual((await readPictures('one', whole)).map(({ src }) => src), ['data:a.png']);
+    assert.deepEqual(await readPictures('one', whole), [], 'the message has it now');
+    const broken = { imageFiles: ['gone.png', 'a.png'] };
+    const [missing, picture] = await readPictures('one', broken);
+    assert.match(missing.innerHTML, /could not read an image/);
+    assert.deepEqual([picture.src, broken.images], ['data:a.png', undefined]);
+});
+
+test('what a turn used is saved with its reply, and counts again after a restart', async () => {
+    const say = (runId, usage) => handleChatEvent({ sessionKey: 'one', runId, state: 'final', message: { role: 'assistant', content: [{ type: 'text', text: runId }] }, usage });
+    say('r1', { inputTokens: 12, outputTokens: 3, cost: 0.5 });
+    say('r2', null);
+    await settle();
+    const replies = named('saveMessages').at(-1)[1].slice(-2);
+    assert.deepEqual(replies.map(({ usage }) => usage), [{ inputTokens: 12, outputTokens: 3, cost: 0.5 }, { inputTokens: null, outputTokens: null, cost: null }]);
+    messages.one = replies;
+    await loadChats();
+    const { sessionInputTokens, sessionOutputTokens, sessionCost } = session('one');
+    assert.deepEqual([sessionInputTokens, sessionOutputTokens, sessionCost], [12, 3, 0.5]);
+});
+
+test("an engine's history of words keeps DRAM's images and token counts", async () => {
+    const usage = { inputTokens: 1, outputTokens: 2, cost: null };
+    messages.two = [{ role: 'user', content: 'look', images: 1, imageFiles: ['a.png'] }, { role: 'assistant', content: 'look', usage }, { role: 'user', content: 'look' }];
+    await loadChats();
+    expectHistory();
+    showHistory([{ role: 'user', content: 'look' }, { role: 'assistant', content: 'look' }, { role: 'user', content: 'look' }]);
+    await settle();
+    assert.deepEqual(named('saveMessages').at(-1)[1], messages.two);
 });
 
 test('a chat that could not be read is never saved over', async () => {

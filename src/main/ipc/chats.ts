@@ -6,10 +6,12 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { AgentChat, ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { ChatIndex } from '../chats/chat-index.js';
+import { ChatSearch } from '../chats/chat-search.js';
 import { isRow } from '../../shared/message-parts.js';
 import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry, GatewayEngine } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
+import type { ImageStore } from '../engine/backends/image-files.js';
 import { validateString } from '../ipc-validation.js';
 import { isChatNews } from '../notify.js';
 import type { ChatNotices } from '../notify.js';
@@ -17,12 +19,14 @@ import type { Worktrees } from '../worktrees/worktrees.js';
 
 const CHAT_ID = /^[\w:-]{1,100}$/;
 const MAX_TITLE = 200;
+const MAX_QUESTION = 200;
 
 export const STILL_MAKING = 'DRAM still makes the separate copy for this chat. Wait until it is ready.';
 
 export interface ChatDeps {
   index: ChatIndex;
   messages: ChatStore<ChatMessage>;
+  images: ImageStore;
   registry: BackendRegistry;
   getDefaultFolder(): Promise<string>;
   worktrees: Pick<Worktrees, 'refusalOf' | 'make' | 'letGo'>;
@@ -38,7 +42,7 @@ const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: 
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed, parts }) => role === 'assistant' && !failed
   && (Boolean(content) || Boolean(parts?.some((part) => part?.type === 'tool' || (part && isRow(part))))));
 
-export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
+export function registerChatHandlers(ipc, windowManager, debugLog, { index, messages, images, registry, getDefaultFolder, worktrees, moving }: ChatDeps, notices: ChatNotices) {
   const find = (id: unknown): ChatRecord => {
     const chat = typeof id === 'string' ? index.get(id) : null;
     if (!chat) throw new Error('DRAM does not have this chat.');
@@ -132,6 +136,7 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
     forget(chat);
     notices.clear(chat.id);
     await messages.save(chat.id, []);
+    await images.forget(chat.id);
     index.remove(chat.id);
   });
 
@@ -171,12 +176,20 @@ export function registerChatHandlers(ipc, windowManager, debugLog, { index, mess
 
   ipc.handle('chats:clearNotice', async (_event, id) => notices.clear(validateString(id, 100)));
 
+  const search = new ChatSearch({ index, messages, nameOf: (id) => (registry.hasEngine(id) ? registry.getEngine(id).name : undefined) });
+  ipc.handle('chats:search', async (_event, question) => search.find(validateString(question, MAX_QUESTION)));
+
+  ipc.handle('chats:keepImage', async (_event, id, dataUrl) => images.keep(find(id).id, dataUrl));
+
+  ipc.handle('chats:readImage', async (_event, id, name) => images.read(find(id).id, name));
+
   ipc.handle('chats:getMessages', async (_event, id) => messages.load(find(id).id));
 
   ipc.handle('chats:saveMessages', async (_event, id, list: ChatMessage[]) => {
     const chat = find(id);
     if (!Array.isArray(list)) throw new Error('Invalid messages');
     await messages.save(chat.id, list);
+    if (list.length === 0) await images.forget(chat.id);
     index.touch(chat.id, hasAnswer(list));
     // The user cleared it, so nothing of the work that was handed over is left.
     if (list.length === 0 && chat.from) index.change(chat.id, { from: undefined });

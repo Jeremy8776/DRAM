@@ -15,6 +15,7 @@ import { Comparisons } from '../runtime/main/compare/comparisons.js';
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 import { registerChatHandlers } from '../runtime/main/ipc/chats.js';
 import { Worktrees } from '../runtime/main/worktrees/worktrees.js';
 import { makeFolder } from './helpers/folder-of-chat.mjs';
@@ -49,7 +50,7 @@ async function setUp(t, { isProject = true } = {}) {
 
     const handlers = {};
     const getDefaultFolder = async () => folder;
-    const deps = { index, messages: createChatFiles(path.join(root, 'messages')), registry, getDefaultFolder, worktrees, moving: new Set() };
+    const deps = { index, messages: createChatFiles(path.join(root, 'messages')), images: createImageFiles(path.join(root, 'images')), registry, getDefaultFolder, worktrees, moving: new Set() };
     registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, deps, { clear() { } });
     index.on('removed', ({ worktree }) => { if (worktree) void worktrees.letGo(worktree.id); });
     const checks = { known: {}, list() { return Object.entries(this.known).map(([chatId, check]) => ({ chatId, check, result: null })); }, async set(chatId, check) { this.known[chatId] = check; } };

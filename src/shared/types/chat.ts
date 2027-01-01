@@ -50,8 +50,27 @@ export interface ChatMessage {
   changes?: ReplyChanges;
   /** DRAM made this message of the user: the failure of a check, or what a new agent is told at a hand-over. */
   byDram?: 'check' | 'brief';
-  /** How many images went with it. DRAM does not keep the images. */
+  /** How many images went with it. */
   images?: number;
+  /** The names of the images that DRAM keeps. Fewer than `images` when one could not be saved. */
+  imageFiles?: string[];
+  /** What the turn of this reply used. Left out when nobody knows, as in chats saved before 01/2027. */
+  usage?: ReplyUsage;
+}
+
+/** Null is what the agent did not report. */
+export interface ReplyUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** In US dollars. */
+  cost: number | null;
+}
+
+/** A saved chat that fits a search. */
+export interface ChatMatch {
+  id: string;
+  /** The words around the place that was found. Null when only its title, agent or folder fits. */
+  words: string | null;
 }
 
 /** What the interface needs to know about an engine, in place of its name. */

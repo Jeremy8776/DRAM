@@ -100,6 +100,9 @@ const dramApi = {
         remove: (id) => safeInvoke('chats:remove', id),
         getMessages: (id) => safeInvoke('chats:getMessages', id),
         saveMessages: (id, messages) => safeInvoke('chats:saveMessages', id, messages),
+        keepImage: (id, dataUrl) => safeInvoke('chats:keepImage', id, dataUrl),
+        readImage: (id, name) => safeInvoke('chats:readImage', id, name),
+        search: (question) => safeInvoke('chats:search', question),
         onChanged: (callback) => {
             const handler = (event, chat) => callback(chat);
             ipcRenderer.on('chats:changed', handler);

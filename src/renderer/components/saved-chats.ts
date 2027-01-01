@@ -1,7 +1,7 @@
-/** The list of every chat that DRAM keeps, to open one again or delete it. */
+/** The list of every chat that DRAM keeps, to find one, open it again or delete it. */
 import type { ChatRecord } from '../../shared/types/chat.js';
 import { engineOf, getEngines } from '../modules/chat-engines.js';
-import { listChats, reopen } from '../modules/chats.js';
+import { findChats, listChats, reopen } from '../modules/chats.js';
 import { humanizeError } from '../modules/errors.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
@@ -12,6 +12,8 @@ import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils
 import { askToDeleteChat } from './worktree-dialogs.js';
 
 const time = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** Long enough for the next letter to arrive first. */
+const TYPING_MS = 150;
 const report = (err: unknown) => { showToast({ message: humanizeError(err), type: 'error' }); };
 
 async function openChat(id: string) {
@@ -19,27 +21,59 @@ async function openChat(id: string) {
     if (await reopen(id)) switchTab(id);
 }
 
-async function askToDelete(chat: ChatRecord) {
+async function askToDelete(chat: ChatRecord, question: string) {
     await askToDeleteChat(chat);
-    await showSavedChats();
+    await showSavedChats(question);
 }
 
-function addRow(list: HTMLElement, chat: ChatRecord) {
+/** `words` is the place in the chat that the search found. */
+function addRow(list: HTMLElement, chat: ChatRecord, words: string | null, question: string) {
     const row = add(list, 'li', 'saved-chat');
     const openButton = add(row, 'button', 'saved-chat-open') as HTMLButtonElement;
     openButton.type = 'button';
     add(openButton, 'span', 'saved-chat-title', chat.title);
     const agent = getEngines().find(({ id }) => id === chat.engineId)?.name;
     add(openButton, 'span', 'saved-chat-about', [time.format(chat.updatedAt), agent, chat.worktree ? `Separate copy of ${chat.worktree.folder}` : chat.folder].filter(Boolean).join(' · '));
+    if (words) add(openButton, 'span', 'saved-chat-words', words);
     openButton.addEventListener('click', () => { openChat(chat.id).catch(report); });
 
     const deleteButton = add(row, 'button', 'saved-chat-delete', 'Delete') as HTMLButtonElement;
     deleteButton.type = 'button';
     deleteButton.setAttribute('aria-label', `Delete ${chat.title}`);
-    deleteButton.addEventListener('click', () => { askToDelete(chat).catch(report); });
+    deleteButton.addEventListener('click', () => { askToDelete(chat, question).catch(report); });
 }
 
-export async function showSavedChats(): Promise<void> {
+/** Fills the list again after each change of the question. */
+function addSearch(box: HTMLElement, chats: ChatRecord[], question: string): HTMLInputElement {
+    const search = add(box, 'input', 'mono-input saved-chats-search') as HTMLInputElement;
+    Object.assign(search, { type: 'search', maxLength: 200, placeholder: 'Search words, titles, agents and folders', value: question });
+    search.setAttribute('aria-label', 'Search the saved chats');
+    const status = add(box, 'p', 'saved-chats-status');
+    status.setAttribute('role', 'status');
+    const list = add(box, 'ul', 'saved-chats-list');
+
+    let asked = 0;
+    const fill = async () => {
+        const mine = ++asked;
+        const text = search.value.trim();
+        const found = text ? new Map((await findChats(text)).map(({ id, words }) => [id, words])) : null;
+        // A later question was answered first.
+        if (mine !== asked) return;
+        const shown = found ? chats.filter(({ id }) => found.has(id)) : chats;
+        list.replaceChildren();
+        for (const chat of shown) addRow(list, chat, found?.get(chat.id) ?? null, text);
+        status.textContent = found && shown.length === 0 ? 'No saved chat has all of these words.' : `${shown.length} ${shown.length === 1 ? 'chat' : 'chats'}${found ? ' found' : ''}`;
+    };
+    let timer: ReturnType<typeof setTimeout>;
+    search.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { fill().catch(report); }, TYPING_MS);
+    });
+    fill().catch(report);
+    return search;
+}
+
+export async function showSavedChats(question = ''): Promise<void> {
     const chats = (await listChats()).sort((a, b) => b.updatedAt - a.updatedAt);
     closeDialog();
     const overlay = createDialogOverlay();
@@ -47,10 +81,8 @@ export async function showSavedChats(): Promise<void> {
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', 'Saved chats');
-    box.tabIndex = -1;
     add(box, 'h3', 'dialog-choice-title', 'Saved chats');
-    const list = add(box, 'ul', 'saved-chats-list');
-    for (const chat of chats) addRow(list, chat);
+    const search = addSearch(box, chats, question);
     const chatId = state.currentSessionId;
     const agent = engineOf(chatId);
     if (agent?.listsChats) {
@@ -65,5 +97,5 @@ export async function showSavedChats(): Promise<void> {
     ensureDialogAnimations();
     setActiveDialog({ overlay, handleEscape });
     document.body.appendChild(overlay);
-    box.focus();
+    search.focus();
 }

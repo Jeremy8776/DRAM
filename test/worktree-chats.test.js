@@ -14,6 +14,7 @@ import { ChatIndex } from '../runtime/main/chats/chat-index.js';
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 import { Handovers } from '../runtime/main/handover/handover.js';
 import { registerChatHandlers, STILL_MAKING } from '../runtime/main/ipc/chats.js';
 import { Worktrees } from '../runtime/main/worktrees/worktrees.js';
@@ -46,7 +47,7 @@ async function setUp(t, { isProject = true } = {}) {
     }));
     place.stops.push(() => registry.getEngine('one').shutdown());
     const handlers = {};
-    const deps = { index, messages, registry, getDefaultFolder: async () => folder, worktrees, moving };
+    const deps = { index, messages, images: createImageFiles(path.join(root, 'images')), registry, getDefaultFolder: async () => folder, worktrees, moving };
     registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, deps, { clear() { } });
     index.on('removed', ({ worktree }) => { if (worktree) void worktrees.letGo(worktree.id); });
     const call = (name, ...args) => handlers[`chats:${name}`]({}, ...args);

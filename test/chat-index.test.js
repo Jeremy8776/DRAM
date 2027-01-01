@@ -8,6 +8,7 @@ import test from 'node:test';
 import { ChatIndex, importChats } from '../runtime/main/chats/chat-index.js';
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 import { registerChatHandlers } from '../runtime/main/ipc/chats.js';
 
 async function folder(t) {
@@ -38,7 +39,7 @@ function open(root) {
     const sent = [];
     const cleared = [];
     registerChatHandlers({ handle: (channel, handler) => handlers.set(channel, handler) }, { sendToRenderer: (...args) => sent.push(args) }, () => { }, {
-        index, registry, messages: createChatFiles(path.join(root, 'messages')), getDefaultFolder: async () => root, moving: new Set()
+        index, registry, messages: createChatFiles(path.join(root, 'messages')), images: createImageFiles(path.join(root, 'images')), getDefaultFolder: async () => root, moving: new Set()
     }, { show() { }, clear: (id) => cleared.push(id) });
     return { index, registry, engines, sent, cleared, invoke: (channel, ...args) => handlers.get(`chats:${channel}`)({}, ...args) };
 }
@@ -136,6 +137,26 @@ test('deleting a chat removes what was said, and deleting it twice is no error',
     assert.deepEqual(await fs.readdir(path.join(root, 'messages')), []);
     assert.deepEqual(b.requests, [['sessions.reset', { key: 'one' }]]);
     assert.deepEqual(cleared, ['one'], 'its notification goes too');
+});
+
+test('the images of a chat are kept until it is cleared or deleted, and its words can be searched', async (t) => {
+    const root = await folder(t);
+    const { invoke } = open(root);
+    const PNG = 'data:image/png;base64,QUJD';
+    const kept = () => fs.readdir(path.join(root, 'images')).catch(() => []);
+    await invoke('create', 'one', 'New chat');
+    const name = await invoke('keepImage', 'one', PNG);
+    await invoke('saveMessages', 'one', [say('user', 'a red door', { images: 1, imageFiles: [name] })]);
+    const { invoke: later } = open(root);
+    assert.equal(await later('readImage', 'one', (await later('getMessages', 'one'))[0].imageFiles[0]), PNG);
+    assert.deepEqual(await later('search', 'door red'), [{ id: 'one', words: 'a red door' }]);
+    await assert.rejects(later('search', 7), /expected string/);
+    await assert.rejects(later('keepImage', 'missing', PNG), /does not have this chat/);
+    await later('saveMessages', 'one', []);
+    assert.deepEqual(await kept(), []);
+    await later('keepImage', 'one', PNG);
+    await later('remove', 'one');
+    assert.deepEqual(await kept(), []);
 });
 
 test('each chat reaches its own agent, and a switch stops only an agent that no open chat uses', async (t) => {

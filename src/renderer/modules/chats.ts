@@ -6,9 +6,10 @@
  * - A chat whose messages could not be read is never saved over, until the user clears it.
  */
 import { hasWork } from '../../shared/message-parts.js';
-import type { ChatMessage, ChatRecord } from '../../shared/types/chat.js';
+import type { ChatMatch, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import { announceActivity } from './chat-activity.js';
 import { setDefaultEngine, setEngines } from './chat-engines.js';
+import { countImages, IMAGE_MARK, keepImages } from './saved-images.js';
 import { state } from './state.js';
 
 const NEW_TITLE = 'New chat';
@@ -38,11 +39,20 @@ function toSession({ id, title, engineId, folder, started, from, worktree, pair 
     };
 }
 
+const fromSaved = ({ role, content, failed, parts, changes, byDram, images, imageFiles, usage }: ChatMessage) => ({
+    id: crypto.randomUUID(), role, content: imageFiles?.length && content === IMAGE_MARK ? '' : content, parts, changes, usage, streaming: false,
+    meta: { failed, byDram, savedImages: images, imageFiles }
+});
+
 async function open(chat: ChatRecord) {
     const session = toSession(chat);
     try {
-        session.messages = (await api().getMessages(chat.id))
-            .map(({ role, content, failed, parts, changes, byDram, images }) => ({ id: crypto.randomUUID(), role, content, parts, changes, streaming: false, meta: { failed, byDram, savedImages: images } }));
+        session.messages = (await api().getMessages(chat.id)).map(fromSaved);
+        for (const { usage } of session.messages) {
+            session.sessionInputTokens += usage?.inputTokens ?? 0;
+            session.sessionOutputTokens += usage?.outputTokens ?? 0;
+            session.sessionCost += usage?.cost ?? 0;
+        }
     } catch (err) {
         report('read a chat')(err);
         session.isUnreadable = true;
@@ -105,6 +115,9 @@ export async function listChats(): Promise<ChatRecord[]> {
     return chats;
 }
 
+/** The saved chats that have every one of these words, in what was said or in what the list shows. */
+export const findChats = (question: string): Promise<ChatMatch[]> => api().search(question);
+
 /** Brings a saved chat back as a tab. Returns false when it is gone. */
 export async function reopen(id: string): Promise<boolean> {
     if (find(id)) return true;
@@ -132,23 +145,29 @@ export function saveTabs(): void {
     api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
 }
 
-const countImages = (meta: any): number => meta?.images?.length || meta?.savedImages || 0;
-
-const toSaved = ({ role, content, meta, parts, changes }: any): ChatMessage => ({
+const toSaved = ({ role, content, meta, parts, changes, usage }: any): ChatMessage => ({
     role: role === 'user' || role === 'assistant' ? role : 'note',
-    // shortcut: images are not kept, only the fact that there was one. Save them as files beside the chat.
-    content: String(content || '') || (countImages(meta) ? '[image]' : ''),
+    content: String(content || '') || (countImages(meta) ? IMAGE_MARK : ''),
     ...(countImages(meta) ? { images: countImages(meta) } : {}),
+    ...(meta?.imageFiles?.length ? { imageFiles: meta.imageFiles } : {}),
     ...(meta?.byDram ? { byDram: meta.byDram } : {}),
     ...(meta?.failed ? { failed: true } : {}),
     ...(hasWork(parts) ? { parts } : {}),
-    ...(changes ? { changes } : {})
+    ...(changes ? { changes } : {}),
+    ...(usage ? { usage } : {})
 });
 
 /** A notice is about the moment in which it came, so it is not kept. */
 const savedMessages = (session: any): ChatMessage[] => session.messages.filter(({ role }) => role !== 'notice').map(toSaved);
 
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Takes the chat itself, because its tab can be closed before its images are saved. */
+function write(session: any): void {
+    api().saveMessages(session.id, savedMessages(session)).catch(report('save a chat'));
+    // A chat without messages was cleared in the meantime.
+    void keepImages(session.id, session.messages).then((hasNames) => { if (hasNames && session.messages.length > 0) write(session); });
+}
 
 function save(id: string): void {
     clearTimeout(waiting.get(id));
@@ -158,7 +177,7 @@ function save(id: string): void {
     // Notes alone are no conversation.
     if (session.messages.every(({ role }) => role !== 'user' && role !== 'assistant')) return;
     if (session.name === NEW_TITLE) nameAfterFirstMessage(session);
-    api().saveMessages(id, savedMessages(session)).catch(report('save a chat'));
+    write(session);
 }
 
 /** Saves one chat, after everything that happens in this moment. `soon` is for a reply that still grows. */
@@ -194,7 +213,7 @@ export function closeChat(session: any): void {
     else if (waiting.has(session.id)) {
         clearTimeout(waiting.get(session.id));
         waiting.delete(session.id);
-        if (!session.isUnreadable) api()?.saveMessages(session.id, savedMessages(session)).catch(report('save a chat'));
+        if (!session.isUnreadable && api()) write(session);
     }
 }
 

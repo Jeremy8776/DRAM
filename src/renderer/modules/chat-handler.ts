@@ -48,6 +48,12 @@ export function trackRun(runId, sessionKey = null) {
     }
 }
 
+/** On the message at once, so that it is there when the chat is saved. */
+function showUsage(reply, usage) {
+    reply.usage = usage;
+    import('./renderer.js').then((m) => m.updateMessageCost(reply, usage));
+}
+
 // The message that each run writes to. The user may send another one below it while it still grows.
 const replies = new Map();
 
@@ -328,7 +334,7 @@ export function handleChatEvent(payload) {
 
         const usage = payload?.meta?.usage || payload?.usage;
         if (usage === null && reply) {
-            import('./renderer.js').then(m => m.updateMessageCost(reply, { cost: null, inputTokens: null, outputTokens: null }));
+            showUsage(reply, { cost: null, inputTokens: null, outputTokens: null });
         } else if (usage) {
             const model = payload?.meta?.model || state.currentActiveModelId || state.models.primary.id || 'unknown';
             const gatewayCost = Number(usage.cost);
@@ -365,7 +371,7 @@ export function handleChatEvent(payload) {
                     targetSession.localModelUsage = localModelUsage;
                 }
             });
-            if (reply) import('./renderer.js').then(m => m.updateMessageCost(reply, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }));
+            if (reply) showUsage(reply, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens === undefined ? 0 : usage.inputTokens, outputTokens: usage.outputTokens === undefined ? 0 : usage.outputTokens });
         }
     }
 }

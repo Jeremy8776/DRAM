@@ -11,6 +11,7 @@ import { ChatIndex } from '../runtime/main/chats/chat-index.js';
 import { AcpBackend } from '../runtime/main/engine/backends/acp-backend.js';
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 import { Handovers } from '../runtime/main/handover/handover.js';
 import { withReviewRules } from '../runtime/main/handover/review-rules.js';
 import { registerChatHandlers } from '../runtime/main/ipc/chats.js';
@@ -180,7 +181,7 @@ test('a review stays one after a restart, moves to no agent that cannot be held 
     assert.equal(new ChatIndex(path.join(root, 'index.json')).get(id).from.kind, 'review');
     const handlers = {};
     registry.executeRequest = async (_request, done) => done(true, {});
-    registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, { index, messages, registry, getDefaultFolder: async () => folder, moving: new Set() }, { clear() { } });
+    registerChatHandlers({ handle: (name, handler) => { handlers[name] = handler; } }, { sendToRenderer() { } }, () => { }, { index, messages, images: createImageFiles(path.join(folder, 'images')), registry, getDefaultFolder: async () => folder, moving: new Set() }, { clear() { } });
     await assert.rejects(handlers['chats:place']({}, id, { engineId: 'own' }), /cannot review/);
     await handlers['chats:saveMessages']({}, id, [user('x', { byDram: 'brief', images: 2 })]);
     assert.deepEqual(await messages.load(id), [{ role: 'user', content: 'x', byDram: 'brief', images: 2 }]);

@@ -7,13 +7,13 @@
  * - A file is replaced as a whole, so a crash while saving leaves the last good version.
  * - A file that cannot be read is reported and left alone, never treated as an empty chat.
  */
-import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { hasWork, readParts, restParts } from '../../../shared/message-parts.js';
 import type { ReplyChanges } from '../../../shared/types/changes.js';
-import type { ChatMessage } from '../../../shared/types/chat.js';
+import type { ChatMessage, ReplyUsage } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
+import { fileKeyOf, isImageName } from './image-files.js';
 
 export interface ChatStore<M extends ChatMessage = TranscriptMessage> {
   load(sessionKey: string): Promise<M[]>;
@@ -28,13 +28,22 @@ function readChanges(value: any): ReplyChanges | null {
   return { id: value.id, files: value.files, ...(typeof value.problem === 'string' ? { problem: value.problem } : {}) };
 }
 
+const isAmount = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0);
+function readUsage(value: any): ReplyUsage | null {
+  const { inputTokens, outputTokens, cost } = value ?? {};
+  return [inputTokens, outputTokens, cost].every(isAmount) ? { inputTokens, outputTokens, cost } : null;
+}
+
 /** Only what belongs in the file. */
-function keep({ role, content, failed, parts, changes, byDram, images }: ChatMessage): ChatMessage {
+function keep({ role, content, failed, parts, changes, byDram, images, imageFiles, usage }: ChatMessage): ChatMessage {
   const known = readParts(parts);
   const changed = readChanges(changes);
+  const names = Array.isArray(imageFiles) ? imageFiles.filter(isImageName) : [];
+  const used = readUsage(usage);
   return {
     role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}),
-    ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(Number.isInteger(images) && images! > 0 ? { images } : {})
+    ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(Number.isInteger(images) && images! > 0 ? { images } : {}),
+    ...(names.length > 0 ? { imageFiles: names } : {}), ...(used ? { usage: used } : {})
   };
 }
 
@@ -43,8 +52,7 @@ const atRest = (message: ChatMessage): ChatMessage => (message.parts ? { ...mess
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */
 export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folder: string): ChatStore<M> {
   const writing = new Map<string, Promise<void>>();
-  // The key is text from the interface, so it never becomes part of a path.
-  const fileOf = (sessionKey: string) => path.join(folder, `${createHash('sha256').update(sessionKey).digest('hex').slice(0, 32)}.json`);
+  const fileOf = (sessionKey: string) => path.join(folder, `${fileKeyOf(sessionKey)}.json`);
 
   return {
     async load(sessionKey) {

@@ -11,6 +11,7 @@ import { renderMarkdown } from './markdown.js';
 import { noticeHtml, noticeTone } from './notice-text.js';
 import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
+import { readPictures } from './saved-images.js';
 import { engineOf } from './chat-engines.js';
 import { goToEnd, keepEnd } from './list-end.js';
 import { isShown, listOf, shownPanes } from './panes.js';
@@ -69,7 +70,7 @@ export function renderMessage(msg) {
         return;
     }
 
-    const images = (msg.meta?.images || []).map(src => `<img class="message-image" src="${escapeHtml(src)}">`).join('');
+    const images = (msg.meta?.images || []).map(src => `<img class="message-image" alt="Image in this message" src="${escapeHtml(src)}">`).join('');
     const roleLabel = speakerLabel(msg);
 
     // Use displayedContent if available (for TTS sync), otherwise full content
@@ -80,6 +81,13 @@ export function renderMessage(msg) {
     if (msg.usage) updateMessageCost(msg, msg.usage);
     updateChangesButton(msg);
     updateRecord(msg);
+    if (!images && msg.meta?.imageFiles?.length) void drawSavedImages(msg, div);
+}
+
+/** The chat may have been drawn again while its images were read. Then the newer drawing gets its own. */
+async function drawSavedImages(msg, drawn) {
+    const pictures = await readPictures(chatOf(msg), msg.meta);
+    change(msg, (div) => { if (div === drawn) div.querySelector('.message-content')?.before(...pictures); });
 }
 
 /** Above the typing indicator, so that its stop button stays in view while a long reply streams. */
@@ -162,8 +170,8 @@ export function addMessage(role, content, streaming = false, scroll = true, meta
 }
 
 /** Adds to one chat, and draws the message only when that chat is on screen. */
-export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined, runId = undefined } = {}) {
-    const msg = { id: crypto.randomUUID(), runId, role, content, streaming, meta, parts, changes };
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined, usage = undefined, runId = undefined } = {}) {
+    const msg = { id: crypto.randomUUID(), runId, role, content, streaming, meta, parts, changes, usage };
     state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
     rememberChat(sessionId);
     announceActivity();

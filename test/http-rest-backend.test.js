@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { createImageFiles } from '../runtime/main/engine/backends/image-files.js';
 import { HttpRestBackend } from '../runtime/main/engine/backends/http-rest-backend.js';
 import { readModelServers } from '../runtime/main/engine/backends/model-servers.js';
 import { TurnQueue } from '../runtime/main/engine/backends/turn-queue.js';
@@ -61,7 +62,7 @@ async function setup(t, { suffix = '/', chats } = {}) {
     const sent = [];
     const create = () => new HttpRestBackend(
         { id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${server.address().port}${suffix}`, model: 'm', apiKey: KEY },
-        { send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); }, chats: chats || createChatFiles(folder), debugLog: () => { } }
+        { send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); }, chats: chats || createChatFiles(folder), images: createImageFiles(path.join(folder, 'images')), debugLog: () => { } }
     );
     const backend = create();
     t.after(() => backend.shutdown());
@@ -216,7 +217,7 @@ test('connecting explains a refused key and a server of another kind', async (t)
 });
 
 test('images go to the model, stay in the conversation, and a bad one is refused', async (t) => {
-    const { chat, questions } = await setup(t);
+    const { chat, questions, create, request, end } = await setup(t);
     const attachments = [{ fileName: 'a.png', content: 'data:image/png;base64,AAAA' }];
     await chat('look', 'r1', { attachments });
     await chat('and now', 'r2');
@@ -224,6 +225,9 @@ test('images go to the model, stay in the conversation, and a bad one is refused
     assert.deepEqual(questions()[0].messages, [sentImage]);
     assert.deepEqual(questions()[1].messages[0], sentImage);
     assert.match((await chat('bad', 'r3', { attachments: [{ fileName: 'b.png', content: 'nope' }] })).errorMessage, /could not read the attachment b\.png/);
+    await request('chat.send', { sessionKey: 'main', message: 'again', idempotencyKey: 'r4' }, create());
+    await end('r4');
+    assert.deepEqual(questions().at(-1).messages[0], sentImage, 'the model still sees it after a restart');
 });
 
 test('a chat that cannot be saved is still answered', async (t) => {

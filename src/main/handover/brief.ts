@@ -242,7 +242,7 @@ export function makeBrief(kind: HandoverKind, source: BriefSource): Brief {
   }
   if (source.files.length === 0) parts.push('DRAM knows of no file that changed during the work.');
   const images = said.reduce((sum, message) => sum + (message.images ?? 0), 0);
-  if (images > 0) leftOut.push(`${count(images, 'image')} that you sent. DRAM does not keep them`);
+  if (images > 0) leftOut.push(`${count(images, 'image')} that you sent. The new agent gets only the words`);
   if (kind !== 'review' && source.check.check?.isOn) leftOut.push('The "Done when" command. Set it again in the new chat if you want it there');
   return { text: [INTRO[kind], ...parts].filter(Boolean).join('\n\n'), leftOut: [...leftOut, ...source.leftOut] };
 }

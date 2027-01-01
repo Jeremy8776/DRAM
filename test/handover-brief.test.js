@@ -82,7 +82,7 @@ test('failures, remarks of DRAM and checks are not taken for requests', () => {
 test('images are counted for the user and named to the agent', () => {
     const { text, leftOut } = makeBrief('continue', source({ messages: [user('Like this', { images: 2 })] }));
     assert.ok(text.includes('with 2 images that you cannot see:\n> Like this'));
-    assert.ok(leftOut.some((each) => each.startsWith('2 images')));
+    assert.ok(leftOut.includes('2 images that you sent. The new agent gets only the words'));
 });
 
 test('no brief is too long, whatever goes in, and it says what was left out', () => {

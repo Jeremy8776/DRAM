@@ -1,7 +1,7 @@
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChangesOverview, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
-import type { AgentChatList, ChatEngine, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
+import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
 import type { Brief, HandoverKind } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { SocketStatus } from './socket.js';
@@ -62,6 +62,12 @@ export interface ChatsApi {
   remove(id: string): Promise<void>;
   getMessages(id: string): Promise<ChatMessage[]>;
   saveMessages(id: string, messages: ChatMessage[]): Promise<void>;
+  /** Keeps an image of this chat, and returns its name for `imageFiles`. */
+  keepImage(id: string, dataUrl: string): Promise<string>;
+  /** A saved image as a data URL. */
+  readImage(id: string, name: string): Promise<string>;
+  /** The saved chats that have every one of these words. */
+  search(question: string): Promise<ChatMatch[]>;
   onChanged(callback: (chat: ChatRecord) => void): Unsubscribe;
   /** The chats that the agent of this chat keeps itself, in the folder of this chat. */
   listFromAgent(id: string): Promise<AgentChatList & { agentName: string; folder: string }>;

@@ -18,6 +18,7 @@ import { readImages } from './chat-images.js';
 import type { ChatImage } from './chat-images.js';
 import { readReply } from './http-reply.js';
 import type { Reply } from './http-reply.js';
+import type { ImageStore } from './image-files.js';
 import { TurnQueue } from './turn-queue.js';
 
 /** Long enough for a busy server, short enough for a list of engines on screen. */
@@ -37,15 +38,14 @@ export interface ModelServer {
 export interface HttpRestDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
   chats: ChatStore;
+  images: ImageStore;
   debugLog(...args: any[]): void;
 }
 
-/**
- * shortcut: images are kept only while DRAM is open, so after a restart the model no longer sees the
- * earlier ones. Save them beside the chat when the interface can show them again too.
- */
 interface Message extends TranscriptMessage {
   images?: ChatImage[];
+  /** The names of the same images in the store, once they are saved. */
+  imageFiles?: string[];
 }
 
 /** The server is gone, as opposed to an answer that says no. */
@@ -145,6 +145,7 @@ export class HttpRestBackend implements GatewayEngine {
         // In the queue, so that the reply which just stopped cannot save the chat again afterwards.
         await this.turns.add(sessionKey, async () => {
           await this.deps.chats.save(sessionKey, []);
+          await this.deps.images.forget(sessionKey);
           this.chats.set(sessionKey, Promise.resolve([]));
         });
         respond(true, { ok: true });
@@ -159,16 +160,39 @@ export class HttpRestBackend implements GatewayEngine {
   private conversation(sessionKey: string): Promise<Message[]> {
     let chat = this.chats.get(sessionKey);
     if (!chat) {
-      chat = this.deps.chats.load(sessionKey);
+      chat = this.read(sessionKey);
       this.chats.set(sessionKey, chat);
       chat.catch(() => { if (this.chats.get(sessionKey) === chat) this.chats.delete(sessionKey); });
     }
     return chat;
   }
 
+  /** With its images, so that the model still sees what it was shown before a restart. */
+  private async read(sessionKey: string): Promise<Message[]> {
+    const messages: Message[] = await this.deps.chats.load(sessionKey);
+    return Promise.all(messages.map(async (message) => {
+      if (!message.imageFiles) return message;
+      const urls = await Promise.all(message.imageFiles.map((name) => this.deps.images.read(sessionKey, name).catch((err) => {
+        this.deps.debugLog(`[HTTP] ${this.id} could not read an image:`, err.message);
+        return null;
+      })));
+      return { ...message, images: readImages({ attachments: urls.filter(Boolean).map((content) => ({ content })) }) };
+    }));
+  }
+
+  private async keepImages(sessionKey: string, message: Message): Promise<void> {
+    if (!message.images?.length || message.imageFiles) return;
+    const names = await Promise.all(message.images.map(({ mimeType, data }) => this.deps.images.keep(sessionKey, `data:${mimeType};base64,${data}`).catch((err) => {
+      this.deps.debugLog(`[HTTP] ${this.id} could not save an image:`, err.message);
+      return null;
+    })));
+    message.imageFiles = names.filter((name) => name !== null);
+  }
+
   private async remember(sessionKey: string, messages: Message[]): Promise<void> {
     const kept = messages.slice(-MAX_TRANSCRIPT);
     this.chats.set(sessionKey, Promise.resolve(kept));
+    await Promise.all(kept.map((message) => this.keepImages(sessionKey, message)));
     // The reply is already on screen, so a full disk must not turn it into an error.
     await this.deps.chats.save(sessionKey, kept).catch((err) => this.deps.debugLog(`[HTTP] ${this.id} could not save a chat:`, err.message));
   }

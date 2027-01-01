@@ -6,9 +6,11 @@
  */
 import { hasWork, readParts } from '../../shared/message-parts.js';
 import type { ReplyChanges } from '../../shared/types/changes.js';
+import type { ReplyUsage } from '../../shared/types/chat.js';
 import type { MessagePart } from '../../shared/types/message-parts.js';
 import { addMessageTo, clearMessages, renderMessage } from './renderer.js';
 import { elements } from './elements.js';
+import { countImages } from './saved-images.js';
 import { state } from './state.js';
 import { addSystemMessage } from './utils.js';
 
@@ -19,14 +21,26 @@ export function expectHistory() {
     request = { sessionKey: state.sessionKey, shown: new Set(state.messages) };
 }
 
+/** What DRAM knows about a message beyond its words. */
+const hasRecord = ({ role, parts, changes, usage, meta }: any) => (role === 'assistant' && Boolean(hasWork(parts) || changes || usage)) || countImages(meta) > 0;
+
+/** Takes the record of the message with these words, so that the same words later get the next one. */
+function takeRecord(role: string, text: string, withRecord: any[]): any {
+    const at = withRecord.findIndex((msg) => msg.role === role && msg.content.trim() === text.trim());
+    return at < 0 ? null : withRecord.splice(at, 1)[0];
+}
+
 /**
- * An engine that remembers only the words must not make DRAM forget the work, or what the turn changed.
+ * An engine that remembers only the words must not make DRAM forget the work, what the turn changed or used, or the
+ * images. Images that the engine does give win over DRAM's.
  * shortcut: a reply without words, or with other words than DRAM showed, loses its record here.
  */
-function recordOf(text: string, parts: MessagePart[], withRecord: any[]): { parts: MessagePart[]; changes?: ReplyChanges } {
-    const at = withRecord.findIndex((msg) => msg.content.trim() === text.trim());
-    const known = at < 0 ? null : withRecord.splice(at, 1)[0];
-    return { parts: hasWork(parts) || !known ? parts : known.parts, changes: known?.changes };
+function recordOf(role: string, text: string, parts: MessagePart[], images: string[], withRecord: any[]): { parts?: MessagePart[]; changes?: ReplyChanges; usage?: ReplyUsage; meta: any } {
+    const known = takeRecord(role, text, withRecord);
+    const { savedImages, imageFiles, images: shown } = known?.meta ?? {};
+    const meta = images.length > 0 ? { images } : countImages(known?.meta) > 0 ? { savedImages, imageFiles, images: shown } : {};
+    if (role !== 'assistant') return { meta };
+    return { parts: hasWork(parts) || !known ? parts : known.parts, changes: known?.changes, usage: known?.usage, meta };
 }
 
 /** The words of a saved message. An engine can put its thoughts and its tools in the same list. */
@@ -59,16 +73,16 @@ export function showHistory(saved: any[], chatId: string | null = null) {
 
     // No engine's history holds a reply that is still growing.
     const added = state.messages.filter((msg) => !shown.has(msg) || msg.streaming);
-    const withRecord = state.messages.filter((msg) => (hasWork(msg.parts) || msg.changes) && msg.role === 'assistant' && !added.includes(msg));
+    const withRecord = state.messages.filter((msg) => hasRecord(msg) && !added.includes(msg));
     clearMessages({ keepTyping: true });
     for (const { role, content, parts, runId } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
         const text = wordsOf(content);
         const images = picturesOf(content);
-        const record = role === 'assistant' ? recordOf(text, readParts(parts), withRecord) : undefined;
+        const record = recordOf(role, text, readParts(parts), images, withRecord);
         // A step of the work, without words or a record. It would be an empty line with a name.
-        if (!text.trim() && images.length === 0 && !record?.changes && !hasWork(record?.parts)) continue;
-        addMessageTo(sessionKey, role, text, { scroll: false, runId, ...record, ...(images.length > 0 ? { meta: { images } } : {}) });
+        if (!text.trim() && countImages(record.meta) === 0 && !record.changes && !hasWork(record.parts)) continue;
+        addMessageTo(sessionKey, role, text, { scroll: false, runId, ...record });
     }
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {
