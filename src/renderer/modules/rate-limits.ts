@@ -4,6 +4,7 @@
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { escapeHtml } from './utils.js';
+import { agentLabel } from './session-info.js';
 import { formatCooldown, getModelShortName } from './model-display-utils.js';
 import {
     clampPercent,
@@ -186,6 +187,7 @@ export function initRateLimitUI() {
     if (!elements.ratePanelTrigger) return;
 
     elements.ratePanelTrigger.addEventListener('mouseenter', () => {
+        if (agentLabel(state.currentSessionId)) return;
         renderRatePanel();
         elements.ratePanel.classList.remove('hidden');
     });
@@ -352,6 +354,17 @@ export function updateModelStats(metadata: any = {}) {
 
 export function refreshMainDisplay() {
     if (!elements.displayModelName) return;
+
+    const agent = agentLabel(state.currentSessionId);
+    document.getElementById('chat-thinking-control')?.classList.toggle('hidden', Boolean(agent));
+    elements.displayModelName.title = agent?.details || '';
+    if (agent) {
+        elements.displayModelName.textContent = agent.name;
+        elements.displayModelName.style.color = '';
+        elements.ratePanel?.classList.add('hidden');
+        void import('./model-capabilities.js').then((m) => m.refreshAttachButtonCapabilityHint(true)).catch(() => { });
+        return;
+    }
 
     const details = getActiveModelDetailsUnsafe();
     const isFallbackActive = !details.isPrimary && details.id !== 'none';

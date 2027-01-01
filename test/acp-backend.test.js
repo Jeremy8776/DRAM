@@ -17,6 +17,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { re
 function setup(t, { options = {}, saved = {}, askUser = async () => null, ...deps } = {}) {
     const bus = new EventEmitter();
     const sent = [];
+    const titles = [];
     const backend = new AcpBackend({ id: 'fake', name: 'Fake', command: process.execPath, args: [AGENT] }, {
         send: (channel, data) => { sent.push([channel, data]); bus.emit('sent'); },
         askUser,
@@ -24,6 +25,8 @@ function setup(t, { options = {}, saved = {}, askUser = async () => null, ...dep
         getWorkingFolder: async () => path.dirname(AGENT),
         folderGuard: { allow: async () => true },
         savedSessions: { get: (key) => saved[key] ?? null, set: async (key, id) => { saved[key] = id; } },
+        nameChat: (...title) => titles.push(title),
+        lateQuietMs: 300,
         env: { ...process.env, FAKE_ACP: JSON.stringify(options) },
         version: '0.0.0',
         debugLog: () => { },
@@ -45,7 +48,8 @@ function setup(t, { options = {}, saved = {}, askUser = async () => null, ...dep
     const end = (runId) => until(() => chats(runId).find((payload) => payload.state !== 'delta'));
     const post = (message, runId = message, sessionKey = 'main', extra = {}) => request('chat.send', { sessionKey, message, idempotencyKey: runId, ...extra });
     const chat = async (...args) => { await post(...args); return end(args[1] ?? args[0]); };
-    return { backend, sent, saved, chats, until, request, end, post, chat };
+    const infos = () => sent.map(([, data]) => data).filter((data) => data.event === 'session').map((data) => data.payload.info);
+    return { backend, sent, saved, titles, infos, chats, until, request, end, post, chat };
 }
 const textOf = (payload) => payload.message.content[0].text;
 
@@ -76,7 +80,7 @@ test('a saved chat is reopened with its history, which is not streamed as a new 
     const { saved, sent, chat, request } = setup(t, { saved: { main: 'old' } });
     const { data } = await request('chat.history', { sessionKey: 'main' });
     assert.deepEqual(data.messages, [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }]);
-    assert.deepEqual(sent, []);
+    assert.deepEqual(sent.filter(([, { event }]) => event !== 'session'), []);
     assert.equal((await chat('hello')).usage, undefined);
     assert.equal(saved.main, 'old');
 });
@@ -275,4 +279,82 @@ test('saved sessions are kept per chat, and the oldest are forgotten', async () 
     assert.equal(sessions.get('chat-59'), 'id-59');
     await sessions.set('chat-59', null);
     assert.equal(sessions.get('chat-59'), null);
+});
+
+test('what the agent says about itself reaches the interface, before the first prompt too', async (t) => {
+    const { infos, until, chat, request } = setup(t, { options: { info: true } });
+    assert.deepEqual((await request('chat.info', { sessionKey: 'main' })).data, { sessionKey: 'main', engineId: 'fake', info: null }, 'asking opens nothing');
+    await chat('hello');
+    await until(() => infos().some((info) => info.commands.length > 0));
+    const { info } = (await request('chat.info', { sessionKey: 'main' })).data;
+    assert.deepEqual(info, infos().at(-1));
+    assert.deepEqual([info.model, info.images, info.commands[0].name], [{ id: 'small', name: 'SMALL' }, true, 'plan']);
+    assert.deepEqual(info.options.map(({ id }) => id), ['model', 'level', 'ask']);
+    assert.deepEqual((await request('chat.info', { sessionKey: 'other' })).data.info, null);
+    await request('sessions.reset', { key: 'main' });
+    assert.equal(infos().at(-1), null);
+});
+
+test('setting an option brings back every option, and a value that is not offered never reaches the agent', async (t) => {
+    const { chat, request, infos } = setup(t, { options: { info: true } });
+    const set = (optionId, value) => request('chat.setOption', { sessionKey: 'main', optionId, value });
+    await assert.rejects(set('model', 'large'), /has not opened this chat yet/);
+    await chat('hello');
+    await assert.rejects(set('model', 'huge'), /does not offer this value/);
+    await assert.rejects(set('ask', 'yes'), /does not offer this value/);
+    const { info } = (await set('model', 'large')).data;
+    assert.deepEqual(info.options.map(({ value }) => value), ['large', 'deep', true]);
+    assert.equal((await set('ask', false)).data.info.options[2].value, false);
+    assert.equal(infos().at(-1).model.name, 'LARGE');
+});
+
+test('an agent that has modes alone can change them', async (t) => {
+    const modes = { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'code', name: 'Code' }] };
+    const { chat, request, infos } = setup(t, { options: { setup: { modes } } });
+    await chat('hello');
+    assert.equal(infos().at(-1).mode, 'Ask');
+    assert.equal((await request('chat.setOption', { sessionKey: 'main', optionId: 'mode', value: 'code' })).data.info.mode, 'Code');
+});
+
+test('a reopened chat gets its title, and the rest of a replay is not shown as a new message', async (t) => {
+    const { request, titles, sent, backend } = setup(t, { saved: { main: 'old' }, options: { info: true, slowReplay: true } });
+    await request('chat.history', { sessionKey: 'main' });
+    assert.deepEqual(titles, [['main', 'Earlier title']]);
+    await sleep(200);
+    assert.equal(backend.isConnected(), true);
+    assert.deepEqual(sent.filter(([, data]) => data.event === 'chat'), []);
+});
+
+test('what the agent does after its turn is shown in a message of its own', async (t) => {
+    const { sent, chat, until, request, titles, infos } = setup(t);
+    await chat('late');
+    const late = () => sent.map(([, data]) => data).filter(({ payload }) => payload?.runId?.startsWith('late-'));
+    const final = await until(() => late().find(({ payload }) => payload.state === 'final'));
+    assert.equal(final.payload.message, undefined, 'the text is on screen already');
+    assert.deepEqual(late().filter(({ payload }) => payload.state === 'delta').map(({ payload }) => textOf(payload)), ['The build ', 'is done']);
+    const tool = late().find(({ payload }) => payload.stream === 'tool').payload.data;
+    assert.deepEqual([tool.name, tool.status], ['Long build', 'completed'], 'the name comes from the turn before');
+    assert.deepEqual(titles, [['main', 'The long build']]);
+    assert.deepEqual(infos().at(-1).context, { used: 500, size: 2000 });
+    assert.deepEqual((await request('chat.history', { sessionKey: 'main' })).data.messages.map(({ content }) => content), ['late', 'Started', 'The build is done']);
+});
+
+test('the next message ends late work first', async (t) => {
+    const { sent, chat, until } = setup(t, { lateQuietMs: 60_000 });
+    await chat('late', 'r1');
+    await until(() => sent.some(([, data]) => data.event === 'chat' && data.payload.message?.content[0].text === 'is done'));
+    await chat('hello', 'r2');
+    const order = sent.map(([, data]) => data).filter(({ event, payload }) => event === 'chat' && payload.state === 'final').map(({ payload }) => payload.runId.slice(0, 4));
+    assert.deepEqual(order, ['r1', 'late', 'r2']);
+});
+
+test('nothing that comes after a stop is shown, but the title still counts', async (t) => {
+    const { sent, post, until, chats, request, end, titles, chat } = setup(t);
+    await post('late-after-stop', 'r1');
+    await until(() => chats('r1').length > 0);
+    await request('chat.abort', { sessionKey: 'main' });
+    await end('r1');
+    await until(() => titles.length > 0);
+    assert.equal(sent.some(([, data]) => JSON.stringify(data).includes('too late')), false);
+    assert.equal(textOf(await chat('hello', 'r2')), 'Hi there');
 });

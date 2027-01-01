@@ -5,6 +5,7 @@
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { getActiveModelInfo } from './rate-limits.js';
+import { agentLabel, infoOf } from './session-info.js';
 
 const MODEL_CACHE_TTL_MS = 60 * 1000;
 const ATTACH_HINT_REFRESH_MS = 3000;
@@ -34,6 +35,7 @@ let modelCatalogLoadedAt = 0;
 let modelCatalogPromise = null;
 let attachHintPromise = null;
 let lastAttachHintAt = 0;
+let lastAttachHintFor = '';
 
 function normalizeModelId(rawId) {
     const id = String(rawId || '').trim();
@@ -364,13 +366,16 @@ export async function getActiveModelImageCapability() {
 }
 
 export async function getActiveModelUploadPolicy() {
-    const { modelId, modelName } = resolveActiveModel();
+    const agent = agentLabel(state.currentSessionId);
+    const { modelId, modelName } = agent ? { modelId: null, modelName: agent.name } : resolveActiveModel();
     if (!modelId) {
+        // An agent that does not say whether it reads images gets them, and answers for itself.
+        const readsImages = agent ? infoOf(state.currentSessionId)?.images ?? null : false;
         return {
-            supportsImages: false,
+            supportsImages: readsImages ?? true,
             modelId: null,
             modelName,
-            source: 'none',
+            source: readsImages === null ? 'unknown' : agent ? 'agent' : 'none',
             maxImageBytes: Math.min(DEFAULT_IMAGE_BYTES, TRANSPORT_SAFE_IMAGE_BYTES),
             maxTotalImageBytes: Math.min(DEFAULT_TOTAL_IMAGE_BYTES, TRANSPORT_SAFE_TOTAL_IMAGE_BYTES),
             maxAttachments: DEFAULT_MAX_ATTACHMENTS,
@@ -450,12 +455,16 @@ export async function refreshAttachButtonCapabilityHint(force = false) {
     if (!btn) return;
 
     const now = Date.now();
-    if (!force && (now - lastAttachHintAt) < ATTACH_HINT_REFRESH_MS) return;
+    const shownFor = () => `${state.currentSessionId} ${agentLabel(state.currentSessionId)?.name ?? ''}`;
+    const subject = shownFor();
+    if (!force && subject === lastAttachHintFor && (now - lastAttachHintAt) < ATTACH_HINT_REFRESH_MS) return;
     if (attachHintPromise) return attachHintPromise;
 
     lastAttachHintAt = now;
+    lastAttachHintFor = subject;
     attachHintPromise = (async () => {
         const capability = await getActiveModelImageCapability();
+        badge?.classList.toggle('hidden', capability.source === 'unknown');
         if (capability.supportsImages) {
             btn.dataset.uploadCapability = 'supported';
             btn.title = 'Attach files or images';
@@ -475,13 +484,9 @@ export async function refreshAttachButtonCapabilityHint(force = false) {
         }
     })().finally(() => {
         attachHintPromise = null;
+        // The user opened another chat in the meantime, or its agent said more.
+        if (subject !== shownFor()) void refreshAttachButtonCapabilityHint(true);
     });
 
     return attachHintPromise;
 }
-
-
-
-
-
-

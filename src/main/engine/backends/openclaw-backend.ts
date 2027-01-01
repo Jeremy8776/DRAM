@@ -16,7 +16,6 @@ export class OpenClawBackend implements GatewayEngine {
   id = 'openclaw';
   name = 'OpenClaw (Local Daemon)';
   tier: BackendTier = 'standalone-daemon';
-  readonly sharesChats = true;
 
   private dramEngine: any;
   private debugLog: (...args: any[]) => void;
@@ -27,6 +26,10 @@ export class OpenClawBackend implements GatewayEngine {
     this.dramEngine = dramEngine;
     this.debugLog = debugLog;
     this.hooks = hooks;
+  }
+
+  getCapabilities() {
+    return { sharesChats: true, usesDramModel: true };
   }
 
   async isAvailable(): Promise<boolean> {

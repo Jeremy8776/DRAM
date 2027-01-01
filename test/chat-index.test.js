@@ -18,7 +18,7 @@ async function folder(t) {
 
 function fakeEngine(id) {
     const requests = [];
-    return { id, name: id.toUpperCase(), usesFolder: id === 'a', requests, stopped: 0, initialize: async () => { }, async shutdown() { this.stopped += 1; },
+    return { id, name: id.toUpperCase(), ...(id === 'a' ? { getCapabilities: () => ({ usesFolder: true }) } : {}), requests, stopped: 0, initialize: async () => { }, async shutdown() { this.stopped += 1; },
         executeRequest: async (request, onUpdate) => { requests.push([request.method, request.params]); onUpdate(true, {}); } };
 }
 
@@ -62,7 +62,8 @@ test('chats, their messages and the open tabs are there after a restart', async 
     const { createdAt, updatedAt, ...two } = saved.chats.find(({ id }) => id === 'two');
     assert.ok(createdAt <= updatedAt);
     assert.deepEqual(two, { id: 'two', title: 'Fix the door', engineId: 'b', folder: root, started: true });
-    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', usesFolder: true, sharesChats: false });
+    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', usesFolder: true, sharesChats: false, usesDramModel: false, sendsInfo: false });
+    assert.deepEqual(saved.engines[1], { id: 'b', name: 'B', usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false });
     assert.deepEqual(await second.invoke('getMessages', 'two'), [say('user', 'hello'), say('note', 'by DRAM'), say('assistant', 'hi')]);
     assert.deepEqual(await second.invoke('getMessages', 'one'), []);
 });
@@ -157,4 +158,17 @@ test('each chat reaches its own agent, and a switch stops only an agent that no 
 
     index.change('one', { engineId: 'removed' });
     await assert.rejects(send('one'), /which DRAM no longer has/);
+});
+
+test("the agent's title names its own chat, and no chat that moved to another agent", async (t) => {
+    const { index, sent, invoke } = open(await folder(t));
+    await invoke('create', 'one', 'First words');
+    index.nameByEngine('one', 'a', 'Too early');
+    index.change('one', { engineId: 'a' });
+    index.nameByEngine('one', 'b', 'Wrong agent');
+    assert.equal(index.get('one').title, 'First words');
+    sent.length = 0;
+    index.nameByEngine('one', 'a', 'Mend the door');
+    index.nameByEngine('one', 'a', 'Mend the door');
+    assert.deepEqual(sent.map(([channel, chat]) => [channel, chat.title]), [['chats:changed', 'Mend the door']]);
 });

@@ -16,6 +16,7 @@ import { calculateCost, addSystemMessage, translateGatewayError } from './utils.
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
 import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
 import { rememberChat } from './chats.js';
+import { usesDramModel } from './session-info.js';
 import { endTurn, heardFrom } from './turns.js';
 import { resolveKnownSessionId, getAssistantProgressLabel, isLocalModelIdentifier } from './agent-utils.js';
 
@@ -323,7 +324,8 @@ export function handleChatEvent(payload) {
         clearRunTransientState(runId);
     };
 
-    if (payload?.meta && isCurrentTab) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
+    // Another engine's model must not take the place of the one in DRAM's settings.
+    if (payload?.meta && isCurrentTab && usesDramModel(sessionId)) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
 
     if (thought) {
         const currentThinking = getThinkingBuffer(runId);

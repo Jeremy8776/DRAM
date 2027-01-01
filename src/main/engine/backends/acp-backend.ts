@@ -8,22 +8,28 @@
  * - The program starts in an empty folder of DRAM's own. The user's folder goes along with each session,
  *   which ACP says an agent must use, and only after the folder was checked.
  * - DRAM offers the agent no file or terminal access of its own. Every such request is refused.
+ * - What an agent says after its turn is shown, but it gets no permission outside a turn.
  *
  * ACP v2 ends a turn with a `state_update` instead of the prompt's reply, and replaces
  * `session/load` with `session/resume`. This asks for v1 and refuses anything else.
  */
 import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
+import type { SessionInfo } from '../../../shared/types/session-info.js';
 import type { AcpAgent } from './acp-agents.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
+import { isLateWork, LateTurn } from './acp-late-turn.js';
 import { permissionOutcome, permissionQuestion } from './acp-permission.js';
 import type { PermissionQuestion } from './acp-permission.js';
 import type { FolderGuard } from './folder-check.js';
 import { findProgram, killTree, startProgram, stopProgram } from './acp-process.js';
 import { METHOD_NOT_FOUND, RpcConnection, RpcError } from './acp-rpc.js';
+import { buildPrompt, MAX_TRANSCRIPT, newSession, remember } from './acp-session.js';
+import type { Session } from './acp-session.js';
+import { describeInfo, optionRequest, optionWasSet, readSetup, reduceInfo } from './acp-session-info.js';
+import type { AgentInfo } from './acp-session-info.js';
 import { addToTranscript, failTurn, finishTurn, mergeToolCall, noteFrame, readUsage, startTurn, translateUpdate, turnUsage } from './acp-translate.js';
-import type { ChatFrame, TranscriptMessage, TurnState, TurnUsage } from './acp-translate.js';
-import { readImages } from './chat-images.js';
+import type { ChatFrame } from './acp-translate.js';
 import { TurnQueue } from './turn-queue.js';
 
 const PROTOCOL_VERSION = 1;
@@ -33,7 +39,8 @@ const START_TIMEOUT_MS = 60_000;
 const SESSION_TIMEOUT_MS = 120_000;
 /** An agent that ignores a cancel must not block the chat for good. */
 const CANCEL_TIMEOUT_MS = 10_000;
-const MAX_TRANSCRIPT = 200;
+/** How long an agent that works after its turn may be silent before its message counts as finished. */
+const LATE_QUIET_MS = 5_000;
 
 export interface AcpDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
@@ -45,27 +52,13 @@ export interface AcpDeps {
   folderGuard: FolderGuard;
   /** Remembers which agent session belongs to which chat, so that a chat survives a restart. */
   savedSessions: { get(sessionKey: string): string | null; set(sessionKey: string, sessionId: string | null): Promise<unknown> };
+  /** The agent gave the chat a title. */
+  nameChat(sessionKey: string, title: string): void;
   env: NodeJS.ProcessEnv;
   version: string;
   debugLog(...args: any[]): void;
   cancelTimeoutMs?: number;
-}
-
-interface Session {
-  id: string;
-  turn: TurnState | null;
-  /** Set by a cancel. Stops waiting for the agent if it does not stop by itself. */
-  cancelTurn: (() => void) | null;
-  /** True from a cancel until the turn ends. Nothing may be approved in between. */
-  cancelling: boolean;
-  questions: Set<AbortController>;
-  /** Null when the agent reopened the chat without telling us what was said. */
-  transcript: TranscriptMessage[] | null;
-  loading: boolean;
-  /** Running totals. Null until known, so that old usage is never counted as new. */
-  usage: TurnUsage | null;
-  cost: number | null;
-  model: string | null;
+  lateQuietMs?: number;
 }
 
 interface Running {
@@ -78,7 +71,6 @@ export class AcpBackend implements GatewayEngine {
   id: string;
   name: string;
   tier: BackendTier = 'universal-runner';
-  readonly usesFolder = true;
 
   private agent: AcpAgent;
   private deps: AcpDeps;
@@ -126,6 +118,10 @@ export class AcpBackend implements GatewayEngine {
     return this.running !== null;
   }
 
+  getCapabilities() {
+    return { usesFolder: true, sendsInfo: true };
+  }
+
   async getModels(): Promise<ModelInfo[]> {
     return [];
   }
@@ -146,6 +142,16 @@ export class AcpBackend implements GatewayEngine {
         return;
       case 'chat.history':
         respond(true, await this.getHistory(String(params.sessionKey), Number(params.limit) || MAX_TRANSCRIPT));
+        return;
+      case 'chat.info': {
+        // Opening the chat starts the agent in the user's folder, so this only tells what is known.
+        const sessionKey = String(params.sessionKey);
+        const session = this.findSession(sessionKey);
+        respond(true, { sessionKey, engineId: this.id, info: session && this.describe(session) });
+        return;
+      }
+      case 'chat.setOption':
+        respond(true, await this.setOption(String(params.sessionKey), params.optionId, params.value));
         return;
       case 'sessions.reset':
         await this.resetSession(String(params.key));
@@ -211,7 +217,10 @@ export class AcpBackend implements GatewayEngine {
     this.child = null;
     const running = this.running;
     this.running = null;
-    for (const session of this.sessionsById.values()) this.dropQuestions(session);
+    for (const session of this.sessionsById.values()) {
+      this.dropQuestions(session);
+      session.late?.end();
+    }
     for (const opening of this.openings.values()) opening.abort();
     this.sessions.clear();
     this.sessionsById.clear();
@@ -247,11 +256,11 @@ export class AcpBackend implements GatewayEngine {
     const reopen = canLoad ? 'session/load' : capabilities.sessionCapabilities?.resume ? 'session/resume' : null;
 
     if (savedId && reopen) {
-      const session = this.trackSession(savedId, { transcript: canLoad ? [] : null, loading: true });
+      const session = this.trackSession(savedId, sessionKey, { transcript: canLoad ? [] : null, loading: true });
       try {
         const result = await rpc.request(reopen, { sessionId: savedId, ...where }, SESSION_TIMEOUT_MS);
         if (result) {
-          session.model = currentModel(result);
+          this.setInfo(session, readSetup(session.info, result));
           return session;
         }
       } catch (err) {
@@ -269,9 +278,8 @@ export class AcpBackend implements GatewayEngine {
 
     const result = await rpc.request('session/new', where, SESSION_TIMEOUT_MS);
     if (!result?.sessionId) throw new Error(`${this.name} did not start a session.`);
-    const session = this.trackSession(result.sessionId, {
-      transcript: [], usage: { inputTokens: 0, outputTokens: 0, cost: null }, model: currentModel(result)
-    });
+    const session = this.trackSession(result.sessionId, sessionKey, { transcript: [], usage: { inputTokens: 0, outputTokens: 0, cost: null } });
+    this.setInfo(session, readSetup(session.info, result));
     await this.deps.savedSessions.set(sessionKey, session.id);
     if (savedId) this.emit([noteFrame(sessionKey, `${this.name} no longer remembers this chat. It starts again from here, and does not know what was said above.`)]);
     return session;
@@ -294,11 +302,8 @@ export class AcpBackend implements GatewayEngine {
     throw new Error(`${this.name} did not open this chat's folder, because you did not choose to open it. Send the message again to see its files once more.`);
   }
 
-  private trackSession(id: string, known: Partial<Session>): Session {
-    const session: Session = {
-      id, turn: null, cancelTurn: null, cancelling: false, questions: new Set(), transcript: null, loading: false,
-      usage: null, cost: null, model: null, ...known
-    };
+  private trackSession(id: string, sessionKey: string, known: Partial<Session>): Session {
+    const session = newSession(id, sessionKey, known);
     this.sessionsById.set(id, session);
     return session;
   }
@@ -307,6 +312,11 @@ export class AcpBackend implements GatewayEngine {
     await this.cancel(sessionKey);
     const session = await this.sessions.get(sessionKey)?.catch(() => null);
     this.sessions.delete(sessionKey);
+    if (session) {
+      session.late?.end();
+      this.sessionsById.delete(session.id);
+      this.sendInfo(sessionKey, null);
+    }
     await this.deps.savedSessions.set(sessionKey, null);
     if (session && this.running?.capabilities.sessionCapabilities?.close) {
       this.running.rpc.request('session/close', { sessionId: session.id }, SESSION_TIMEOUT_MS)
@@ -320,6 +330,37 @@ export class AcpBackend implements GatewayEngine {
     const { transcript } = await this.getSession(sessionKey);
     // Without `messages` the interface keeps what it shows now.
     return transcript ? { sessionKey, messages: transcript.slice(-limit).map(({ role, content }) => ({ role, content })) } : { sessionKey };
+  }
+
+  // ---- What the agent says about itself -------------------------------------
+
+  private findSession(sessionKey: string): Session | null {
+    return [...this.sessionsById.values()].find(({ key }) => key === sessionKey) ?? null;
+  }
+
+  private describe({ info }: Session): SessionInfo {
+    return describeInfo(info, Boolean(this.running?.capabilities.promptCapabilities?.image));
+  }
+
+  private sendInfo(sessionKey: string, info: SessionInfo | null): void {
+    this.emit([{ type: 'event', event: 'session', payload: { sessionKey, engineId: this.id, info } }]);
+  }
+
+  private setInfo(session: Session, info: AgentInfo): void {
+    if (info === session.info) return;
+    const isNewTitle = info.title !== null && info.title !== session.info.title;
+    session.info = info;
+    this.sendInfo(session.key, this.describe(session));
+    if (isNewTitle) this.deps.nameChat(session.key, info.title!);
+  }
+
+  private async setOption(sessionKey: string, optionId: string, value: string | boolean) {
+    const session = this.findSession(sessionKey);
+    if (!session) throw new Error(`${this.name} has not opened this chat yet. Send a message first.`);
+    const { method, params } = optionRequest(session.info, session.id, optionId, value);
+    const result = await this.connection().rpc.request(method, params, SESSION_TIMEOUT_MS);
+    this.setInfo(session, optionWasSet(session.info, optionId, value, result));
+    return { sessionKey, engineId: this.id, info: this.describe(session) };
   }
 
   // ---- Turns --------------------------------------------------------------
@@ -339,24 +380,23 @@ export class AcpBackend implements GatewayEngine {
       const { rpc, capabilities } = this.connection();
       const prompt = buildPrompt(params, capabilities.promptCapabilities || {}, this.name);
       const active = session;
+      active.late?.end();
       active.turn = started.turn;
+      active.isMuted = false;
       const cancelled = new Promise<any>((resolve) => { active.cancelTurn = () => resolve({ stopReason: 'cancelled' }); });
       const result = await Promise.race([rpc.request('session/prompt', { sessionId: active.id, prompt }), cancelled]);
 
       const turn = active.turn;
       this.emit(finishTurn(turn, result?.stopReason || 'end_turn', this.usageFields(active, result)));
-      if (active.transcript) {
-        active.transcript = [
-          ...active.transcript,
-          { role: 'user' as const, content: String(params.message || '') },
-          ...(turn.text ? [{ role: 'assistant' as const, content: turn.text }] : [])
-        ].slice(-MAX_TRANSCRIPT);
-      }
+      remember(active, 'user', String(params.message || ''));
+      remember(active, 'assistant', turn.text);
     } catch (err) {
       const turn = session?.turn || started.turn;
       this.emit(isCancelled() ? finishTurn(turn, 'cancelled') : failTurn(turn, this.explain(err)));
     } finally {
       if (session) {
+        session.lastTools = session.turn?.tools ?? {};
+        session.isMuted = session.isMuted || session.cancelling;
         session.turn = null;
         session.cancelTurn = null;
         session.cancelling = false;
@@ -382,7 +422,7 @@ export class AcpBackend implements GatewayEngine {
     const total = readUsage(result.usage, session.cost);
     const usage = turnUsage(session.usage, total);
     session.usage = total;
-    return usage ? { usage, meta: { model: session.model || this.name } } : {};
+    return usage ? { usage, meta: { model: this.describe(session).model?.id || this.name } } : {};
   }
 
   private explain(err: any): string {
@@ -401,16 +441,31 @@ export class AcpBackend implements GatewayEngine {
     const session = this.sessionsById.get(params?.sessionId);
     const update = params?.update;
     if (!session || !update) return;
-
-    if (update.sessionUpdate === 'usage_update') {
-      if (update.cost?.currency === 'USD') session.cost = Number(update.cost.amount) || 0;
+    if (update.sessionUpdate === 'usage_update' && update.cost?.currency === 'USD') session.cost = Number(update.cost.amount) || 0;
+    const info = reduceInfo(session.info, update);
+    if (info !== session.info) {
+      this.setInfo(session, info);
     } else if (session.loading) {
       if (session.transcript) session.transcript = addToTranscript(session.transcript, update);
     } else if (session.turn) {
       const { turn, frames } = translateUpdate(session.turn, update);
       session.turn = turn;
       this.emit(frames);
+    } else if (!session.isMuted) {
+      if (isLateWork(update)) session.late ??= this.startLateTurn(session);
+      session.late?.add(update);
     }
+  }
+
+  private startLateTurn(session: Session): LateTurn {
+    return new LateTurn(session.key, session.lastTools, {
+      emit: (frames) => this.emit(frames),
+      quietMs: this.deps.lateQuietMs ?? LATE_QUIET_MS,
+      onEnd: (text) => {
+        session.late = null;
+        remember(session, 'assistant', text);
+      }
+    });
   }
 
   private async onAgentRequest(method: string, params: any, signal: AbortSignal): Promise<any> {
@@ -442,18 +497,4 @@ export class AcpBackend implements GatewayEngine {
   private dropQuestions(session: Session): void {
     for (const controller of session.questions) controller.abort();
   }
-}
-
-/** The session's model, when the agent says which one it is. `models` is an older, unofficial field. */
-function currentModel(result: any): string | null {
-  const option = (Array.isArray(result?.configOptions) ? result.configOptions : []).find((item: any) => item?.category === 'model');
-  const model = option?.currentValue ?? result?.models?.currentModelId;
-  return typeof model === 'string' && model ? model : null;
-}
-
-function buildPrompt(params: any, accepts: { image?: boolean }, agentName: string): any[] {
-  const text = String(params.message || '');
-  const images = readImages(params).map((image) => ({ type: 'image', ...image }));
-  if (images.length > 0 && !accepts.image) throw new Error(`${agentName} cannot read images. Remove the image and send again.`);
-  return [...(text ? [{ type: 'text', text }] : []), ...images];
 }

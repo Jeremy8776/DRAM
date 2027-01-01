@@ -85,6 +85,12 @@ async function setup(t, { suffix = '/', chats } = {}) {
     return { server, folder, backend, create, sent, payloads, until, request, end, post, chat, history, questions };
 }
 
+test('the interface can ask which model it is, before the server is used', async (t) => {
+    const { server, request } = await setup(t);
+    const { sessionKey, engineId, info } = (await request('chat.info', { sessionKey: 'main' })).data;
+    assert.deepEqual([sessionKey, engineId, info.model.name, server.asked.length], ['main', 'local', 'm', 0]);
+});
+
 test('a message connects, streams the reply, and reports tokens and the real model', async (t) => {
     const { server, backend, post, end, payloads, questions } = await setup(t);
     assert.equal(backend.isConnected(), false);

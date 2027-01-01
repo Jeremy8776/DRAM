@@ -10,7 +10,8 @@ import { addSystemMessage } from './modules/utils.js';
 import { humanizeError } from './modules/errors.js';
 import { loadUiComponents, setProgressCallback } from './modules/ui-loader.js';
 import { refreshElements } from './modules/elements.js';
-import { initRateLimitUI, updateModelStats } from './modules/rate-limits.js';
+import { initRateLimitUI, refreshMainDisplay, updateModelStats } from './modules/rate-limits.js';
+import { initSessionInfo } from './modules/session-info.js';
 import { setupWizardLogic } from './modules/wizard-logic.js';
 import { setupEventListeners, setupIpcListeners, shutdownAllListeners } from './modules/listeners.js';
 import { setupStateBridge } from './modules/state-bridge.js';
@@ -249,6 +250,7 @@ async function init() {
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
     initChatBar();
+    initSessionInfo(refreshMainDisplay);
     followChatOnScreen();
     initInfoTooltips();
 

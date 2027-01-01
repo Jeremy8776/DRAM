@@ -78,6 +78,7 @@ export function registerBackends(stateManager, windowManager, debugLog): ChatDep
       getStartFolder: () => getStartFolder(agent.id),
       folderGuard,
       getWorkingFolder: (chatId) => getChatFolder(index, chatId, stateManager),
+      nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
       savedSessions: createSavedSessions(stateManager, agent.id),
       env,
       version: app.getVersion(),

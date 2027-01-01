@@ -10,7 +10,7 @@
 /** One message on `socket:data`, as chat-handler.ts reads it. */
 export interface ChatFrame {
   type: 'event';
-  event: 'chat' | 'agent';
+  event: 'chat' | 'agent' | 'session';
   payload: Record<string, any>;
 }
 
@@ -206,6 +206,9 @@ export function finishTurn(turn: TurnState, stopReason: string, extra: Record<st
   const text = [turn.text, note].filter(Boolean).join('\n\n');
   return [end, chatText(turn, 'final', text, extra)];
 }
+
+/** Ends what the agent said by itself. All of it is on screen, and there may have been no text at all. */
+export const endLateTurn = (turn: TurnState): ChatFrame[] => finishTurn(turn, 'cancelled');
 
 export function failTurn(turn: TurnState, errorMessage: string): ChatFrame[] {
   return [

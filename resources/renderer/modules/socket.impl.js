@@ -16,6 +16,7 @@ import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from
 import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
 import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
 import { forgetMessages } from '../../../modules/chats.js';
+import { isInfoResponse, receiveInfo, usesDramModel } from '../../../modules/session-info.js';
 import { logger } from '../../../modules/logger.js';
 
 const log = logger('Socket');
@@ -595,6 +596,11 @@ function handleResponse(msg) {
         return;
     }
 
+    if (isInfoResponse(msg.id)) {
+        receiveInfo(msg.payload);
+        return;
+    }
+
     // Handle partial transcripts from streaming STT
     if (msg.payload?.partialTranscript) {
         if (elements.voiceTranscriptInline) {
@@ -741,6 +747,9 @@ function handleEvent(msg) {
             break;
         case 'agent':
             handleAgentEvent(msg.payload);
+            break;
+        case 'session':
+            receiveInfo(msg.payload);
             break;
         case 'voice:partial_transcript':
             if (elements.voiceTranscriptInline) {
@@ -945,10 +954,9 @@ export async function sendMessage() {
     beginTurn({ requestId, runId: idempotencyKey, sessionId: sessionKey, agentName: activeModelName });
 
     // Keep session-level thinking in sync with request-level thinking to avoid stale overrides.
-    sendGatewayRequest('sessions.patch', {
-        key: sessionKey,
-        thinkingLevel
-    }, 'sessions-patch-thinking');
+    if (usesDramModel(sessionKey)) {
+        sendGatewayRequest('sessions.patch', { key: sessionKey, thinkingLevel }, 'sessions-patch-thinking');
+    }
 
     try {
         window.dram.socket.send({

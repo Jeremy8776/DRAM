@@ -10,6 +10,7 @@
  * - Switches run one at a time, so a quick second switch cannot leave an engine running unowned.
  */
 import { EventEmitter } from 'events';
+import type { EngineCapabilities } from '../../../shared/types/chat.js';
 
 /**
  * Defines the execution tier of the gateway engine.
@@ -54,10 +55,12 @@ export interface GatewayEngine {
   id: string;          // e.g., 'openclaw', 'claude-code', 'pi'
   name: string;        // e.g., 'OpenClaw', 'Claude Code'
   tier: BackendTier;
-  /** Each chat can work in its own folder. */
-  readonly usesFolder?: boolean;
-  /** Other apps can write in the same chats, so the engine's history is newer than DRAM's copy. */
-  readonly sharesChats?: boolean;
+
+  /**
+   * What the interface may offer for this engine. What is left out is hidden, so an engine without this
+   * can only chat.
+   */
+  getCapabilities?(): Partial<EngineCapabilities>;
 
   /**
    * Checks if the engine is installed/available on the system.
@@ -116,6 +119,10 @@ export interface GatewayEngine {
    */
   getEmbeddedToken?(): string | null;
 }
+
+const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false };
+
+export const capabilitiesOf = (engine: GatewayEngine): EngineCapabilities => ({ ...NO_CAPABILITIES, ...engine.getCapabilities?.() });
 
 export class BackendRegistry extends EventEmitter {
   private engines: Map<string, GatewayEngine> = new Map();

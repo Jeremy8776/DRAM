@@ -71,6 +71,15 @@ export class ChatIndex extends EventEmitter {
     return record;
   }
 
+  /**
+   * The engine's own title replaces the one made from the first message. It is left out when the chat has
+   * moved to another engine. When the user can name a chat, that name must win over this one.
+   */
+  nameByEngine(id: string, engineId: string, title: string): void {
+    const chat = this.get(id);
+    if (chat?.engineId === engineId && chat.title !== title) this.change(id, { title });
+  }
+
   /** The chat was used just now. */
   touch(id: string, started: boolean): void {
     this.change(id, { started, updatedAt: this.now() });

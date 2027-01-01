@@ -15,6 +15,19 @@ const cancels = new Map();
 let nextId = 1;
 let prompts = 0;
 const opened = [];
+/** What a real agent offers: changing the model also changes the thinking levels. */
+const levels = { small: ['off'], large: ['off', 'deep'] };
+const config = { model: 'small', level: 'off', ask: true };
+const pick = (id, category, values) => ({ id, name: id, category, type: 'select', currentValue: config[id], options: values.map((value) => ({ value, name: value.toUpperCase() })) });
+const configOptions = () => [
+    pick('model', 'model', ['small', 'large']), pick('level', 'thought_level', levels[config.model]),
+    { id: 'ask', name: 'Ask first', type: 'boolean', currentValue: config.ask }
+];
+const setup = (sessionId) => {
+    // Right after the answer, in the same piece of output.
+    if (options.info) queueMicrotask(() => process.nextTick(() => update(sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'plan', description: 'Make a plan' }] })));
+    return options.info ? { configOptions: configOptions() } : options.setup ?? {};
+};
 const ask = (method, params) => new Promise((resolve) => {
     const id = `agent-${nextId++}`;
     waiting.set(id, resolve);
@@ -70,6 +83,25 @@ const behaviours = {
         return { stopReason: 'end_turn' };
     },
     async deaf() { return new Promise(() => { }); },
+    // Ends its turn, and then goes on with work that it had left running.
+    async late(sessionId) {
+        update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'bg', title: 'Long build', status: 'in_progress' });
+        say(sessionId, 'Started');
+        setTimeout(() => {
+            update(sessionId, { sessionUpdate: 'session_info_update', title: 'The  long\nbuild' });
+            update(sessionId, { sessionUpdate: 'usage_update', used: 500, size: 2000 });
+            update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'bg', status: 'completed' });
+            say(sessionId, 'The build ');
+            say(sessionId, 'is done');
+        }, 50);
+        return { stopReason: 'end_turn' };
+    },
+    async 'late-after-stop'(sessionId) {
+        say(sessionId, 'working');
+        await new Promise((resolve) => cancels.set(sessionId, resolve));
+        setTimeout(() => { say(sessionId, 'too late'); update(sessionId, { sessionUpdate: 'session_info_update', title: 'Stopped' }); }, 50);
+        return { stopReason: 'cancelled' };
+    },
     async crash() {
         process.stderr.write('out of memory\n');
         process.exit(3);
@@ -97,7 +129,8 @@ const methods = {
     'session/new': ({ cwd }) => {
         opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
-        return { sessionId: `s${nextId++}-${process.pid}` };
+        const sessionId = `s${nextId++}-${process.pid}`;
+        return { sessionId, ...setup(sessionId) };
     },
     'session/load': ({ sessionId, cwd }) => {
         opened.push(cwd);
@@ -105,8 +138,17 @@ const methods = {
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });
         say(sessionId, 'Earlier ');
         say(sessionId, 'answer');
-        return {};
+        if (options.info) update(sessionId, { sessionUpdate: 'session_info_update', title: 'Earlier title' });
+        // The end of a replay, which some agents send after their answer.
+        if (options.slowReplay) setTimeout(() => say(sessionId, 'Earlier answer'), 20);
+        return setup(sessionId);
     },
+    'session/set_config_option': ({ configId, value }) => {
+        config[configId] = value;
+        if (configId === 'model') config.level = levels[value].at(-1);
+        return { configOptions: configOptions() };
+    },
+    'session/set_mode': () => ({}),
     'session/prompt': ({ sessionId, prompt }) => behaviours[prompt[0].text.split(' ')[0]](sessionId, prompt)
 };
 

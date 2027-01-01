@@ -5,6 +5,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { ChatEngine, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import type { ChatIndex } from '../chats/chat-index.js';
+import { capabilitiesOf } from '../engine/backends/backend-registry.js';
 import type { BackendRegistry, GatewayEngine } from '../engine/backends/backend-registry.js';
 import type { ChatStore } from '../engine/backends/chat-files.js';
 import { validateString } from '../ipc-validation.js';
@@ -19,9 +20,7 @@ export interface ChatDeps {
   getDefaultFolder(): Promise<string>;
 }
 
-const describe = ({ id, name, usesFolder, sharesChats }: GatewayEngine): ChatEngine => ({
-  id, name, usesFolder: Boolean(usesFolder), sharesChats: Boolean(sharesChats)
-});
+const describe = (engine: GatewayEngine): ChatEngine => ({ id: engine.id, name: engine.name, ...capabilitiesOf(engine) });
 
 const hasAnswer = (messages: ChatMessage[]) => messages.some(({ role, content, failed }) => role === 'assistant' && !failed && Boolean(content));
 

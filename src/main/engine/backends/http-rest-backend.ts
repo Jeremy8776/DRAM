@@ -9,6 +9,7 @@
  * - DRAM does not start or stop the server. It only connects.
  */
 import { randomUUID } from 'crypto';
+import type { SessionInfo } from '../../../shared/types/session-info.js';
 import { failTurn, finishTurn, startTurn, translateUpdate } from './acp-translate.js';
 import type { ChatFrame, TranscriptMessage } from './acp-translate.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
@@ -104,6 +105,10 @@ export class HttpRestBackend implements GatewayEngine {
     return this.connected;
   }
 
+  getCapabilities() {
+    return { sendsInfo: true };
+  }
+
   async getModels(): Promise<ModelInfo[]> {
     const ids = await this.listModels().catch(() => [this.server.model]);
     return ids.map((id) => ({ id, name: id, capabilities: ['chat'] }));
@@ -126,6 +131,13 @@ export class HttpRestBackend implements GatewayEngine {
       case 'chat.history': {
         const messages = await this.conversation(sessionKey);
         respond(true, { sessionKey, messages: messages.slice(-(Number(params.limit) || MAX_TRANSCRIPT)).map(({ role, content }) => ({ role, content })) });
+        return;
+      }
+      case 'chat.info': {
+        const info: SessionInfo = {
+          title: null, model: { id: this.server.model, name: this.server.model }, mode: null, options: [], commands: [], context: null, images: null
+        };
+        respond(true, { sessionKey, engineId: this.id, info });
         return;
       }
       case 'sessions.reset':

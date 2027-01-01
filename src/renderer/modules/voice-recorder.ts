@@ -3,6 +3,7 @@ import { state } from './state.js';
 import { addMessageTo } from './renderer.js';
 import { beginTurn } from './turns.js';
 import { trackRun } from './chat-handler.js';
+import { usesDramModel } from './session-info.js';
 import { convertToWav } from './voice-utils.js';
 import { buildOutboundMessageWithContext } from './socket.js';
 import { getActiveModelInfo } from './rate-limits.js';
@@ -97,15 +98,9 @@ export async function handleRecorderStopped(params) {
                 const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
                 const reasoningSetting = await window.dram.storage.get('settings.thinkLevel').catch(() => 'medium');
                 const thinkingLevel = resolveThinkingForModel(activeModelId, reasoningSetting);
-                window.dram.socket.send({
-                    type: 'req',
-                    id: `voice-think-${Date.now()}`,
-                    method: 'sessions.patch',
-                    params: {
-                        key: sessionKey,
-                        thinkingLevel
-                    }
-                });
+                if (usesDramModel(sessionKey)) {
+                    window.dram.socket.send({ type: 'req', id: `voice-think-${Date.now()}`, method: 'sessions.patch', params: { key: sessionKey, thinkingLevel } });
+                }
 
                 const requestId = `voice-${crypto.randomUUID()}`;
                 trackRun(requestId, sessionKey);

@@ -1,0 +1,52 @@
+/**
+ * Shows what an ACP agent says or does after its turn ended, such as the result of work it left running.
+ *
+ * ACP v1 does not say when such work is over, so a short silence ends it.
+ * shortcut: a longer pause splits one answer into two messages. Upgrade to ACP v2, which sends a state for it.
+ */
+import { randomUUID } from 'crypto';
+import { blockText, endLateTurn, startTurn, translateUpdate } from './acp-translate.js';
+import type { ChatFrame, ToolCall, TurnState } from './acp-translate.js';
+
+export interface LateTurnDeps {
+  emit(frames: ChatFrame[]): void;
+  quietMs: number;
+  /** Called once, with everything that was said. */
+  onEnd(text: string): void;
+}
+
+/** Thoughts and plans alone are not worth a message. */
+export function isLateWork(update: any): boolean {
+  if (update?.sessionUpdate === 'agent_message_chunk') return blockText(update.content).trim() !== '';
+  return (update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update') && Boolean(update.toolCallId);
+}
+
+export class LateTurn {
+  private turn: TurnState;
+  private deps: LateTurnDeps;
+  private timer: NodeJS.Timeout | undefined;
+  private isOver = false;
+
+  /** `tools` are the calls of the turn before, because an update names only what changed. */
+  constructor(sessionKey: string, tools: Record<string, ToolCall>, deps: LateTurnDeps) {
+    this.turn = { ...startTurn(`late-${randomUUID()}`, sessionKey).turn, tools };
+    this.deps = deps;
+  }
+
+  add(update: any): void {
+    const { turn, frames } = translateUpdate(this.turn, update);
+    this.turn = turn;
+    this.deps.emit(frames);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.end(), this.deps.quietMs);
+    this.timer.unref();
+  }
+
+  end(): void {
+    if (this.isOver) return;
+    this.isOver = true;
+    clearTimeout(this.timer);
+    this.deps.emit(endLateTurn(this.turn));
+    this.deps.onEnd(this.turn.text);
+  }
+}
