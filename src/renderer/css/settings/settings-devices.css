@@ -16,7 +16,7 @@
     gap: var(--space-3);
     padding: 10px 0;
     border: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     background: transparent;
     min-width: 0;
 }
@@ -26,12 +26,12 @@
 }
 
 .device-card.paired {
-    box-shadow: inset 2px 0 0 rgba(124, 58, 237, 0.65);
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 65%, transparent);
     padding-left: 10px;
 }
 
 .device-card.pending {
-    box-shadow: inset 2px 0 0 rgba(245, 158, 11, 0.75);
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-warning) 75%, transparent);
     padding-left: 10px;
 }
 
@@ -49,7 +49,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid color-mix(in srgb, var(--line) 15%, transparent);
     border-radius: 4px;
     background: transparent;
     color: var(--text-secondary);
@@ -92,26 +92,26 @@
     letter-spacing: 0.08em;
     padding: 2px 7px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid color-mix(in srgb, var(--line) 16%, transparent);
     color: var(--text-tertiary);
     background: transparent;
     white-space: nowrap;
 }
 
 .device-status.paired {
-    border-color: rgba(124, 58, 237, 0.5);
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
     color: var(--accent);
-    background: rgba(124, 58, 237, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .device-status.pending {
-    border-color: rgba(245, 158, 11, 0.6);
-    color: var(--warning, #f59e0b);
-    background: rgba(245, 158, 11, 0.08);
+    border-color: color-mix(in srgb, var(--color-warning) 60%, transparent);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--color-warning) 8%, transparent);
 }
 
 .device-status.offline {
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: color-mix(in srgb, var(--line) 14%, transparent);
     color: var(--text-tertiary);
     background: transparent;
 }

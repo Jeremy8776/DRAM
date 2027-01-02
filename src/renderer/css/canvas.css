@@ -37,7 +37,7 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-surface);
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     width: 48%;
     min-width: 420px;
     max-width: 980px;
@@ -63,11 +63,11 @@
 }
 
 #btn-canvas-toggle {
-    color: var(--text-secondary, #a0a0a0);
+    color: var(--text-secondary);
 }
 
 #btn-canvas-toggle:hover {
-    color: var(--text-primary, #f0f0f0);
+    color: var(--text-primary);
 }
 
 #btn-canvas-toggle.active {
@@ -79,7 +79,7 @@
     align-items: center;
     justify-content: space-between;
     padding: var(--space-2);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     background: transparent;
     flex-shrink: 0;
 }
@@ -92,7 +92,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: var(--tracking-label);
     text-transform: uppercase;
-    color: rgba(226, 226, 231, 0.62);
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
 }
 
 .canvas-runtime-badge {
@@ -104,7 +104,7 @@
     letter-spacing: var(--tracking-meta);
     text-transform: uppercase;
     font-family: var(--font-mono);
-    color: color-mix(in srgb, var(--accent) 72%, #d7d7e0);
+    color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
     background: transparent;
     line-height: 1.2;
 }
@@ -117,7 +117,7 @@
     margin-left: var(--space-1);
     display: inline-flex;
     align-items: center;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid color-mix(in srgb, var(--line) 14%, transparent);
     border-radius: 999px;
     overflow: hidden;
     background: transparent;
@@ -204,7 +204,7 @@
 .canvas-sidebar {
     width: 172px;
     min-width: 172px;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     background: transparent;
     padding: var(--space-2) 0;
     overflow-y: auto;
@@ -237,7 +237,7 @@
 .canvas-workspace-path {
     display: block;
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     font-family: var(--font-mono);
     white-space: nowrap;
     overflow: hidden;
@@ -252,7 +252,7 @@
 
 .canvas-side-btn {
     height: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid color-mix(in srgb, var(--line) 14%, transparent);
     border-radius: var(--radius);
     background: transparent;
     color: var(--text-secondary);
@@ -266,8 +266,8 @@
 }
 
 .canvas-side-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.16);
+    background: color-mix(in srgb, var(--line) 6%, transparent);
+    border-color: color-mix(in srgb, var(--line) 16%, transparent);
     color: var(--text-primary);
 }
 
@@ -287,7 +287,7 @@
 
 .canvas-nav-list .canvas-empty-hint {
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.4);
+    color: color-mix(in srgb, var(--text-primary) 40%, transparent);
     padding: var(--space-2) 0;
     font-family: var(--font-mono);
 }
@@ -321,7 +321,7 @@
 
 .canvas-nav-item:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.03);
+    background: color-mix(in srgb, var(--line) 3%, transparent);
 }
 
 .canvas-nav-item.active {
@@ -346,13 +346,13 @@
 
 .canvas-nav-meta {
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.32);
+    color: color-mix(in srgb, var(--text-primary) 32%, transparent);
     font-family: var(--font-mono);
     line-height: 1.2;
 }
 
 .canvas-nav-item.active .canvas-nav-meta {
-    color: rgba(226, 226, 231, 0.58);
+    color: color-mix(in srgb, var(--text-primary) 58%, transparent);
 }
 
 .canvas-upload-item {
@@ -401,7 +401,7 @@
     align-items: center;
     justify-content: center;
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid color-mix(in srgb, var(--line) 18%, transparent);
     border-radius: 6px;
     font-size: 14px;
     font-weight: var(--font-weight-semibold);
@@ -418,7 +418,7 @@
 
 .canvas-empty-desc {
     font-size: var(--text-xs);
-    color: rgba(226, 226, 231, 0.5);
+    color: color-mix(in srgb, var(--text-primary) 50%, transparent);
     max-width: 320px;
     line-height: var(--line-height-relaxed);
     font-family: var(--font-mono);

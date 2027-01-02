@@ -107,14 +107,14 @@ button.agent-option:hover,
     border: 1px solid var(--border);
     border-radius: 6px;
     outline: none;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 80%, transparent);
 }
 
 /* The active row shows where the keys go. */
 .popup-list:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 80%, transparent);
 }
 
 .popup-heading {

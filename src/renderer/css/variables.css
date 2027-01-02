@@ -1,47 +1,23 @@
 :root {
-    /* The browser's own parts (radio buttons, lists of a select, form arrows) are dark too. */
-    color-scheme: dark;
+    /* The colours themselves come from the theme (`theme.css`, made by src/main/themes/theme-css.ts). Every other shade
+       is made from them here, and no other sheet has a colour of its own, so that a theme changes all of DRAM. */
+    --bg-deep: var(--bg-base);
+    --bg-surface: var(--bg-base);
 
-    /* Sophisticated Dark Mode Palette */
-    --bg-deep: #000000;
-    --bg-base: #000000;
-    --bg-surface: #000000;
-    --bg-elevated: #0a0a0b;
-    --bg-hover: #0a0a0b;
-    /* The box around the user's own words, and code inside a line */
-    --bg-bubble: #1f1f22;
-    --bg-code: #0e0e10;
+    --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 20%, transparent);
+    --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+    /* The accent for small marks and words, nearer to the colour of the text */
+    --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 
-    /* Deep Royal Purple - Premium & Deep */
-    --accent: #7c3aed;
-    --accent-subtle: rgba(124, 58, 237, 0.1);
-    --accent-glow: rgba(124, 58, 237, 0.2);
-    --accent-border: rgba(124, 58, 237, 0.45);
-
-    /* ═══════════════════════════════════════════
-       SEMANTIC COLORS - Status & Feedback
-       Use these instead of hardcoded hex values
-       ═══════════════════════════════════════════ */
-
-    /* Success - Green */
-    --color-success: #22c55e;
-    --color-success-subtle: rgba(34, 197, 94, 0.1);
-    --color-success-glow: rgba(34, 197, 94, 0.3);
-
-    /* Warning - Amber/Yellow */
-    --color-warning: #f59e0b;
-    --color-warning-subtle: rgba(245, 158, 11, 0.1);
-    --color-warning-glow: rgba(245, 158, 11, 0.3);
-
-    /* Error/Danger - Red */
-    --color-error: #ef4444;
-    --color-error-subtle: rgba(239, 68, 68, 0.1);
-    --color-error-glow: rgba(239, 68, 68, 0.3);
-
-    /* Info - Blue */
-    --color-info: #3b82f6;
-    --color-info-subtle: rgba(59, 130, 246, 0.1);
-    --color-info-glow: rgba(59, 130, 246, 0.3);
+    --color-success-subtle: color-mix(in srgb, var(--color-success) 10%, transparent);
+    --color-success-glow: color-mix(in srgb, var(--color-success) 30%, transparent);
+    --color-warning-subtle: color-mix(in srgb, var(--color-warning) 10%, transparent);
+    --color-warning-glow: color-mix(in srgb, var(--color-warning) 30%, transparent);
+    --color-error-subtle: color-mix(in srgb, var(--color-error) 10%, transparent);
+    --color-error-glow: color-mix(in srgb, var(--color-error) 30%, transparent);
+    --color-info-subtle: color-mix(in srgb, var(--color-info) 10%, transparent);
+    --color-info-glow: color-mix(in srgb, var(--color-info) 30%, transparent);
 
     /* Legacy aliases for compatibility */
     --success: var(--color-success);
@@ -49,15 +25,10 @@
     --error: var(--color-error);
     --danger: var(--color-error);
 
-    /* Neutral Hardware Grays */
-    --text-primary: #e2e2e7;
-    --text-secondary: #8e8e93;
-    --text-tertiary: #48484a;
-
     /* Structure & Precision */
-    --border: rgba(255, 255, 255, 0.15);
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --shadow-tactile: 0 4px 12px rgba(0, 0, 0, 0.6);
+    --border: color-mix(in srgb, var(--line) 15%, transparent);
+    --border-subtle: color-mix(in srgb, var(--line) 8%, transparent);
+    --shadow-tactile: 0 4px 12px color-mix(in srgb, var(--shadow) 60%, transparent);
 
     /* ═══════════════════════════════════════════
        FOCUS STATES - Accessibility
@@ -73,13 +44,13 @@
     --radius-control: 6px;
     --radius-row: 14px;
     --radius-panel: 18px;
-    --font-sans: 'Inter Variable',
+    --font-sans: var(--theme-font, 'Inter Variable'),
         -apple-system,
         BlinkMacSystemFont,
         'Segoe UI',
         Roboto,
         sans-serif;
-    --font-mono: 'JetBrains Mono',
+    --font-mono: var(--theme-code-font, 'JetBrains Mono'),
         'SFMono-Regular',
         Consolas,
         monospace;

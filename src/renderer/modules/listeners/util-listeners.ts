@@ -253,7 +253,7 @@ export function setupUtilListeners(on) {
         const indicator = spans[0];
         const textNode = spans[1];
         if (indicator) {
-            indicator.style.background = running ? 'var(--success, #22c55e)' : 'var(--text-tertiary)';
+            indicator.style.background = running ? 'var(--success)' : 'var(--text-tertiary)';
         }
         if (textNode) {
             textNode.textContent = label;

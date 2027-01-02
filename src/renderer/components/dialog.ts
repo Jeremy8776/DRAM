@@ -33,22 +33,22 @@ export function showConfirmDialog({
         const overlay = createDialogOverlay();
 
         const typeConfig = {
-            warning: { icon: '!', color: '#9f7aea', border: '#7c3aed66' },
-            danger: { icon: '!', color: '#a855f7', border: '#9333ea66' },
-            info: { icon: 'i', color: 'var(--accent, #7c3aed)', border: '#7c3aed66' },
-            confirm: { icon: '?', color: 'var(--accent, #7c3aed)', border: '#7c3aed66' }
+            warning: { icon: '!', color: 'var(--accent-text)', border: 'var(--accent-border)' },
+            danger: { icon: '!', color: 'var(--accent-text)', border: 'var(--accent-border)' },
+            info: { icon: 'i', color: 'var(--accent)', border: 'var(--accent-border)' },
+            confirm: { icon: '?', color: 'var(--accent)', border: 'var(--accent-border)' }
         };
         const config = typeConfig[type] || typeConfig.confirm;
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-elevated, #111114);
+                background: var(--bg-elevated);
                 border: 1px solid ${config.border};
                 border-radius: 6px;
                 padding: 22px 24px;
                 max-width: 420px;
                 width: 90%;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
@@ -75,7 +75,7 @@ export function showConfirmDialog({
                         margin: 0;
                         font-size: 16px;
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
@@ -87,14 +87,14 @@ export function showConfirmDialog({
                         margin: 0 0 8px 0;
                         font-size: 14px;
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         overflow-wrap: anywhere;
                     ">${escapeHtml(message)}</p>
                     ${detail ? `<p style="
                         margin: 0;
                         font-size: 12px;
                         line-height: 1.5;
-                        color: var(--text-secondary, #888);
+                        color: var(--text-secondary);
                         white-space: pre-wrap;
                         overflow-wrap: anywhere;
                         max-height: 40vh;
@@ -109,9 +109,9 @@ export function showConfirmDialog({
                 ">
                     <button class="dialog-btn dialog-btn-cancel" style="
                         padding: 8px 14px;
-                        border: 1px solid var(--border, #333);
+                        border: 1px solid var(--border);
                         background: transparent;
-                        color: var(--text-secondary, #888);
+                        color: var(--text-secondary);
                         border-radius: 4px;
                         font-size: 12px;
                         cursor: pointer;
@@ -121,8 +121,8 @@ export function showConfirmDialog({
                     <button class="dialog-btn dialog-btn-confirm" style="
                         padding: 8px 14px;
                         border: 1px solid color-mix(in srgb, ${config.color} 60%, transparent);
-                        background: color-mix(in srgb, ${config.color} 22%, var(--bg-elevated, #111114));
-                        color: white;
+                        background: color-mix(in srgb, ${config.color} 22%, var(--bg-elevated));
+                        color: var(--text-primary);
                         border-radius: 4px;
                         font-size: 12px;
                         font-weight: 500;

@@ -11,11 +11,17 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/** The page shows through, so that the buttons never stand in a block of another colour. */
+const TITLE_BAR = '#00000000';
+const TITLE_BAR_HEIGHT = 48;
+
 export class WindowManager {
   secureStorage: any;
   windows: Set<BrowserWindow>;
   settingsWindow: BrowserWindow | null;
   mainWindow: BrowserWindow | null;
+  /** What the system draws itself: the window before the page is there, and its buttons. */
+  look = { background: '#000000', muted: '#8e8e93' };
 
   constructor(secureStorage) {
     this.secureStorage = secureStorage;
@@ -59,6 +65,16 @@ export class WindowManager {
     };
   }
 
+  /** Follows the theme. `setTitleBarOverlay` is not there on macOS, which draws its own buttons. */
+  setLook({ background, muted }: { background: string; muted: string }) {
+    this.look = { background, muted };
+    for (const win of this.windows) {
+      if (win.isDestroyed()) continue;
+      win.setBackgroundColor(background);
+      win.setTitleBarOverlay?.({ color: TITLE_BAR, symbolColor: muted, height: TITLE_BAR_HEIGHT });
+    }
+  }
+
   /**
    * Create a main application window
    */
@@ -90,14 +106,13 @@ export class WindowManager {
       minHeight: 300,
       title: 'DRAM',
       icon: path.join(__dirname, '../../resources/png/icon-256.png'),
-      backgroundColor: '#060607',
+      backgroundColor: this.look.background,
       show: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        // The page shows through, so that the buttons never stand in a block of another colour.
-        color: '#00000000',
-        symbolColor: '#8e8e93',
-        height: 48
+        color: TITLE_BAR,
+        symbolColor: this.look.muted,
+        height: TITLE_BAR_HEIGHT
       },
       autoHideMenuBar: true,
       webPreferences: this.getSecureWebPreferences()

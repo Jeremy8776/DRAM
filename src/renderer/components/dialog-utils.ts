@@ -8,7 +8,7 @@ export function createDialogOverlay() {
     overlay.style.cssText = `
         position: fixed;
         inset: 0;
-        background: rgba(8, 6, 14, 0.62);
+        background: var(--backdrop);
         backdrop-filter: blur(3px);
         z-index: 10000;
         display: flex;
@@ -47,8 +47,8 @@ export function ensureDialogAnimations() {
             transform: translateY(-1px);
         }
         .dialog-btn-cancel:hover {
-            border-color: var(--text-primary, #e0e0e0);
-            color: var(--text-primary, #e0e0e0);
+            border-color: var(--text-primary);
+            color: var(--text-primary);
         }
         .dialog-btn-confirm:hover {
             filter: brightness(1.1);

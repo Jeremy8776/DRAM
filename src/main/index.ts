@@ -30,7 +30,8 @@ process.on('unhandledRejection', (reason: any, promise) => {
 });
 
 import { WindowManager } from './window-manager.js';
-import { registerIpcHandlers } from './ipc-handlers.js';
+import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
+import { startThemes } from './themes/start-themes.js';
 import { TrayManager } from './tray.js';
 import { SecureStorage } from './secure-storage.js';
 import { AutoUpdater } from './auto-updater.js';
@@ -49,6 +50,7 @@ if (!gotTheLock) {
   let secureStorage;
   let autoUpdater;
   let trayManager;
+  let look;
   let quitCleanupStarted = false;
   let processCleanupBound = false;
 
@@ -82,6 +84,11 @@ if (!gotTheLock) {
         }
 
         const normalizedUrlPath = urlPath.replace(/^\/+/, '');
+        if (normalizedUrlPath === 'theme.css') {
+          // Without a version it is a page that starts, where a try of another theme is over.
+          if (!request.url.includes('?')) await look.themes.endTry();
+          return new Response(look.themes.css(), { headers: { 'Content-Type': 'text/css', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+        }
         const [, otherDir = '', otherPath = ''] = /^(resources|shared)\/(.*)$/.exec(normalizedUrlPath) || [];
         const baseDir = otherDir ? otherDirs[otherDir] : rendererDir;
         const relativePath = otherDir ? otherPath : normalizedUrlPath;
@@ -276,7 +283,10 @@ if (!gotTheLock) {
       const stateManager = getStateManager(secureStorage, windowManager);
       await stateManager.initialize();
 
-      registerIpcHandlers(ipcMain, stateManager, windowManager, () => autoUpdater || null);
+      // Before the first window, which already has the colours of the theme.
+      look = await startThemes({ stateManager, windowManager, readsFolder: !process.argv.includes('--safe-mode'), debugLog });
+
+      registerIpcHandlers(ipcMain, stateManager, windowManager, look, () => autoUpdater || null);
       Menu.setApplicationMenu(null);
 
       await windowManager.createMainWindow();

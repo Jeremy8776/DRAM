@@ -18,7 +18,7 @@
     left: var(--layout-pane-width);
     width: 1px;
     height: 48px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--line) 5%, transparent);
     pointer-events: none;
 }
 
@@ -36,7 +36,7 @@
 .memory-browser {
     width: var(--layout-pane-width);
     background: var(--bg-base);
-    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    border-right: 1px solid color-mix(in srgb, var(--line) 5%, transparent);
     display: flex;
     flex-direction: column;
     padding: var(--layout-pane-nav-y) 0;
@@ -54,7 +54,7 @@
 .browser-title {
     font-size: var(--text-2xs);
     font-weight: 600;
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-label-wide);
 }
@@ -99,12 +99,12 @@
 
 .asset-item:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.03);
+    background: color-mix(in srgb, var(--line) 3%, transparent);
 }
 
 .asset-item.active {
     color: var(--text-primary);
-    background: linear-gradient(90deg, rgba(124, 58, 237, 0.16) 0%, rgba(124, 58, 237, 0.04) 55%, transparent 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 0%, color-mix(in srgb, var(--accent) 4%, transparent) 55%, transparent 100%);
 }
 
 .asset-item.active::before {
@@ -146,7 +146,7 @@
 
 .browser-footer {
     padding: var(--space-6) var(--space-6) 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
+    border-top: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
     margin-top: var(--space-4);
 }
 
@@ -162,7 +162,7 @@
 
 .footer-path {
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.4);
+    color: color-mix(in srgb, var(--text-primary) 40%, transparent);
     font-family: var(--font-mono);
     white-space: nowrap;
     overflow: hidden;
@@ -190,7 +190,7 @@
 
 .editor-header {
     padding: var(--layout-page-header-y) var(--layout-page-header-x);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 6%, transparent);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -209,8 +209,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--line) 3%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 6%, transparent);
     border-radius: 4px;
     color: var(--accent);
     flex-shrink: 0;
@@ -234,7 +234,7 @@
 .editor-subtitle {
     font-size: var(--text-2xs);
     font-family: var(--font-mono);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-label-wide);
     margin: 0;
@@ -242,7 +242,7 @@
 
 .code-editor {
     flex: 1;
-    background: rgba(10, 10, 12, 0.4) !important;
+    background: color-mix(in srgb, var(--bg-elevated) 40%, transparent) !important;
     border: none !important;
     color: var(--text-primary) !important;
     font-family: var(--font-mono) !important;
@@ -265,10 +265,10 @@
     content: "";
     width: 6px;
     height: 6px;
-    background: var(--warning, #f59e0b);
+    background: var(--warning);
     border-radius: 50%;
     margin-left: auto;
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-warning) 40%, transparent);
 }
 
 /* Beside the editor there is no room for the list of files, so it goes above. */

@@ -251,7 +251,7 @@ export async function pollQrLogin(
 
             if (result.connected) {
                 statusDiv.textContent = '[OK] Linked!';
-                statusDiv.style.color = '#4CAF50';
+                statusDiv.style.color = 'var(--color-success)';
                 containerDiv.innerHTML = '<div style="font-size: 40px;">OK</div>';
                 showToast({ message: 'Account linked successfully', type: 'success' });
                 await setConfiguredFlag(pluginId, true);
@@ -266,7 +266,7 @@ export async function pollQrLogin(
             }
             const isPending = message && /waiting|pending|scan/i.test(message.toLowerCase());
             if (message && !isPending) {
-                statusDiv.style.color = '#F44336';
+                statusDiv.style.color = 'var(--color-error)';
                 if (qrBtn) {
                     qrBtn.style.display = 'block';
                     qrBtn.disabled = false;

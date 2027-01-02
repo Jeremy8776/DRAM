@@ -11,8 +11,8 @@
 }
 
 .plugin-card {
-    background: #060606;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--bg-base);
+    border: 1px solid color-mix(in srgb, var(--line) 12%, transparent);
     border-radius: 8px;
     padding: var(--space-3);
     display: flex;
@@ -24,18 +24,18 @@
 }
 
 .plugin-card:hover {
-    border-color: rgba(124, 58, 237, 0.35);
-    background: #0a0a0a;
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    background: var(--bg-elevated);
 }
 
 .plugin-card.active {
-    border-color: rgba(124, 58, 237, 0.55);
-    background: #080808;
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: var(--bg-base);
 }
 
 .plugin-card.degraded {
-    border-color: rgba(239, 68, 68, 0.45);
-    background: #080808;
+    border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
+    background: var(--bg-base);
 }
 
 .plugin-card.unsupported {
@@ -127,28 +127,28 @@
 }
 
 .plugin-status.enabled {
-    background: rgba(124, 58, 237, 0.11);
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
     color: var(--accent);
-    border-color: rgba(124, 58, 237, 0.45);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .plugin-status.disabled,
 .plugin-status.missing {
     background: transparent;
     color: var(--text-secondary);
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: color-mix(in srgb, var(--line) 14%, transparent);
 }
 
 .plugin-status.error {
-    background: rgba(239, 68, 68, 0.08);
-    color: var(--danger, #ef4444);
-    border-color: rgba(239, 68, 68, 0.35);
+    background: color-mix(in srgb, var(--color-error) 8%, transparent);
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--color-error) 35%, transparent);
 }
 
 .plugin-status.setup-progress {
-    background: rgba(245, 158, 11, 0.12);
-    color: var(--warning, #f59e0b);
-    border-color: rgba(245, 158, 11, 0.4);
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--color-warning) 40%, transparent);
 }
 
 .plugin-trust-status {
@@ -162,23 +162,23 @@
 }
 
 .plugin-trust-status.untrusted {
-    color: var(--warning, #f59e0b);
+    color: var(--warning);
 }
 
 .plugin-trust-status.blocked {
-    color: var(--danger, #ef4444);
+    color: var(--danger);
 }
 
 .plugin-config-btn.configured {
     border-color: var(--success);
     color: var(--success);
-    background: rgba(76, 175, 80, 0.08);
+    background: color-mix(in srgb, var(--color-success) 8%, transparent);
 }
 
 .plugin-trust-btn.danger,
 .skill-trust-btn.danger {
-    border-color: var(--danger, #ef4444);
-    color: var(--danger, #ef4444);
+    border-color: var(--danger);
+    color: var(--danger);
 }
 
 .skill-card .plugin-description {
@@ -201,8 +201,8 @@
 
 .skill-requirements-detail {
     margin-top: var(--space-1);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid color-mix(in srgb, var(--line) 10%, transparent);
+    background: color-mix(in srgb, var(--line) 2%, transparent);
     border-radius: 4px;
     padding: var(--space-2);
     display: flex;
@@ -242,8 +242,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid color-mix(in srgb, var(--line) 10%, transparent);
+    background: color-mix(in srgb, var(--line) 2%, transparent);
     border-radius: 4px;
     padding: 6px 8px;
 }
@@ -279,14 +279,14 @@
     font-size: var(--text-xs);
     color: var(--accent);
     background: none;
-    border: 1px solid rgba(124, 58, 237, 0.5);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
     padding: 4px 10px;
     border-radius: 4px;
     cursor: pointer;
 }
 
 .skill-update-btn:hover {
-    background: rgba(124, 58, 237, 0.15);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 @media (max-width: 900px) {

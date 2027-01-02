@@ -57,7 +57,7 @@
 }
 
 .agents-status[data-tone='bad'] {
-    border-left-color: #f87171;
+    border-left-color: var(--color-error);
 }
 
 .agents-warning {

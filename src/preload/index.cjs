@@ -188,6 +188,20 @@ const dramApi = {
         replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
         forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
     },
+    themes: {
+        list: () => safeInvoke('themes:list'),
+        try: (id) => safeInvoke('themes:try', id),
+        choose: (id) => safeInvoke('themes:choose', id),
+        reset: () => safeInvoke('themes:reset'),
+        copy: (id) => safeInvoke('themes:copy', id),
+        openFile: (id) => safeInvoke('themes:openFile', id),
+        openFolder: () => safeInvoke('themes:openFolder'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('themes:changed', handler);
+            return () => ipcRenderer.removeListener('themes:changed', handler);
+        }
+    },
     modelServers: {
         list: () => safeInvoke('modelServers:list'),
         look: (form) => safeInvoke('modelServers:look', form),

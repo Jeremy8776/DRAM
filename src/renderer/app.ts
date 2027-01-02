@@ -36,9 +36,12 @@ import { renderContextMeter } from './components/context-meter.js';
 import { followChatOnScreen } from './modules/listeners/gateway-listeners.js';
 import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
+import { initTheme } from './modules/theme.js';
 
 // Initialize security layer immediately
 setupSecureLogging();
+// Early, so that the way back from a theme does not wait for anything else.
+initTheme();
 
 // Loading screen helpers
 const loadingScreen = {

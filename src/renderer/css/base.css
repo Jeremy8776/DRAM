@@ -15,6 +15,11 @@ textarea {
     font-family: inherit;
 }
 
+/* The logo is one white file, so a light theme turns it around. */
+h1.logo img {
+    filter: var(--logo-filter);
+}
+
 /* Scrollbars. `scrollbar-width` or `scrollbar-color` on an element would turn these rules off there, and bring back
    the system's scrollbar with its arrows. */
 

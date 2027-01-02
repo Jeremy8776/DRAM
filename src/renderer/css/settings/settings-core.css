@@ -9,7 +9,7 @@
     justify-content: space-between;
     align-items: flex-start;
     padding: 11px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     gap: var(--space-3);
     min-width: 0;
 }
@@ -41,14 +41,14 @@
 
 .label-description {
     font-size: 11px;
-    color: rgba(226, 226, 231, 0.56);
+    color: color-mix(in srgb, var(--text-primary) 56%, transparent);
     line-height: 1.5;
     max-width: 66ch;
 }
 
 .settings-control:hover .label-description,
 .settings-control:focus-within .label-description {
-    color: rgba(226, 226, 231, 0.72);
+    color: color-mix(in srgb, var(--text-primary) 72%, transparent);
 }
 
 .settings-control .input-wrapper,
@@ -299,8 +299,8 @@
 
 .setting-status-indicator.success {
     color: var(--success);
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.3);
+    background: color-mix(in srgb, var(--color-success) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-success) 30%, transparent);
 }
 
 .setting-status-indicator.info {
@@ -311,14 +311,14 @@
 
 .setting-status-indicator.warning {
     color: var(--warning);
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.3);
+    background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
 }
 
 .setting-status-indicator.error {
     color: var(--error);
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.3);
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent);
 }
 
 /* ===== Thinking Preview ===== */

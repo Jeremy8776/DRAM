@@ -289,12 +289,12 @@ body.voice-active .input-footer:hover {
 
 .attach-capability-badge[data-upload-capability="supported"] {
     color: var(--text-secondary);
-    border-color: rgba(120, 120, 130, 0.5);
+    border-color: color-mix(in srgb, var(--text-secondary) 50%, transparent);
 }
 
 .attach-capability-badge[data-upload-capability="unsupported"] {
-    color: rgba(226, 226, 231, 0.4);
-    border-color: rgba(120, 120, 130, 0.35);
+    color: color-mix(in srgb, var(--text-primary) 40%, transparent);
+    border-color: color-mix(in srgb, var(--text-secondary) 35%, transparent);
 }
 
 .footer-right {

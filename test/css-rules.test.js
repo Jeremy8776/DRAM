@@ -8,14 +8,27 @@ const root = 'src/renderer';
 const filesWith = (ends) => readdirSync(root, { recursive: true }).filter((name) => ends.some((end) => name.endsWith(end)))
     .map((name) => ({ name: name.replaceAll('\\', '/'), text: readFileSync(path.join(root, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '') }));
 
+const { themeCss } = await import('../runtime/main/themes/theme-css.js');
+const { readTheme } = await import('../runtime/main/themes/theme-format.js');
+const own = readTheme(readFileSync('src/main/themes/built-in/dram.json', 'utf8'), {});
+
 const sheets = filesWith(['.css']);
-const sources = [...sheets, ...filesWith(['.ts', '.html'])];
+const pages = filesWith(['.ts', '.html']);
+const sources = [...sheets, ...pages, { name: 'theme.css', text: themeCss(own) }];
 
 test('every CSS variable that is used is set somewhere', () => {
     const set = new Set(sources.flatMap(({ text }) => [...text.matchAll(/(--[\w-]+)['"]?\s*[:,]/g)].map(([, name]) => name)));
     // A use with a second value after the comma does not need the first.
     const missing = sources.flatMap(({ name, text }) => [...text.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].filter(([, used]) => !set.has(used)).map(([, used]) => `${name}: ${used}`));
     assert.deepEqual(missing, []);
+});
+
+test('only a theme has colours, so that it changes all of DRAM', () => {
+    // A mask needs any colour that is not see-through, and a QR code is read on white. The set-up page is not in use.
+    const isFine = (name, line) => /mask/.test(line) || (/qr-container|color: #666/.test(line) && name.includes('plugin-config')) || name === 'setup-engine.html';
+    const colour = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b(?!;?['"]?\))|\b(?:rgba?|hsla?)\(|:\s*(?:white|black)\b/i;
+    const found = [...sheets, ...pages].flatMap(({ name, text }) => text.split('\n').filter((line) => colour.test(line) && !isFine(name, line)).map((line) => `${name}: ${line.trim().slice(0, 100)}`));
+    assert.deepEqual(found.filter((line) => !/wizard-steps\.css: background: #fff;/.test(line)), []);
 });
 
 test('scrollbars are styled in one way, or the system draws its own with arrow buttons', () => {

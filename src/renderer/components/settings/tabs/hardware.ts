@@ -2,6 +2,7 @@
  * Hardware / Desktop Settings Tab
  */
 import { renderSwitch, renderSection, renderSelect } from '../../../modules/ui-components.js';
+import { renderThemes } from '../themes.js';
 
 export function renderHardwareTab() {
     const uxContent = `
@@ -35,6 +36,7 @@ export function renderHardwareTab() {
 
     return `
         <div id="tab-hardware" class="settings-tab-content hidden">
+            ${renderThemes()}
             ${renderSection({
         title: 'Interface Directives',
         subtitle: 'Control how DRAM behaves in the desktop shell.',

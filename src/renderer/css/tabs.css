@@ -102,7 +102,7 @@
 
 .chat-tab .tab-close:hover {
     opacity: 1 !important;
-    background: rgba(255, 255, 255, 0.1);
+    background: color-mix(in srgb, var(--line) 10%, transparent);
     color: var(--color-error);
 }
 

@@ -79,10 +79,12 @@ export function renderUsageChart(dailyData) {
 function draw(ctx, data, hoverIndex) {
     const { width, height, maxCost, stepX, hasData, leftPad } = lastChartOptions;
     const styles = getComputedStyle(document.documentElement);
-    const accent = styles.getPropertyValue('--accent').trim() || '#7c3aed';
-    const textDim = styles.getPropertyValue('--text-secondary').trim() || '#b8b8c4';
-    const gridMajor = 'rgba(226, 226, 231, 0.10)';
-    const gridMinor = 'rgba(226, 226, 231, 0.05)';
+    const accent = styles.getPropertyValue('--accent').trim();
+    const textDim = styles.getPropertyValue('--text-secondary').trim();
+    const text = styles.getPropertyValue('--text-primary').trim();
+    const box = styles.getPropertyValue('--bg-elevated').trim();
+    const gridMajor = `color-mix(in srgb, ${text} 10%, transparent)`;
+    const gridMinor = `color-mix(in srgb, ${text} 5%, transparent)`;
 
     const topMargin = 8;
     const bottomMargin = 22;
@@ -155,7 +157,7 @@ function draw(ctx, data, hoverIndex) {
             ctx.shadowColor = accent;
             ctx.beginPath();
             ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
-            ctx.fillStyle = '#fff';
+            ctx.fillStyle = text;
             ctx.fill();
             ctx.strokeStyle = accent;
             ctx.lineWidth = 2;
@@ -196,10 +198,10 @@ function draw(ctx, data, hoverIndex) {
 
             // Tooltip Shadow
             ctx.shadowBlur = 15;
-            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowColor = styles.getPropertyValue('--shadow').trim();
 
             // Tooltip Box
-            ctx.fillStyle = 'rgba(15, 15, 18, 0.98)';
+            ctx.fillStyle = box;
             ctx.strokeStyle = accent;
             ctx.lineWidth = 1;
 
@@ -220,7 +222,7 @@ function draw(ctx, data, hoverIndex) {
             ctx.shadowBlur = 0;
 
             // Optional Arrow
-            ctx.fillStyle = 'rgba(15, 15, 18, 0.98)';
+            ctx.fillStyle = box;
             ctx.beginPath();
             if (arrowOnTop) {
                 ctx.moveTo(p.x - 6, tipY);
@@ -236,7 +238,7 @@ function draw(ctx, data, hoverIndex) {
 
             // Text
             ctx.textAlign = 'center';
-            ctx.fillStyle = '#fff';
+            ctx.fillStyle = text;
             ctx.font = 'bold 12px monospace';
             ctx.fillText(costText, tipX + tipWidth / 2, tipY + 16);
             ctx.fillStyle = textDim;

@@ -142,7 +142,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Settings pages that are about the engine itself, such as channels, devices, skills and the gateway, show only when the engine for new chats has them (`pages` in its capabilities, `engine-pages.ts`). A line in the menu says why some are hidden. The Daemon page is gone, because nothing used its switch. The box beside the status light names the agent.
    - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 162 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
-   - [ ] Themes first: one file of tokens, live preview, reload on save, contrast check, reset.
+   - [x] Themes first: one file of tokens, live preview, reload on save, contrast check, reset (`src/main/themes/`, `docs/THEMES.md`). DRAM's own look is a theme file that is read in the same way. A theme holds colours and font names only, each checked. A file with a mistake, or with words that cannot be read, keeps the last good look, also after a restart. All fixed colours are out of the style sheets, and a test keeps them out.
+     - [ ] Jeremy has not tried it in the real window yet.
+     - [ ] Corner sizes and text sizes are not in a theme, because 83 corners and 178 text sizes are still fixed in the sheets.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.
    - [ ] Safe mode that starts without user files.
 4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).

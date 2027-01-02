@@ -18,7 +18,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: var(--space-4);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 80%, transparent), 0 0 0 1px color-mix(in srgb, var(--line) 5%, transparent);
     z-index: 1000;
     animation: dropUp 0.15s cubic-bezier(0, 0, 0, 1);
 }
@@ -110,9 +110,9 @@
 }
 
 .limit-bar-fill.warning {
-    background: #f59e0b;
+    background: var(--color-warning);
 }
 
 .limit-bar-fill.critical {
-    background: #ef4444;
+    background: var(--color-error);
 }

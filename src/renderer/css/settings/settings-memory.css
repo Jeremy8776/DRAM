@@ -58,7 +58,7 @@
 }
 
 .memory-result-item:hover {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: color-mix(in srgb, var(--line) 8%, transparent);
     background: var(--bg-elevated);
 }
 

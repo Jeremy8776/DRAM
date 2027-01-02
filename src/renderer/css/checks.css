@@ -30,12 +30,12 @@
 }
 
 .check-row[data-phase='passed'] {
-    border-left-color: #4ade80;
+    border-left-color: var(--color-success);
 }
 
 .check-row[data-phase='failed'],
 .check-row[data-phase='refused'] {
-    border-left-color: #f87171;
+    border-left-color: var(--color-error);
 }
 
 .check-row-head {

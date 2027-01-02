@@ -6,6 +6,7 @@ import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
+import type { ThemeOverview } from './themes.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 
@@ -166,6 +167,20 @@ export interface ToolsApi {
   forgetSecret(name: string): Promise<void>;
 }
 
+/** The look of DRAM. A theme is named by its id, and only main knows the files. */
+export interface ThemesApi {
+  list(): Promise<ThemeOverview>;
+  /** Shows a theme until the user decides. Null goes back to the chosen one. */
+  try(id: string | null): Promise<void>;
+  choose(id: string): Promise<void>;
+  reset(): Promise<void>;
+  /** Writes a copy to the user's folder, chooses it, and opens the file. */
+  copy(id: string): Promise<void>;
+  openFile(id: string): Promise<void>;
+  openFolder(): Promise<void>;
+  onChanged(callback: (overview: ThemeOverview) => void): Unsubscribe;
+}
+
 /** Plain model servers. A key goes in with `look`, and nothing gives it back. */
 export interface ModelServersApi {
   list(): Promise<ModelServerList>;
@@ -208,6 +223,7 @@ export interface DramBridgeApi {
   compare: CompareApi;
   worktrees: WorktreesApi;
   tools: ToolsApi;
+  themes: ThemesApi;
   modelServers: ModelServersApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;

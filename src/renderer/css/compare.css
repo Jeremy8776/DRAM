@@ -115,7 +115,7 @@
 }
 
 .pane-head[data-status='failed'] .pane-status {
-    color: #f87171;
+    color: var(--color-error);
 }
 
 .pane-head[data-status='blocked'] .pane-status {

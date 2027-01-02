@@ -1,0 +1,20 @@
+{
+  "name": "DRAM",
+  "scheme": "dark",
+  "colors": {
+    "background": "#000000",
+    "raised": "#0a0a0b",
+    "hover": "#0a0a0b",
+    "bubble": "#1f1f22",
+    "code": "#0e0e10",
+    "text": "#e2e2e7",
+    "muted": "#8e8e93",
+    "faint": "#636368",
+    "line": "#ffffff",
+    "accent": "#7c3aed",
+    "success": "#22c55e",
+    "warning": "#f59e0b",
+    "error": "#ef4444",
+    "info": "#3b82f6"
+  }
+}

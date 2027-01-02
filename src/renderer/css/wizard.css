@@ -208,7 +208,7 @@
     letter-spacing: 0.15em;
     font-weight: var(--font-weight-semibold);
     background: var(--accent);
-    color: white;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius);
     cursor: pointer;
@@ -217,7 +217,7 @@
 
 #btn-wizard-next:hover:not(:disabled) {
     filter: brightness(1.1);
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 #btn-wizard-next:disabled {

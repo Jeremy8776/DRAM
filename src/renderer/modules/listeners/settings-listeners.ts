@@ -10,6 +10,7 @@ import { showConfirmDialog, showToast } from '../../components/dialog.js';
 import { setupChatImages } from '../../components/settings/chat-images.js';
 import { setupCopies } from '../../components/settings/copies.js';
 import { setupModelServers } from '../../components/settings/model-servers.js';
+import { setupThemes } from '../../components/settings/themes.js';
 import { setupToolServers } from '../../components/settings/tool-servers.js';
 import { setupWorktrees } from '../../components/settings/worktrees.js';
 import { setupEnginePages } from '../engine-pages.js';
@@ -241,6 +242,7 @@ export function setupSettingsListeners(on) {
     setupEnginePages(on);
     setupCopies(on);
     setupModelServers(on);
+    setupThemes(on);
     setupToolServers(on);
     setupWorktrees(on);
     setupChatImages(on);

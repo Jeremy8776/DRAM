@@ -128,15 +128,17 @@ export function createWaveform(canvas, audioContext, analyser) {
             const isSelfSpeaking = isPlayingAudio;
             const isUserSpeaking = !isPlayingAudio && isVoiceActive && rawEnergy > 0.05;
 
-            let baseRGB = '192, 132, 252'; // Purple default
-            if (isSelfSpeaking) baseRGB = '59, 130, 246'; // AI Blue
-            if (isUserSpeaking) baseRGB = '16, 185, 129'; // User Green
+            let token = '--accent';
+            if (isSelfSpeaking) token = '--color-info'; // The agent speaks
+            if (isUserSpeaking) token = '--color-success'; // The user speaks
+            const color = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+            const shade = (alpha: number) => `color-mix(in srgb, ${color} ${Math.round(Math.min(1, alpha) * 100)}%, transparent)`;
 
             // Inner Core
             ctx.beginPath();
             const coreBase = Math.max(6, baseRadius * 0.18);
             const coreSize = coreBase + (rawEnergy * (baseRadius * 0.4));
-            ctx.fillStyle = `rgba(${baseRGB}, ${0.4 + rawEnergy * 0.6})`;
+            ctx.fillStyle = shade(0.4 + rawEnergy * 0.6);
             ctx.arc(centerX, centerY, coreSize, 0, Math.PI * 2);
             ctx.fill();
 
@@ -148,7 +150,7 @@ export function createWaveform(canvas, audioContext, analyser) {
 
                 ctx.beginPath();
                 ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(${baseRGB}, ${point.alpha})`;
+                ctx.fillStyle = shade(point.alpha);
                 ctx.fill();
             });
 

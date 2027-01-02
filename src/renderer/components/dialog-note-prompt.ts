@@ -21,13 +21,13 @@ export function showNoteDialog({
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-elevated, #111114);
-                border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 45%, var(--border, #333));
+                background: var(--bg-elevated);
+                border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
                 border-radius: 6px;
                 padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
@@ -40,13 +40,13 @@ export function showNoteDialog({
                         width: 28px;
                         height: 28px;
                         border-radius: 4px;
-                        background: color-mix(in srgb, var(--accent, #7c3aed) 10%, transparent);
-                        border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 28%, transparent);
+                        background: color-mix(in srgb, var(--accent) 10%, transparent);
+                        border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
                         display: flex;
                         align-items: center;
                         justify-content: center;
                         font-size: 12px;
-                        color: var(--accent, #7c3aed);
+                        color: var(--accent);
                         font-weight: 700;
                         letter-spacing: 0.08em;
                     ">INFO</div>
@@ -54,7 +54,7 @@ export function showNoteDialog({
                         margin: 0;
                         font-size: 16px;
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
@@ -64,7 +64,7 @@ export function showNoteDialog({
                         margin: 0;
                         font-size: 13px;
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         white-space: pre-wrap;
                     ">${escapeHtml(message)}</p>
                 </div>
@@ -76,9 +76,9 @@ export function showNoteDialog({
                 ">
                     <button class="dialog-btn dialog-btn-confirm" style="
                         padding: 8px 14px;
-                        border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 60%, transparent);
-                        background: color-mix(in srgb, var(--accent, #7c3aed) 22%, var(--bg-elevated, #111114));
-                        color: white;
+                        border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+                        background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
+                        color: var(--text-primary);
                         border-radius: 4px;
                         font-size: 12px;
                         font-weight: 500;
@@ -147,13 +147,13 @@ export function showTextPrompt({
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-elevated, #111114);
-                border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 45%, var(--border, #333));
+                background: var(--bg-elevated);
+                border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
                 border-radius: 6px;
                 padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
@@ -166,13 +166,13 @@ export function showTextPrompt({
                         width: 28px;
                         height: 28px;
                         border-radius: 4px;
-                        background: #8b5cf620;
-                        border: 1px solid #8b5cf640;
+                        background: var(--accent-subtle);
+                        border: 1px solid var(--accent-border);
                         display: flex;
                         align-items: center;
                         justify-content: center;
                         font-size: 12px;
-                        color: #8b5cf6;
+                        color: var(--accent-text);
                         font-weight: 700;
                         letter-spacing: 0.08em;
                     ">ASK</div>
@@ -180,7 +180,7 @@ export function showTextPrompt({
                         margin: 0;
                         font-size: 16px;
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
@@ -190,7 +190,7 @@ export function showTextPrompt({
                         margin: 0 0 12px 0;
                         font-size: 13px;
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         white-space: pre-wrap;
                     ">${escapeHtml(message)}</p>
                     <input class="mono-input" type="${isSecret ? 'password' : 'text'}" autocomplete="off" id="prompt-input" aria-label="${escapeHtml(title)}" placeholder="${escapeHtml(placeholder)}" style="
@@ -206,9 +206,9 @@ export function showTextPrompt({
                 ">
                     <button class="dialog-btn dialog-btn-cancel" style="
                         padding: 8px 14px;
-                        border: 1px solid var(--border, #333);
+                        border: 1px solid var(--border);
                         background: transparent;
-                        color: var(--text-secondary, #888);
+                        color: var(--text-secondary);
                         border-radius: 4px;
                         font-size: 12px;
                         cursor: pointer;
@@ -217,9 +217,9 @@ export function showTextPrompt({
                     ">${escapeHtml(cancelText)}</button>
                     <button class="dialog-btn dialog-btn-confirm" style="
                         padding: 8px 14px;
-                        border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 60%, transparent);
-                        background: color-mix(in srgb, var(--accent, #7c3aed) 22%, var(--bg-elevated, #111114));
-                        color: white;
+                        border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+                        background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
+                        color: var(--text-primary);
                         border-radius: 4px;
                         font-size: 12px;
                         font-weight: 500;

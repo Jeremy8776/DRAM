@@ -66,10 +66,10 @@ export function showToast({
     const toast = document.createElement('div');
 
     const typeConfig = {
-        success: { icon: 'OK', color: 'var(--accent, #7c3aed)', bg: 'rgba(124, 58, 237, 0.14)' },
-        error: { icon: 'ERR', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.14)' },
-        warning: { icon: '!', color: '#b794f4', bg: 'rgba(183, 148, 244, 0.14)' },
-        info: { icon: 'i', color: 'var(--accent, #7c3aed)', bg: 'rgba(124, 58, 237, 0.14)' }
+        success: { icon: 'OK', color: 'var(--accent)', bg: 'color-mix(in srgb, var(--accent) 14%, transparent)' },
+        error: { icon: 'ERR', color: 'var(--accent-text)', bg: 'color-mix(in srgb, var(--accent-text) 14%, transparent)' },
+        warning: { icon: '!', color: 'var(--accent-text)', bg: 'color-mix(in srgb, var(--accent-text) 14%, transparent)' },
+        info: { icon: 'i', color: 'var(--accent)', bg: 'color-mix(in srgb, var(--accent) 14%, transparent)' }
     };
     const config = typeConfig[type] || typeConfig.info;
     const toastContainer = ensureToastContainer();
@@ -79,15 +79,15 @@ export function showToast({
     let dismissRemainingMs = autoDismissMs;
 
     toast.style.cssText = `
-        background: var(--bg-elevated, #111114);
-        border: 1px solid color-mix(in srgb, ${config.color} 38%, var(--border, #333));
+        background: var(--bg-elevated);
+        border: 1px solid color-mix(in srgb, ${config.color} 38%, var(--border));
         border-left: 2px solid ${config.color};
         border-radius: 5px;
         padding: 10px 12px;
         display: flex;
         align-items: center;
         gap: 10px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+        box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 34%, transparent);
         animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         max-width: 360px;
         width: min(360px, calc(100vw - 36px));
@@ -110,11 +110,11 @@ export function showToast({
         ">${config.icon}</span>
         <span style="
             font-size: 12px;
-            color: var(--text-primary, #e0e0e0);
+            color: var(--text-primary);
             flex: 1;
         ">${escapeHtml(message)}</span>
         ${actionLabel ? `<button type="button" class="toast-action-btn" style="
-            border: 1px solid color-mix(in srgb, ${config.color} 45%, var(--border, #333));
+            border: 1px solid color-mix(in srgb, ${config.color} 45%, var(--border));
             background: ${config.bg};
             color: ${config.color};
             border-radius: 4px;

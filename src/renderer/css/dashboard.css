@@ -32,7 +32,7 @@ input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
     margin-top: -7px;
     /* Centers thumb on track */
-    box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--shadow) 50%, transparent);
     border: 2px solid var(--bg-surface);
 }
 
@@ -70,8 +70,8 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 /* Internal Sidebar for Dashboards */
 .dashboard-sidebar {
     width: var(--layout-pane-width);
-    background: #000;
-    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    background: var(--bg-base);
+    border-right: 1px solid color-mix(in srgb, var(--line) 5%, transparent);
     display: flex;
     flex-direction: column;
     padding: var(--layout-pane-nav-y) 0;
@@ -106,7 +106,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     padding: var(--space-4) var(--layout-pane-nav-x) var(--space-2);
     font-size: 9px;
     font-weight: 600;
-    color: rgba(226, 226, 231, 0.5);
+    color: color-mix(in srgb, var(--text-primary) 50%, transparent);
     text-transform: uppercase;
     letter-spacing: 0.18em;
 }
@@ -155,12 +155,12 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .dashboard-nav-item:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.03);
+    background: color-mix(in srgb, var(--line) 3%, transparent);
 }
 
 .dashboard-nav-item.active {
     color: var(--text-primary);
-    background: linear-gradient(90deg, rgba(124, 58, 237, 0.16) 0%, rgba(124, 58, 237, 0.04) 55%, transparent 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 0%, color-mix(in srgb, var(--accent) 4%, transparent) 55%, transparent 100%);
 }
 
 .dashboard-nav-item.active::before {
@@ -174,7 +174,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: #000;
+    background: var(--bg-base);
     overflow: hidden;
 }
 
@@ -188,7 +188,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .settings-header {
     padding: var(--layout-page-header-y) var(--layout-page-header-x);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 8%, transparent);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -207,7 +207,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 .settings-header p {
     font-size: var(--text-2xs);
     font-family: var(--font-mono);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-kicker);
     margin: 0;
@@ -232,7 +232,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     margin: 0;
     padding: 0 0 var(--space-5);
     border: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 10%, transparent);
     background: transparent;
 }
 
@@ -267,14 +267,14 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     content: "";
     flex: 1;
     height: 1px;
-    background: linear-gradient(90deg, rgba(124, 58, 237, 0.4) 0%, rgba(124, 58, 237, 0.08) 45%, transparent 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent) 0%, color-mix(in srgb, var(--accent) 8%, transparent) 45%, transparent 100%);
 }
 
 .settings-section .section-subtitle {
     margin: 0 0 var(--space-3);
     max-width: 74ch;
     font-size: 11px;
-    color: rgba(226, 226, 231, 0.62);
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
     line-height: 1.5;
     letter-spacing: 0.01em;
 }
@@ -291,12 +291,12 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     justify-content: space-between;
     align-items: center;
     padding: var(--space-5) 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
     transition: background 0.2s ease;
 }
 
 .setting-item:hover {
-    background: rgba(124, 58, 237, 0.04);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
 }
 
 .setting-item.vertical {
@@ -320,7 +320,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .mono-input {
     width: 100%;
-    background: rgba(10, 10, 12, 0.9);
+    background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text-primary);
@@ -336,7 +336,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .mono-input:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.35);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
     outline: none;
 }
 
@@ -351,13 +351,13 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .setting-description {
     font-size: var(--text-xs);
-    color: rgba(226, 226, 231, 0.5);
+    color: color-mix(in srgb, var(--text-primary) 50%, transparent);
 }
 
 .btn-danger {
     color: var(--color-error);
     background: transparent;
-    border: 1px solid rgba(239, 68, 68, 0.2) !important;
+    border: 1px solid color-mix(in srgb, var(--color-error) 20%, transparent) !important;
 }
 
 .btn-danger:hover {
@@ -368,7 +368,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 .dashboard-sidebar-footer {
     margin-top: auto;
     padding: var(--layout-pane-nav-y) var(--layout-pane-nav-x) 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
+    border-top: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
 }
 
 .sidebar-footer-label {
@@ -383,7 +383,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .sidebar-footer-value {
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.4);
+    color: color-mix(in srgb, var(--text-primary) 40%, transparent);
     font-family: var(--font-mono);
     text-transform: uppercase;
     letter-spacing: var(--tracking-meta);
@@ -415,7 +415,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 /* Health Matrix */
 .health-log {
-    background: #020202;
+    background: var(--bg-base);
     border: 1px solid var(--border);
     padding: var(--space-2);
     border-radius: 4px;
@@ -425,7 +425,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     display: flex;
     align-items: center;
     padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid #111;
+    border-bottom: 1px solid var(--border-subtle);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
 }
@@ -474,7 +474,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     left: var(--layout-pane-width);
     width: 1px;
     height: 48px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--line) 5%, transparent);
     pointer-events: none;
 }
 

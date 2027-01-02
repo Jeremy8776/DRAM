@@ -52,8 +52,8 @@ function showTooltip(icon) {
     tooltip.textContent = tooltipText;
     tooltip.style.cssText = `
         position: fixed;
-        background: var(--bg-surface, #1a1a1c);
-        border: 1px solid var(--border, #2a2a2c);
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
         border-radius: 6px;
         padding: 10px 14px;
         width: max-content;
@@ -61,9 +61,9 @@ function showTooltip(icon) {
         font-family: var(--font-sans, system-ui, sans-serif);
         font-size: 12px;
         font-weight: 400;
-        color: var(--text-secondary, #a0a0a0);
+        color: var(--text-secondary);
         line-height: 1.5;
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 4px 24px color-mix(in srgb, var(--shadow) 50%, transparent);
         z-index: 99999;
         pointer-events: none;
         opacity: 0;
@@ -94,7 +94,7 @@ function showTooltip(icon) {
     // Default: position above the icon, centered
     let top = iconRect.top - tooltipRect.height - 6;
     let left = iconRect.left + (iconRect.width / 2) - (tooltipRect.width / 2);
-    let arrowBorder = 'border-top-color: var(--border, #2a2a2c)';
+    let arrowBorder = 'border-top-color: var(--border)';
     let arrowTop = iconRect.top - 6;
     
     // Check if tooltip would go off-screen top
@@ -102,11 +102,11 @@ function showTooltip(icon) {
         // Position below instead
         top = iconRect.bottom + 6;
         arrowTop = iconRect.bottom;
-        arrowBorder = 'border-bottom-color: var(--border, #2a2a2c)';
+        arrowBorder = 'border-bottom-color: var(--border)';
         arrow.style.borderTopColor = 'transparent';
-        arrow.style.borderBottomColor = 'var(--border, #2a2a2c)';
+        arrow.style.borderBottomColor = 'var(--border)';
     } else {
-        arrow.style.borderTopColor = 'var(--border, #2a2a2c)';
+        arrow.style.borderTopColor = 'var(--border)';
         arrow.style.borderBottomColor = 'transparent';
     }
     

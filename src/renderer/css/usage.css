@@ -33,7 +33,7 @@
     flex-wrap: wrap;
     gap: var(--space-3);
     padding: var(--layout-page-header-y) var(--layout-page-header-x);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 6%, transparent);
     background: transparent;
 }
 
@@ -55,7 +55,7 @@
 .usage-toolbar-left p {
     font-size: var(--text-2xs);
     font-family: var(--font-mono);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-kicker);
     margin: 0;
@@ -70,7 +70,7 @@
 .usage-time-select {
     height: 32px;
     padding: 0 var(--space-3);
-    background: rgba(10, 10, 12, 0.9);
+    background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text-primary);
@@ -84,7 +84,7 @@
 
 .usage-time-select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.35);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .usage-content {
@@ -95,7 +95,7 @@
 .usage-section {
     margin-bottom: var(--space-8);
     padding-bottom: var(--space-7);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
 }
 
 .usage-section:last-child {
@@ -111,7 +111,7 @@
     font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: var(--tracking-section);
-    color: rgba(226, 226, 231, 0.6);
+    color: color-mix(in srgb, var(--text-primary) 60%, transparent);
     margin-bottom: var(--space-2);
     display: flex;
     align-items: center;
@@ -122,12 +122,12 @@
     content: "";
     flex: 1;
     height: 1px;
-    background: linear-gradient(90deg, rgba(124, 58, 237, 0.3), rgba(255, 255, 255, 0.05));
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--line) 5%, transparent));
 }
 
 .usage-section-header .muted {
     font-size: var(--text-xs);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-meta);
     margin-left: 0;
@@ -135,7 +135,7 @@
 
 .usage-chart-container {
     background: var(--bg-elevated);
-    border: 1px solid rgba(226, 226, 231, 0.16);
+    border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
     border-radius: 4px;
     padding: 4px;
     margin-bottom: var(--space-6);
@@ -147,7 +147,7 @@
     display: block;
     border: none;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.01);
+    background: color-mix(in srgb, var(--line) 1%, transparent);
 }
 
 /* Summary Grid - Aligned with Plugin Grid */
@@ -167,7 +167,7 @@
 }
 
 .usage-card:hover {
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: color-mix(in srgb, var(--line) 12%, transparent);
     background: var(--bg-hover);
 }
 
@@ -212,7 +212,7 @@
 
 .usage-subtext {
     font-size: var(--text-2xs);
-    color: rgba(226, 226, 231, 0.45);
+    color: color-mix(in srgb, var(--text-primary) 45%, transparent);
     text-transform: uppercase;
     letter-spacing: var(--tracking-meta);
     font-family: var(--font-mono);
@@ -241,7 +241,7 @@
 
 .usage-breakdown-note {
     font-size: 11px;
-    color: rgba(226, 226, 231, 0.55);
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
     margin-bottom: var(--space-3);
 }
 
@@ -294,7 +294,7 @@
     gap: var(--space-5);
     margin-bottom: var(--space-5);
     padding-bottom: var(--space-4);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
 }
 
 .stat-label {
@@ -327,7 +327,7 @@
 
 .rate-limit-track {
     height: 4px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--line) 5%, transparent);
     border-radius: 2px;
     overflow: hidden;
 }
@@ -341,7 +341,7 @@
 
 .usage-local-note {
     font-size: 11px;
-    color: rgba(226, 226, 231, 0.6);
+    color: color-mix(in srgb, var(--text-primary) 60%, transparent);
     margin-top: var(--space-2);
 }
 
@@ -359,21 +359,21 @@
 }
 
 .pricing-table th {
-    background: rgba(255, 255, 255, 0.03);
+    background: color-mix(in srgb, var(--line) 3%, transparent);
     padding: var(--space-3) var(--space-5);
     font-size: var(--text-2xs);
     text-transform: uppercase;
     letter-spacing: var(--tracking-label-wide);
     color: var(--text-tertiary);
     text-align: left;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 6%, transparent);
 }
 
 .pricing-table td {
     padding: var(--space-3) var(--space-5);
     font-size: var(--text-xs);
     color: var(--text-secondary);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 4%, transparent);
 }
 
 .pricing-table td:not(:first-child) {
@@ -382,7 +382,7 @@
 }
 
 .pricing-table tr:hover td {
-    background: rgba(255, 255, 255, 0.02);
+    background: color-mix(in srgb, var(--line) 2%, transparent);
 }
 
 /* Responsive */

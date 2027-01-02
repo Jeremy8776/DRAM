@@ -33,7 +33,7 @@ export async function promptPluginConfig(pluginId) {
         overlay.style.cssText = `
             position: fixed;
             inset: 0;
-            background: rgba(8, 6, 14, 0.62);
+            background: var(--backdrop);
             backdrop-filter: blur(3px);
             z-index: 10000;
             display: flex;
@@ -45,7 +45,7 @@ export async function promptPluginConfig(pluginId) {
         const actionButtons = buildActionButtons(req);
 
         overlay.innerHTML = `
-            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-elevated, #111114); border: 1px solid color-mix(in srgb, var(--accent, #7c3aed) 45%, var(--border, #333)); padding: 22px 24px; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);">
+            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); padding: 22px 24px; border-radius: 6px; box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);">
                 <h3 style="margin-top: 0; margin-bottom: 16px;">Configure ${escapeHtml(pluginId)}</h3>
                 ${contentHtml}
                 <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
@@ -152,14 +152,14 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     pollQrLogin(status, container, qrBtn, close, lifecycle, pluginId);
                 } else {
                     status.textContent = result.message || 'Failed to start login';
-                    status.style.color = '#F44336';
+                    status.style.color = 'var(--color-error)';
                     qrBtn.disabled = false;
                     qrBtn.textContent = 'Try Again';
                     container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';
                 }
             } catch (e) {
                 status.textContent = 'Failed to generate QR';
-                status.style.color = '#F44336';
+                status.style.color = 'var(--color-error)';
                 qrBtn.disabled = false;
                 qrBtn.textContent = 'Try Again';
                 container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';

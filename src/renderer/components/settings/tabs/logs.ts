@@ -15,7 +15,7 @@ export function renderLogsTab() {
                     <span>Stopped</span>
                 </div>
             </div>
-            <div class="log-output premium-card" id="log-output" style="height: 380px; overflow-y: auto; background: #020202; border: 1px solid var(--border); border-radius: 4px; padding: 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: #eee;">
+            <div class="log-output premium-card" id="log-output" style="height: 380px; overflow-y: auto; background: var(--bg-base); border: 1px solid var(--border); border-radius: 4px; padding: 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--text-primary);">
                 ${renderEmptyState({
         id: 'log-empty',
         icon: 'LOG',
