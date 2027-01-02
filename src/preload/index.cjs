@@ -183,6 +183,8 @@ const dramApi = {
         save: (form) => safeInvoke('tools:save', form),
         turn: (name, isOn) => safeInvoke('tools:turn', name, isOn),
         remove: (name) => safeInvoke('tools:remove', name),
+        test: (name) => safeInvoke('tools:test', name),
+        stopTest: (name) => safeInvoke('tools:stopTest', name),
         replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
         forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
     },

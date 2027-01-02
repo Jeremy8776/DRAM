@@ -12,7 +12,7 @@
 export type ToolServerState = 'approved' | 'new' | 'changed' | 'off' | 'unusable';
 
 /** What can be done here. The rest is for the file itself. `turn` is on or off. */
-export type ToolServerAction = 'change' | 'turn' | 'remove';
+export type ToolServerAction = 'test' | 'change' | 'turn' | 'remove';
 
 export interface ToolServerSummary {
   name: string;

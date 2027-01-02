@@ -157,6 +157,9 @@ export interface ToolsApi {
   /** Writes a new or changed server to the file. It is not approved by this. */
   save(form: ToolServerForm): Promise<void>;
   turn(name: string, isOn: boolean): Promise<void>;
+  /** The names of its tools. Null when the user did not want the test, or stopped it. */
+  test(name: string): Promise<string[] | null>;
+  stopTest(name: string): Promise<void>;
   remove(name: string): Promise<void>;
   /** Main asks for the value. False when the user gave none. */
   replaceSecret(name: string): Promise<boolean>;

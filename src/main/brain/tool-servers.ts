@@ -12,8 +12,8 @@ import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import type { ToolOverview, ToolServerAction, ToolServerSummary } from '../../shared/types/tools.js';
-import { KeyedQueue } from '../keyed-queue.js';
 import { looksSecret } from '../../shared/secret-words.js';
+import { KeyedQueue } from '../keyed-queue.js';
 import { redactSensitiveText } from '../redact.js';
 import { shorten, visible } from '../engine/backends/acp-permission.js';
 import type { PermissionQuestion } from '../engine/backends/acp-permission.js';
@@ -55,6 +55,8 @@ export interface ToolServers {
   hide(text: string): string;
   /** For Settings. `usedSecrets` has the servers that name each secret. */
   describe(): Promise<Pick<ToolOverview, 'file' | 'mistake' | 'servers'> & { usedSecrets: Record<string, string[]> }>;
+  /** A server that is about to be tested. A yes to the test does not approve it. Null when the user says no. */
+  readyForTest(name: string, ask: Ask, signal: AbortSignal): Promise<ReadyToolServer | null>;
   /** Takes the approval of a server back. */
   askAgain(name: string): Promise<void>;
   /** Makes an empty list when there is none, and returns where it is. */
@@ -65,8 +67,8 @@ export interface ToolServerDeps {
   file: string;
   stateManager: any;
   findProgram(command: string): Promise<string | null>;
-  /** `ask` gives null when the user gave no value, or when it could not be kept safely. */
-  secrets: { get(name: string): string | null; ask(name: string, serverName: string, chatId: string, signal: AbortSignal): Promise<string | null> };
+  /** `ask` gives null when the user gave no value, or when it could not be kept safely. `chatId` is null for a test. */
+  secrets: { get(name: string): string | null; ask(name: string, serverName: string, chatId: string | null, signal: AbortSignal): Promise<string | null> };
 }
 
 interface FileState extends ToolServerList {
@@ -97,22 +99,44 @@ function hashOf({ name, transport, args, values }: ToolServer, target: string): 
   return createHash('sha256').update(JSON.stringify([name, transport, target, args, sorted])).digest('hex');
 }
 
-export function toolServerQuestion({ name, transport, args, values }: ToolServer, target: string, isChanged: boolean): PermissionQuestion {
+function detailOf({ transport, args, values }: ToolServer, target: string): string {
   const isLocal = transport === 'local';
-  const lines = [
+  return shorten([
     isLocal ? `Program: ${oneLine(target)}` : `Address (${transport}): ${oneLine(target)}`,
     ...args.map((arg, i) => `Argument ${i + 1}: ${oneLine(arg)}`),
     ...Object.entries(values).map(([key, value]) => `${isLocal ? 'Variable' : 'Header'} ${oneLine(key)}: ${shownValue(key, value)}`)
-  ];
+  ].join('\n'));
+}
+
+export function toolServerQuestion(server: ToolServer, target: string, isChanged: boolean): PermissionQuestion {
+  const { name, transport } = server;
+  const isLocal = transport === 'local';
   const what = isLocal ? 'It runs this program on your computer, with your rights.' : 'What an agent sends to it leaves DRAM for this address.';
   return {
     title: isChanged ? 'This tool server changed. Use it?' : 'Use this tool server?',
     message: `"${name}" is in your list of tool servers${isChanged ? ', and it is not the same as when you approved it' : ''}. ${what} If you use it, every agent in DRAM can get its tools.`,
-    detail: shorten(lines.join('\n')),
+    detail: detailOf(server, target),
     raw: '',
     choices: [
       { id: 'no', label: 'Not in this chat', tone: 'no', lasting: false },
       { id: USE, label: 'Use it', tone: 'yes', lasting: true }
+    ]
+  };
+}
+
+/** Only for a server that is not approved as it is now. */
+export function toolTestQuestion(server: ToolServer, target: string): PermissionQuestion {
+  const what = server.transport === 'local'
+    ? 'DRAM runs this program on your computer, with your rights. It asks for the names of its tools, and stops it.'
+    : 'DRAM asks this address for the names of its tools.';
+  return {
+    title: 'Test this tool server?',
+    message: `${what} No tool of "${server.name}" is used, and no agent gets it by this.`,
+    detail: detailOf(server, target),
+    raw: '',
+    choices: [
+      { id: 'no', label: 'Not now', tone: 'no', lasting: false },
+      { id: USE, label: 'Test it', tone: 'yes', lasting: false }
     ]
   };
 }
@@ -162,13 +186,15 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     const target = await targetOf(server);
     const can: ToolServerAction[] = ['change', 'turn', 'remove'];
     if (!target) return { name, place, can, state: 'unusable', why: 'DRAM could not find this program.' };
+    // The older way needs a second connection that stays open. DRAM leaves that to the agents.
+    if (transport !== 'sse') can.unshift('test');
     const approved = saved('toolApprovals', name);
     return { name, place, can, state: approved === null ? 'new' : approved === hashOf(server, target) ? 'approved' : 'changed' };
   }
 
   /** Gives the reason as text when the server cannot be used. */
   async function prepare(server: ToolServer, chat: ToolChat, ask: Ask, signal: AbortSignal): Promise<ReadyToolServer | string> {
-    const { name, transport, command, args } = server;
+    const { name, transport, command } = server;
     if (transport !== 'local' && !chat.accepts[transport]) return `${chat.agentName} cannot use tool servers over ${transport}.`;
     const target = await targetOf(server);
     if (!target) return `DRAM could not find the program "${visible(command)}".`;
@@ -179,15 +205,19 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
       if (await ask(toolServerQuestion(server, target, approved !== null)) !== USE || signal.aborted) return 'you did not choose to use it.';
       await save('toolApprovals', name, hash);
     }
+    return fill(server, target, chat.id, signal);
+  }
 
+  /** Gives the reason as text when a secret is missing. */
+  async function fill({ name, transport, args, values: written }: ToolServer, target: string, chatId: string | null, signal: AbortSignal): Promise<ReadyToolServer | string> {
     const found = new Map<string, string>();
-    for (const secret of new Set(Object.values(server.values).flatMap(secretsIn))) {
-      const value = secrets.get(secret) ?? await secrets.ask(secret, name, chat.id, signal);
+    for (const secret of new Set(Object.values(written).flatMap(secretsIn))) {
+      const value = secrets.get(secret) ?? await secrets.ask(secret, name, chatId, signal);
       if (!value || signal.aborted) return `the secret ${secret} is not saved in DRAM.`;
       found.set(secret, value);
       used.add(value);
     }
-    const values = Object.fromEntries(Object.entries(server.values).map(([key, value]) => [key, fillSecrets(value, (secret) => found.get(secret)!)]));
+    const values = Object.fromEntries(Object.entries(written).map(([key, value]) => [key, fillSecrets(value, (secret) => found.get(secret)!)]));
     return { name, transport, target, args, values };
   }
 
@@ -247,6 +277,17 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
         ],
         usedSecrets
       };
+    },
+    async readyForTest(name, ask, signal) {
+      const server = (await read()).servers.find((each) => each.name === name);
+      if (!server) throw new Error(`"${name}" is not in the list any more, or it is turned off.`);
+      if (server.transport === 'sse') throw new Error('DRAM cannot test a server over SSE.');
+      const target = await targetOf(server);
+      if (!target) throw new Error(`DRAM could not find the program "${visible(server.command)}".`);
+      if (saved('toolApprovals', name) !== hashOf(server, target) && await ask(toolTestQuestion(server, target)) !== USE) return null;
+      const ready = await fill(server, target, null, signal);
+      if (typeof ready === 'string') throw new Error(`DRAM did not test "${name}": ${ready}`);
+      return ready;
     },
     askAgain: (name) => forget('toolApprovals', name),
     async makeFile() {

@@ -59,7 +59,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] One list of tool servers (MCP) for every agent: `~/.dram/mcp.json` (`src/main/brain/`, `acp-opening.ts`, example in `README.md`). Each entry is shown and approved before its first use and after any change. `${secret:NAME}` is filled from encrypted storage when a chat opens. An open chat keeps its servers, and a mistake in the file keeps the last good list.
    - [x] Settings, under Workspace, shows the list of tool servers and its secrets (`settings/tool-servers.ts`, `ipc/tools.ts`): open the file, take back an approval, and replace or delete a secret. The interface never gets a secret's value.
    - [x] A server is added, changed, turned off and removed in Settings too (`tool-server-file.ts`, `tool-server-dialog.ts`). DRAM writes it to the same file and leaves the rest of it alone. A key typed there is encrypted, and the file gets only its name. Saving approves nothing.
-   - [ ] DRAM does not test a tool server.
+   - [x] A tool server can be tested in Settings (`tool-server-test.ts`). DRAM starts it, or calls its address, shows the names of its tools, and ends. It asks first when the server is not approved, and the test approves nothing.
+   - [ ] A server over SSE, the older way, has no test. Try the test with a real tool server, one from `npx` and one on the web.
    - [ ] Try the tool servers in Settings in the real window.
    - [x] Tried with a live agent and a real tool server on 01/01/2027, on Windows: DRAM asked before the first use of `mcp-server-time`, Hermes called its tool, and the answer was right.
    - [ ] Try the list with a web server and a saved secret, and on macOS and Linux.

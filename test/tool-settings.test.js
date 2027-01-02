@@ -55,6 +55,7 @@ async function setup(t, servers) {
         open: async (each) => { opened.push(each); return ''; },
         servers: toolServers,
         list: new ToolServerFile({ file, askAgain: (name) => toolServers.askAgain(name), secrets }),
+        tests: { run: async () => null, stop() { }, stopAll() { } },
         secrets
     });
     const read = () => fs.readFile(file, 'utf8');

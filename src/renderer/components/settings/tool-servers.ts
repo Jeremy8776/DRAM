@@ -37,7 +37,8 @@ export function secretText({ isSaved, usedBy }: Pick<ToolSecret, 'isSaved' | 'us
 }
 
 /** The list is drawn again, so the button that was pressed is gone. */
-async function change(run: () => Promise<void>): Promise<void> {
+async function change(name: string, run: () => Promise<void>): Promise<void> {
+    tests.delete(name);
     try {
         await run();
     } finally {
@@ -48,6 +49,7 @@ async function change(run: () => Promise<void>): Promise<void> {
 
 function edit(server: ToolServerForm | null, canKeepSecrets: boolean): void {
     showToolServerDialog(server, canKeepSecrets, async (name) => {
+        if (server?.was) tests.delete(server.was);
         showToast({ message: `${name} is ${server ? 'changed' : 'added'}. ${OPEN_CHATS}`, type: 'success' });
         await showToolServers();
         document.getElementById(ADD_BUTTON)?.focus();
@@ -67,7 +69,41 @@ async function askToRemove(name: string): Promise<void> {
         detail: 'Its entry goes out of your list. The program itself, and the secrets that DRAM keeps, stay on this computer. You can also turn it off, which keeps the entry.',
         confirmText: 'Remove', cancelText: 'Keep'
     });
-    if (isSure) await change(() => window.dram.tools.remove(name));
+    if (isSure) await change(name, () => window.dram.tools.remove(name));
+}
+
+/** What the last test of each server found. It is about the entry as it was then, so a change here takes it away. */
+const tests = new Map<string, { isRunning: boolean; text: string }>();
+
+export function testText(tools: string[]): string {
+    if (tools.length === 0) return 'It works, but it has no tools.';
+    return `It works. ${tools.length === 1 ? 'One tool' : `${tools.length} tools`}: ${tools.join(', ')}`;
+}
+
+async function runTest(name: string): Promise<void> {
+    const test = { isRunning: true, text: 'DRAM is testing it. The first start of a program can take a minute.' };
+    tests.set(name, test);
+    await showToolServers();
+    try {
+        const tools = await window.dram.tools.test(name);
+        test.text = tools ? testText(tools) : '';
+    } catch (err) {
+        test.text = plainError(err);
+    }
+    test.isRunning = false;
+    if (!test.text && tests.get(name) === test) tests.delete(name);
+    await showToolServers();
+}
+
+function addTest(row: HTMLElement, { name, can }: ToolServerSummary): void {
+    const test = tests.get(name);
+    if (test) {
+        const line = add(row.firstElementChild as HTMLElement, 'span', 'saved-chat-about', test.text);
+        line.setAttribute('role', 'status');
+        line.title = test.text;
+    }
+    if (test?.isRunning) addRowButton(row, 'Stop the test', name, () => window.dram.tools.stopTest(name));
+    else if (can.includes('test')) addRowButton(row, 'Test', name, () => runTest(name));
 }
 
 async function replaceSecret({ name, isSaved }: ToolSecret): Promise<void> {
@@ -100,11 +136,12 @@ function draw(box: HTMLElement, { mistake, servers, secrets, canKeepSecrets }: T
             const row = addListRow(list, server.name, [stateText(server), ...(server.place ? [server.place] : [])]);
             // These are the last good servers then, and not what the file says.
             if (mistake) continue;
-            if (server.state === 'approved') addRowButton(row, 'Ask me again', server.name, () => change(() => window.dram.tools.askAgain(server.name)));
+            addTest(row, server);
+            if (server.state === 'approved') addRowButton(row, 'Ask me again', server.name, () => change(server.name, () => window.dram.tools.askAgain(server.name)));
             if (server.can.includes('change')) addRowButton(row, 'Change...', server.name, async () => edit(await window.dram.tools.form(server.name), canKeepSecrets));
             if (server.can.includes('turn')) {
                 const isOff = server.state === 'off';
-                addRowButton(row, isOff ? 'Turn on' : 'Turn off', server.name, () => change(() => window.dram.tools.turn(server.name, isOff)));
+                addRowButton(row, isOff ? 'Turn on' : 'Turn off', server.name, () => change(server.name, () => window.dram.tools.turn(server.name, isOff)));
             }
             if (server.can.includes('remove')) addRowButton(row, 'Remove', server.name, () => askToRemove(server.name));
         }
@@ -130,7 +167,7 @@ async function showToolServers(): Promise<void> {
         const overview = await window.dram.tools.list();
         if (file) file.textContent = overview.file;
         // The same again would take away the button that the user is about to press.
-        const now = JSON.stringify(overview);
+        const now = JSON.stringify([overview, [...tests]]);
         if (now !== drawn || !box.hasChildNodes()) draw(box, overview);
         drawn = now;
     } catch (err) {
@@ -142,7 +179,11 @@ async function showToolServers(): Promise<void> {
 export function setupToolServers(on: (target: any, event: string, handler: (event: any) => void) => void): void {
     const showError = (err: unknown) => { showToast({ message: plainError(err), type: 'error' }); };
     on(document.getElementById(ADD_BUTTON), 'click', () => startAdding().catch(showError));
-    on(document.getElementById('btn-open-tool-file'), 'click', () => window.dram.tools.openFile().catch(showError));
+    on(document.getElementById('btn-open-tool-file'), 'click', () => {
+        // The user may change any server there.
+        tests.clear();
+        window.dram.tools.openFile().catch(showError);
+    });
     on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'workspace') void showToolServers(); });
     // The user comes back from the editor in which they changed the file.
     on(window, 'focus', () => { if (document.getElementById('tool-server-list')?.offsetParent) void showToolServers(); });

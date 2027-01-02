@@ -9,6 +9,7 @@ import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
 import { ToolServerFile } from '../../brain/tool-server-file.js';
+import { ToolTests } from '../../brain/tool-server-test.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
@@ -133,7 +134,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     findProgram: (command) => findProgram(command, env),
     secrets: {
       get: (name) => stateManager.secureStorage.getSecret(name),
-      ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, `Secret for "${serverName}"`, { sessionKey: chatId, signal })
+      ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, `Secret for "${serverName}"`, { sessionKey: chatId ?? undefined, signal })
     }
   });
   const turnRecorder = new TurnRecorder({
@@ -257,6 +258,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     open: (file) => shell.openPath(file),
     servers: toolServers,
     list: new ToolServerFile({ file: toolFile, askAgain: (name) => toolServers.askAgain(name), secrets }),
+    tests: new ToolTests(toolServers, async (question, signal) => {
+      const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
+      return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
+    }, { version: app.getVersion(), env, folder: os.homedir(), hide: (text) => toolServers.hide(text), debugLog }),
     secrets
   };
   return { chats, library, modelServers, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };

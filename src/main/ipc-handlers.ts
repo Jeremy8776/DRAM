@@ -91,6 +91,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerCompareHandlers(ipc, comparisons);
   registerModelServerHandlers(ipc, modelServers);
   registerToolHandlers(ipc, tools);
+  app.on('before-quit', () => tools.tests.stopAll());
   registerWorktreeHandlers(ipc, worktrees);
   // A command must not go on without DRAM. `exit` also covers an end without a quit.
   app.on('before-quit', () => doneChecks.stopAll());

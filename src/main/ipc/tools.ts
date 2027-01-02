@@ -5,6 +5,7 @@
 import type { ToolOverview, ToolServerForm, ToolValue } from '../../shared/types/tools.js';
 import type { ToolServerFile } from '../brain/tool-server-file.js';
 import { isSecretName } from '../brain/tool-server-list.js';
+import type { ToolTests } from '../brain/tool-server-test.js';
 import type { ToolServers } from '../brain/tool-servers.js';
 import { validateArray, validateString } from '../ipc-validation.js';
 
@@ -17,6 +18,7 @@ export interface ToolDeps {
   open(file: string): Promise<string>;
   servers: Pick<ToolServers, 'describe' | 'askAgain' | 'makeFile'>;
   list: Pick<ToolServerFile, 'form' | 'save' | 'turn' | 'remove'>;
+  tests: Pick<ToolTests, 'run' | 'stop' | 'stopAll'>;
   secrets: {
     names(): string[];
     canKeep(): boolean;
@@ -45,7 +47,7 @@ function readForm(form: any): ToolServerForm {
   };
 }
 
-export function registerToolHandlers(ipc, { open, servers, list, secrets }: ToolDeps) {
+export function registerToolHandlers(ipc, { open, servers, list, tests, secrets }: ToolDeps) {
   const secretName = (value: unknown): string => {
     const name = validateString(value, MAX_NAME);
     if (!isSecretName(name)) throw new Error('This is not the name of a secret.');
@@ -69,6 +71,8 @@ export function registerToolHandlers(ipc, { open, servers, list, secrets }: Tool
   ipc.handle('tools:save', async (_event, form) => list.save(readForm(form)));
   ipc.handle('tools:turn', async (_event, name, isOn) => list.turn(validateString(name, MAX_NAME), isOn === true));
   ipc.handle('tools:remove', async (_event, name) => list.remove(validateString(name, MAX_NAME)));
+  ipc.handle('tools:test', async (_event, name) => tests.run(validateString(name, MAX_NAME)));
+  ipc.handle('tools:stopTest', async (_event, name) => tests.stop(validateString(name, MAX_NAME)));
 
   ipc.handle('tools:openFile', async () => {
     const problem = await open(await servers.makeFile());
