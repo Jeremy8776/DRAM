@@ -8,12 +8,14 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { placeWindow, SMALLEST } from './window-place.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** The page shows through, so that the buttons never stand in a block of another colour. */
 const TITLE_BAR = '#00000000';
 const TITLE_BAR_HEIGHT = 48;
+const PLACE = 'window.bounds';
 
 export class WindowManager {
   secureStorage: any;
@@ -24,6 +26,7 @@ export class WindowManager {
   look = { background: '#000000', muted: '#8e8e93' };
   /** The size of everything on the page, from the user's layout. */
   zoom = 1;
+  private placeKept: Promise<unknown> = Promise.resolve();
 
   constructor(secureStorage) {
     this.secureStorage = secureStorage;
@@ -97,33 +100,19 @@ export class WindowManager {
   async createMainWindow(options: any = {}) {
     const { sessionKey } = options;
 
-    // Get saved window bounds or use defaults
-    const savedBounds = await this.secureStorage.get('window.bounds');
-    const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-
-    const defaultBounds = {
-      width: 1344,
-      height: 840,
-      x: undefined,
-      y: undefined
-    };
-
-    // Ensure it fits on smaller screens
-    if (width < 1344) {
-      defaultBounds.width = Math.min(1200, width * 0.9);
-      defaultBounds.height = Math.min(800, height * 0.9);
-    }
-
-    const bounds = savedBounds || defaultBounds;
+    const first = screen.getPrimaryDisplay();
+    const others = screen.getAllDisplays().filter(({ id }) => id !== first.id);
+    const { bounds, isMaximized } = placeWindow(await this.secureStorage.get(PLACE), [first, ...others].map(({ workArea }) => workArea));
 
     const win = new BrowserWindow({
       ...bounds,
-      minWidth: 400,
-      minHeight: 300,
+      minWidth: SMALLEST.width,
+      minHeight: SMALLEST.height,
       title: 'DRAM',
       icon: path.join(__dirname, '../../resources/png/icon-256.png'),
       backgroundColor: this.look.background,
-      show: true,
+      // Shown below, in its full size at once when it was maximised.
+      show: false,
       titleBarStyle: 'hidden',
       titleBarOverlay: this.titleBar(),
       autoHideMenuBar: true,
@@ -139,7 +128,16 @@ export class WindowManager {
       this.mainWindow = win;
     }
 
-    // Ensure the window is focused and visible
+    // With more windows, the last one counts.
+    win.on('close', () => { if (this.windows.size === 1) void this.keepPlace(); });
+    win.on('closed', () => {
+      this.windows.delete(win);
+      if (this.mainWindow === win) {
+        this.mainWindow = null;
+      }
+    });
+
+    if (isMaximized) win.maximize();
     win.show();
     win.focus();
 
@@ -177,26 +175,17 @@ export class WindowManager {
       console.error('Failed to load DRAM UI:', err);
     }
 
-    // Save window bounds on close (only for the first window usually)
-    win.on('close', async () => {
-      try {
-        if (win && !win.isDestroyed() && this.windows.size === 1) {
-          const bounds = win.getBounds();
-          await this.secureStorage.set('window.bounds', bounds);
-        }
-      } catch (err) {
-        console.warn('[WindowManager] Failed to save window bounds:', err.message);
-      }
-    });
-
-    win.on('closed', () => {
-      this.windows.delete(win);
-      if (this.mainWindow === win) {
-        this.mainWindow = null;
-      }
-    });
-
     return win;
+  }
+
+  /** Keeps where the window is, for the next start. Without a window, it waits for what was being written. */
+  keepPlace(): Promise<unknown> {
+    const win = this.getMainWindow();
+    if (win && !win.isDestroyed()) {
+      const place = { ...win.getNormalBounds(), isMaximized: win.isMaximized() };
+      this.placeKept = this.secureStorage.set(PLACE, place).catch((err) => console.warn('[WindowManager] Failed to save the place of the window:', err.message));
+    }
+    return this.placeKept;
   }
 
   /**
@@ -276,13 +265,3 @@ export class WindowManager {
     }
   }
 }
-
-
-
-
-
-
-
-
-
-

@@ -193,6 +193,8 @@ if (!gotTheLock) {
 
     (async () => {
       try {
+        // `app.exit` below closes the window without its close event, and does not wait for a file.
+        await windowManager?.keepPlace();
         if (trayManager) {
           trayManager.destroy();
           trayManager = null;
