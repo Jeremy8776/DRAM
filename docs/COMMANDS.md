@@ -41,7 +41,8 @@ Each line can be left out, and so can the text when there is a `run`. The names 
 [Shortcuts and layout](SHORTCUTS-AND-LAYOUT.md). When one of them cannot be used, the command stops there and says so.
 
 **A command never sends.** The text goes below what you have in the message box already, and you send it. A command cannot
-start a program, and it cannot run another command of yours.
+start a program, and it cannot run another command of yours. So a file that you got from someone else can do nothing
+before you have read its text in the message box.
 
 ## Keys
 
