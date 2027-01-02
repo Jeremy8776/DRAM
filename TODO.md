@@ -89,7 +89,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] See what a turn changed, and undo it, with any agent that works in a folder (`src/main/checkpoints/`, `changes-panel.ts`). DRAM copies the folder before and after each turn into a git store of its own, so the project's own git is not touched, and changes made by commands are seen too. The button under a reply, and "Changes" above the chat, open the panel. One file or the whole turn can be undone, and put back. A file that changed after the turn is overwritten only when the user says so.
    - [x] A note on a changed line goes into the message box, with the file, the line and its text (`changes-lines.ts`). Nothing is sent by itself.
    - [x] Settings, Workspace: copies can be turned off or deleted. They are kept for 30 days, up to 1 GB for each folder. Without copies, the panel shows what the agent reported, and says why it cannot be undone.
-   - [ ] DRAM makes no copies without git, of a whole drive or home folder, or of more than 20,000 files or 300 MB. Ignored files, installed packages, other git projects inside the folder, links and files over 20 MB are left out.
+   - [ ] DRAM makes no copies without git, of a whole drive or home folder, or of more than 20,000 files or 300 MB. Ignored files, installed packages, other git projects inside the folder and files over 20 MB are left out. So are linked folders on Windows. On Linux and macOS the link itself is copied, and not what is behind it.
    - [x] The first copy of a large folder holds the first message back, for 30 seconds at most. After one second the chat says that DRAM copies the folder first.
    - [x] A turn that is cut off because DRAM closes can be undone too (`open-turns.json` beside the copies). DRAM records it at the next start, tells the chat, and says that the user's own changes until then are in it.
    - [ ] Engines that do not tell DRAM their folder have no Changes button.
@@ -286,7 +286,9 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 
 ## P1 - Quality Gates
 
-- [x] All tests, lint with no warnings, typecheck, file sizes and the agnostic interface pass on this computer (02/01/2027), and CI requires them. CI itself has not run them yet, because `dev` is not pushed.
+- [x] All tests, lint with no warnings, typecheck, file sizes and the agnostic interface pass on this computer and in CI on Linux (02/01/2027), and CI requires them. One run reports every test file that fails.
+  - [x] On Linux, 833 tests pass: agents and how they are added, chats, copies and undo, separate copies, tool servers, keys, skills, memory and themes. They use fake agents and a fake npm.
+  - [ ] On Linux, 16 tests do not run: 7 open a window and CI has no screen, 7 are only about Windows, and 2 need an engine that comes with DRAM. So no window, panel or real encryption has been tried there. Nothing has run on macOS.
 - [x] `npm run check:pretag` runs every check before a tag, and `docs/release.md` says what to do when a release fails.
 - [x] ~~Installer coverage:~~
   - [x] ~~Build and verify installer artifacts for each supported OS release:~~
@@ -320,5 +322,6 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 
 ## Before a release
 
-- [ ] Push `dev` and let CI pass. It needs a yes from Jeremy.
+- [x] Push `dev` and let CI pass (02/01/2027).
+- [ ] Mark the pull request from `dev` to `main` as ready and merge it. Each needs a yes from Jeremy.
 - [ ] Tag a pre-release after that.
