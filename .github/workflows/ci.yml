@@ -30,6 +30,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # npm ci does not fetch the program itself.
+      - name: Get Electron
+        run: npx --no-install install-electron --no
+
       # Electron's sandbox needs this on Ubuntu. Turning the sandbox off instead would test other walls than DRAM has.
       - name: Let Electron use its sandbox
         run: |
