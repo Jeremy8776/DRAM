@@ -102,6 +102,9 @@ export function endTurn(id: string): Turn | undefined {
     return ended;
 }
 
+/** For an engine that does not say which run failed: the one that waited longest in this chat. */
+export const endFirstTurn = (sessionId: string): Turn | undefined => endTurn(turns.find((turn) => turn.sessionId === sessionId)?.requestId ?? '');
+
 export const isWaiting = (sessionId: string) => turns.some((turn) => turn.sessionId === sessionId);
 
 /** The chat that waits for this request or run. */

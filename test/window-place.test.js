@@ -54,7 +54,7 @@ test('the place is kept on close and on quit, with the size under a maximised wi
             async loadURL() { }
         }
     };
-    const source = `data:text/javascript,${encodeURIComponent('export const { BrowserWindow, screen } = globalThis.fakeElectron;')}`;
+    const source = `data:text/javascript,${encodeURIComponent('export const { BrowserWindow, screen } = globalThis.fakeElectron; export const app = {};')}`;
     register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => (name === 'electron' ? { url: ${JSON.stringify(source)}, shortCircuit: true } : next(name, context));`)}`);
     const { WindowManager } = await import('../runtime/main/window-manager.js');
 

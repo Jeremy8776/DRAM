@@ -8,6 +8,8 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { debugLog } from './debug-log.js';
+import { reportPage } from './page-log.js';
 import { placeWindow, SMALLEST } from './window-place.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -122,6 +124,8 @@ export class WindowManager {
     });
     // The browser keeps the last zoom of a page by itself, and would bring it back.
     win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(this.zoom));
+
+    reportPage(win.webContents, debugLog);
 
     this.windows.add(win);
 

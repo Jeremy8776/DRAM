@@ -12,7 +12,7 @@ import { addMessageTo, clearMessages, renderMessage } from './renderer.js';
 import { elements } from './elements.js';
 import { countImages } from './saved-images.js';
 import { state } from './state.js';
-import { addSystemMessage } from './utils.js';
+import { addSystemMessage, translateGatewayError } from './utils.js';
 
 let request: { sessionKey: string; shown: Set<any> } | null = null;
 
@@ -77,16 +77,23 @@ export function showHistory(saved: any[], chatId: string | null = null) {
     // No engine's history holds a reply that is still growing.
     const added = state.messages.filter((msg) => !shown.has(msg) || msg.streaming);
     const withRecord = state.messages.filter((msg) => hasRecord(msg) && !added.includes(msg));
+    const last = state.messages.filter((msg) => !added.includes(msg)).at(-1);
     clearMessages({ keepTyping: true });
-    for (const { role, content, parts, runId } of saved) {
+    for (const { role, content, parts, runId, failed } of saved) {
         if (role !== 'user' && role !== 'assistant') continue;
         const text = wordsOf(content);
+        if (failed) {
+            addMessageTo(sessionKey, role, translateGatewayError(text), { scroll: false, meta: { failed: true } });
+            continue;
+        }
         const images = picturesOf(content);
         const record = recordOf(role, text, readParts(parts), images, withRecord);
         // A step of the work, without words or a record. It would be an empty line with a name.
         if (!text.trim() && countImages(record.meta) === 0 && !record.changes && !hasWork(record.parts)) continue;
         addMessageTo(sessionKey, role, text, { scroll: false, runId, ...record });
     }
+    // An engine that failed before it began has nothing of that in its history. The user must still see why no answer came.
+    if (last?.meta?.failed && state.messages.at(-1)?.role === 'user') addMessageTo(sessionKey, last.role, last.content, { scroll: false, meta: { failed: true } });
     // The same objects, because a reply that is still streaming keeps writing to its own.
     for (const msg of added) {
         state.messages.push(msg);

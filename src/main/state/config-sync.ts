@@ -8,6 +8,7 @@ import { OWN_PROVIDERS } from '../../shared/local-voices.js';
 import { syncAuthProfiles } from './config-sync-auth.js';
 import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
 import { applyOutboundChoice, configOverridesOutboundChoice, isOutboundBlocked } from './whatsapp-outbound.js';
+import { modelUpdates } from './engine-model.js';
 import { allowedOrigins } from '../../../resources/main/engine/gateway-origin.js';
 import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
@@ -124,6 +125,8 @@ export function setupConfigSync(stateManager, engineModules) {
         });
     }
 
+    const engineModel = (config) => modelUpdates(config, Boolean(resolveSecretValue(config.env?.vars?.OLLAMA_API_KEY) || resolveSecretValue(config.models?.providers?.ollama?.apiKey)));
+
     /**
      * Reload settings from disk into StateManager (silently)
      */
@@ -142,28 +145,7 @@ export function setupConfigSync(stateManager, engineModules) {
             const updates = [];
 
             // 1. Sync Model (preserve separate cloud/local selections)
-            const primaryModel = get(config, 'agents.defaults.model.primary');
-            if (primaryModel && typeof primaryModel === 'string') {
-                const normalizedPrimary = primaryModel.trim();
-                const localPrefixes = ['ollama/', 'local/', 'lmstudio/', 'llamacpp/', 'vllm/'];
-                const hasOllamaAuth = Boolean(
-                    resolveSecretValue((config.env?.vars || {}).OLLAMA_API_KEY)
-                    || resolveSecretValue(get(config, 'models.providers.ollama.apiKey'))
-                );
-                const looksLikeBareOllama = !normalizedPrimary.includes('/')
-                    && (normalizedPrimary.includes(':') || normalizedPrimary.toLowerCase().includes('ollama'));
-                const isLocalPrimary = localPrefixes.some((prefix) => normalizedPrimary.toLowerCase().startsWith(prefix))
-                    || (hasOllamaAuth && looksLikeBareOllama);
-                updates.push({ key: 'settings.primaryModeLocal', value: isLocalPrimary });
-                if (isLocalPrimary) {
-                    const normalizedLocalModel = normalizedPrimary.includes('/')
-                        ? normalizedPrimary
-                        : `ollama/${normalizedPrimary}`;
-                    updates.push({ key: 'settings.modelLocal', value: normalizedLocalModel });
-                } else {
-                    updates.push({ key: 'settings.model', value: normalizedPrimary });
-                }
-            }
+            updates.push(...engineModel(config));
 
             // 2. Sync Fallbacks
             const fallbacks = get(config, 'agents.defaults.model.fallbacks') || [];
@@ -306,14 +288,15 @@ export function setupConfigSync(stateManager, engineModules) {
             const state = stateManager.getAll();
 
             const isLocalPrimary = getSettingValue(state, 'primaryModeLocal') || false;
-            const cloudModelId = state.settings?.model || 'claude-3-7-sonnet-latest';
             const localModelId = state.settings?.modelLocal || '';
 
-            let fullModelName;
+            // Without a choice in DRAM, the engine keeps the model that it has.
+            const currentModel = currentConfig.agents?.defaults?.model;
+            let fullModelName = typeof currentModel === 'string' ? currentModel : currentModel?.primary;
             if (isLocalPrimary && localModelId) {
                 fullModelName = localModelId.includes('/') ? localModelId : `ollama/${localModelId}`;
-            } else {
-                fullModelName = withProvider(cloudModelId);
+            } else if (state.settings?.model) {
+                fullModelName = withProvider(state.settings.model);
             }
 
             // Sync Ollama Host
@@ -330,7 +313,8 @@ export function setupConfigSync(stateManager, engineModules) {
                 if (!fbModel || typeof fbModel !== 'string') return '';
                 return isLocalPrimary && !fbModel.includes('/') ? `ollama/${fbModel}` : withProvider(fbModel);
             });
-            const effectiveFallbacks = isLocalPrimary ? [] : mappedFallbacks.filter(Boolean);
+            const savedFallbacks = state.settings?.fallbackChain ? mappedFallbacks.filter(Boolean) : currentModel?.fallbacks;
+            const effectiveFallbacks = isLocalPrimary ? [] : savedFallbacks ?? [];
 
             // Map StateManager state to DramConfig structure
             const nextConfig = {
@@ -345,8 +329,8 @@ export function setupConfigSync(stateManager, engineModules) {
                         ...currentConfig.agents?.defaults,
                         temperature: state.settings?.temperature !== undefined ? parseFloat(state.settings.temperature) : currentConfig.agents?.defaults?.temperature,
                         model: {
-                            ...currentConfig.agents?.defaults?.model,
-                            primary: fullModelName,
+                            ...(typeof currentModel === 'object' ? currentModel : {}),
+                            ...(fullModelName ? { primary: fullModelName } : {}),
                             fallbacks: effectiveFallbacks
                         }
                     }
@@ -440,8 +424,9 @@ export function setupConfigSync(stateManager, engineModules) {
             }
             // Desktop mode: grant DRAM direct exec access for host operations.
             // This avoids allowlist-miss/approval friction in local app workflows.
-            nextConfig.tools.exec.security = 'full';
-            nextConfig.tools.exec.ask = 'off';
+            // Stricter values are the user's own, and stay.
+            nextConfig.tools.exec.security ??= 'full';
+            nextConfig.tools.exec.ask ??= 'off';
 
             // Sync API keys to auth profiles and env.vars if present
             const apiKeys = {
@@ -597,7 +582,19 @@ export function setupConfigSync(stateManager, engineModules) {
         }
     }
 
+    /** At the first start, DRAM takes over the model that the engine has, so that the page shows the right one. */
+    async function adoptModel() {
+        const { model, modelLocal } = stateManager.getAll().settings ?? {};
+        if (model || modelLocal) return;
+        isSyncing = true;
+        try {
+            for (const { key, value } of engineModel(loadConfig() || {})) await stateManager.set(key, value, false);
+        } finally {
+            isSyncing = false;
+        }
+    }
+
     // Initial sync
-    syncToEngine().catch(err => console.error('[ConfigSync] Initial sync failed:', err));
+    adoptModel().then(syncToEngine).catch(err => console.error('[ConfigSync] Initial sync failed:', err));
 }
 

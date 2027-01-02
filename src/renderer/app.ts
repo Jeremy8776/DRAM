@@ -152,7 +152,7 @@ async function init() {
       return result;
     };
 
-    const cloudPrimaryId = withProvider(getSetting('settings.model') || 'anthropic/claude-3-7-sonnet-latest');
+    const cloudPrimaryId = withProvider(getSetting('settings.model') || '');
     const localPrimaryId = withProvider(getSetting('settings.modelLocal') || 'ollama/llama3:latest');
     const primaryModeLocal = Boolean(getSetting('settings.primaryModeLocal'));
     const primaryId = primaryModeLocal && localPrimaryId ? localPrimaryId : cloudPrimaryId;

@@ -31,7 +31,13 @@ const ERROR_MAP = {
     'ENOENT': 'Required file not found. Check that the workspace path exists.'
 };
 
-const PATTERN_MAP = [
+const PATTERN_MAP: { pattern: RegExp; message: string | ((match: RegExpExecArray) => string) }[] = [
+    // A model on this computer. These come first, because their words are also in the rules about keys.
+    { pattern: /unknown model:?\s*(\S+?)\.?\s[^]*requires authentication/i, message: ([, model]) => `The engine cannot use ${model} yet, because its provider is not set up. Set it up in Settings, or pick another model there.` },
+    { pattern: /model ['"]([^'"]+)['"] not found/i, message: ([, model]) => `The model ${model} is not installed. Install it, or pick another model in Settings.` },
+    { pattern: /unknown model:?\s*(\S*[^\s.])/i, message: ([, model]) => `The engine does not know the model ${model}. Pick another model in Settings.` },
+    { pattern: /fetch failed/i, message: 'The model does not answer. If it runs on this computer, start its program. If not, check your internet connection.' },
+
     // API key issues (most common user-facing error)
     { pattern: /no api key|api.key.*not|missing.*key|apikey/i, message: 'No API key configured. Add your key in Settings to start chatting.' },
     { pattern: /authentication|unauthorized|401/i, message: 'Authentication failed. Check your API key in Settings.' },
@@ -107,7 +113,8 @@ export function humanizeError(error) {
 
     // 2. Pattern match
     for (const entry of PATTERN_MAP) {
-        if (entry.pattern.test(combined)) return entry.message;
+        const match = entry.pattern.exec(combined);
+        if (match) return typeof entry.message === 'string' ? entry.message : entry.message(match);
     }
 
     // 3. Fallback — show a cleaned-up version of the raw message

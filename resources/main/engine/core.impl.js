@@ -11,6 +11,7 @@ import os from 'os';
 import { spawn, exec, execFile, execSync, spawnSync } from 'child_process';
 import { promisify, stripVTControlCharacters } from 'util';
 import { fileURLToPath } from 'url';
+import { createLogReader } from './engine-words.js';
 import { allowedOrigins, DRAM_ORIGIN } from './gateway-origin.js';
 import { repairOllamaProvider } from './ollama-config.js';
 
@@ -994,6 +995,14 @@ class DramEngine {
     }
     this.managedGateway = true;
 
+    // The engine writes some failures only to its log.
+    const send = (event, payload) => this.windowManager?.sendToRenderer('socket:data', { type: 'event', event, payload });
+    const readLog = createLogReader({
+      getModel: () => this.loadConfig()?.agents?.defaults?.model?.primary,
+      onFailure: (failure) => send('chat', { state: 'error', ...failure }),
+      onProblem: (problem) => send('engine', problem)
+    });
+
     this.engineProcess.stdout.on('data', (data) => {
       const line = data.toString().trim();
       if (line) {
@@ -1010,27 +1019,12 @@ class DramEngine {
         this.debugLog(`[OpenClaw:err] ${line}`);
         rememberFailureLine(line);
 
-        // Intercept agent-level errors and forward as synthetic chat error events.
-        // The gateway logs these to stderr but doesn't always send WS events.
-        // Only match the definitive "Embedded agent failed" line to avoid duplicates
-        // from the multiple diagnostic lines the gateway emits for the same failure.
-        const agentErrorMatch = line.match(/Embedded agent failed before reply:\s*(.+)/);
-        if (agentErrorMatch && this.windowManager) {
-          this.windowManager.sendToRenderer('socket:data', {
-            type: 'event',
-            event: 'chat',
-            payload: {
-              state: 'error',
-              errorMessage: agentErrorMatch[1].trim()
-            }
-          });
-        }
+        readLog(line);
       }
     });
 
     this.engineProcess.on('exit', (code) => {
-      console.log(`[DramEngine] OpenClaw process exited with code ${code}`);
-      this.debugLog(`[DramEngine] OpenClaw process exited with code ${code}`);
+      this.debugLog(this.shuttingDown ? '[DramEngine] OpenClaw process ended, as asked' : `[DramEngine] OpenClaw process exited with code ${code}`);
       this.engineProcess = null;
       this.managedGateway = false;
       this.initialized = false;

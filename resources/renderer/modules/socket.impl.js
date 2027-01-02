@@ -7,6 +7,7 @@ import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updat
 import { expectHistory, historyFailed, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
+import { showToast } from '../../../components/dialog-toast.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
 import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
@@ -674,6 +675,10 @@ function handleEvent(msg) {
             break;
         case 'session':
             receiveInfo(msg.payload);
+            break;
+        case 'engine':
+            // Something that the user can mend. It stays until they have seen it.
+            showToast({ id: msg.payload?.id, message: String(msg.payload?.text || ''), type: 'warning', duration: 0, actionLabel: 'OK' });
             break;
         case 'voice:partial_transcript':
             if (elements.voiceTranscriptInline) {

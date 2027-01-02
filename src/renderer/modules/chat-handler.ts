@@ -19,7 +19,7 @@ import { rememberChat } from './chats.js';
 import { addNotice } from './notices.js';
 import { isShown } from './panes.js';
 import { usesDramModel } from './session-info.js';
-import { endTurn, heardFrom } from './turns.js';
+import { endFirstTurn, endTurn, heardFrom, isWaiting } from './turns.js';
 import { resolveKnownSessionId, isLocalModelIdentifier } from './agent-utils.js';
 import { followWork, settleWork, startWork } from './work-drawer.js';
 
@@ -259,7 +259,8 @@ export function handleChatEvent(payload) {
     const isCurrentTab = isCurrentVisibleSession(sessionId);
 
     const endRun = () => {
-        endTurn(runId);
+        if (runId) endTurn(runId);
+        else endFirstTurn(sessionId);
         if (isCurrentTab) {
             import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
         }
@@ -274,6 +275,8 @@ export function handleChatEvent(payload) {
     let reply = replies.get(runId) || (!runId && targetSession.messages.at(-1)?.streaming ? targetSession.messages.at(-1) : null);
 
     if (isFailure) {
+        // An engine can tell the same failure more than once: for each try, and again in its log.
+        if (!isWaiting(sessionId) && targetSession.messages.at(-1)?.meta?.failed) return clearRunTransientState(runId);
         if (reply) closeReply(reply, isCurrentTab);
         if (isCurrentTab) resetTtsBuffer();
         endRun();

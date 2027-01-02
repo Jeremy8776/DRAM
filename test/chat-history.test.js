@@ -64,3 +64,17 @@ test('after a chat is cleared, the next message gets its typing indicator', () =
     showTypingIndicator('Agent');
     assert.deepEqual(screen(), ['typing']);
 });
+
+test('a failure comes back with its reason, from the history or from what DRAM saved', () => {
+    expectHistory();
+    showHistory([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'fetch failed', failed: true }]);
+    assert.match(said()[1], /does not answer/);
+    assert.equal(state.messages[1].meta.failed, true);
+    state.messages = [];
+    addMessage('user', 'hi');
+    addMessage('assistant', 'DRAM saw it fail', false, { failed: true });
+    state.messages.at(-1).meta = { failed: true };
+    expectHistory();
+    showHistory([{ role: 'user', content: 'hi' }]);
+    assert.deepEqual(said(), ['hi', 'DRAM saw it fail']);
+});

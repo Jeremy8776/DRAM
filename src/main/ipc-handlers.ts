@@ -4,12 +4,9 @@
  * Complies with Golden Rule: Modular structure, files under 500 lines.
  */
 import { app, Notification } from 'electron';
-import path from 'path';
-import fs from 'fs';
 import { registerBridgeHandlers } from './ipc-bridge.js';
 import { registerBackends } from './engine/backends/register-backends.js';
-import { redactObject } from './redact.js';
-import { emitLogLine } from './log-bus.js';
+import { debugLog } from './debug-log.js';
 import { createIpcOrchestrator } from './ipc-sender.js';
 
 // Import modular handlers
@@ -40,20 +37,7 @@ import { registerEngineInstallHandlers } from './ipc/engine-install.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
 import { registerGatewaySwitcherHandlers } from './ipc/gateway-switcher.js';
 
-/**
- * Secure debug logging to file (Windows console capture workaround)
- */
-let logFile = null;
-export function debugLog(...args) {
-  try {
-    if (!logFile) logFile = path.join(app.getPath('userData'), 'dram-debug.log');
-    const redactedArgs = args.map(a => typeof a === 'object' ? redactObject(a) : a);
-    const line = `[${new Date().toISOString()}] ${redactedArgs.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' ')}\n`;
-    fs.appendFileSync(logFile, line);
-    emitLogLine(line);
-    console.log(...redactedArgs);
-  } catch { /* ignore */ }
-}
+export { debugLog };
 
 /**
  * Register all IPC handlers

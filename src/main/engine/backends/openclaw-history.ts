@@ -28,10 +28,23 @@ export function wordsOfUser(text: string): string {
 
 const wordsOfAgent = (text: string) => (SILENT.test(text) ? '' : text.replace(/^\s*\[\[reply_to[^\]\n]*\]\]\s*/, ''));
 
+/** An answer that did not come. OpenClaw saves one for each try, without words. */
+const reasonOf = (message: any): string => (message?.role === 'assistant' && message.stopReason === 'error' && typeof message.errorMessage === 'string' ? message.errorMessage.trim() : '');
+
+/** Only the last try counts, and none when an answer came after all. */
+const isLastTry = (messages: any[], at: number): boolean => {
+  const next = messages.slice(at + 1).find(({ role }) => role === 'user' || role === 'assistant');
+  return next?.role !== 'assistant';
+};
+
 /** `payload` is the answer to `chat.history`. */
 export function cleanHistory(payload: any): any {
   if (!Array.isArray(payload?.messages)) return payload;
-  const messages = payload.messages.flatMap((message: any) => {
+  const messages = payload.messages.flatMap((message: any, at: number) => {
+    const reason = reasonOf(message);
+    if (reason && !(Array.isArray(message.content) && message.content.some((part: any) => part?.text?.trim()))) {
+      return isLastTry(payload.messages, at) ? [{ role: 'assistant', content: reason, failed: true }] : [];
+    }
     const clean = { user: wordsOfUser, assistant: wordsOfAgent }[message?.role as string];
     if (!clean) return [message];
     if (typeof message.content === 'string') {

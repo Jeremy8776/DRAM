@@ -137,3 +137,27 @@ test('closing a chat stops its agent, and its late words go nowhere', () => {
     event('b', inB, text('final', 'late words'));
     assert.deepEqual(said('a'), []);
 });
+
+test('a failure without a run ends the wait in the chat that it names, and only there', () => {
+    ask('a', 'one');
+    ask('b', 'two');
+    handleChatEvent({ state: 'error', sessionKey: 'agent:main:b', errorMessage: "model 'small:1b' not found" });
+    assert.match(said('b').at(-1), /small:1b is not installed/);
+    assert.deepEqual(said('a'), ['one']);
+    assert.equal(isWaiting(), true);
+    switchTab('b');
+    assert.equal(isWaiting(), false);
+});
+
+test('the same failure told again for each try is shown once, and a later answer still comes', () => {
+    const run = ask('a', 'one');
+    for (let i = 0; i < 4; i++) event('a', run, { state: 'error', errorMessage: 'fetch failed' });
+    handleChatEvent({ state: 'error', sessionKey: 'a', errorMessage: 'fetch failed' });
+    assert.equal(said('a').length, 2);
+    assert.match(said('a')[1], /does not answer/);
+    event('a', run, text('final', 'here after all'));
+    assert.equal(said('a').at(-1), 'here after all');
+    const next = ask('a', 'two');
+    event('a', next, { state: 'error', errorMessage: 'fetch failed' });
+    assert.equal(said('a').length, 5, 'the next message gets its own failure');
+});

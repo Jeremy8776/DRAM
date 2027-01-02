@@ -108,3 +108,11 @@ test('its history keeps every other message, and drops those that hold no words 
     assert.deepEqual(saved, before, 'the engine keeps its own');
     assert.equal(cleanHistory(null), null);
 });
+
+test('tries that failed come back as one failure, and not at all when an answer came', () => {
+    const failed = (errorMessage) => ({ role: 'assistant', content: [], stopReason: 'error', errorMessage });
+    const user = { role: 'user', content: 'hi' };
+    const roles = (messages) => cleanHistory({ messages }).messages.map(({ role, content, failed: isFailed }) => [role, isFailed ? content : null]);
+    assert.deepEqual(roles([user, failed('one'), failed('two')]), [['user', null], ['assistant', 'two']]);
+    assert.deepEqual(roles([user, failed('one'), { role: 'assistant', content: [{ type: 'text', text: 'hello' }] }]), [['user', null], ['assistant', null]]);
+});
