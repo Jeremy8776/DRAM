@@ -22,7 +22,6 @@ export function setupUtilListeners(on) {
         // Ignore buttons/inputs that aren't the main toggle
         if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
         if (e.target.tagName === 'INPUT' && e.target !== toggle) return;
-        if (e.target.closest('.wizard-modal')) return; // Wizard handled separately
 
         // Check if we clicked the switch itself
         const isSwitch = e.target === toggle || e.target.closest('.switch');
@@ -36,7 +35,6 @@ export function setupUtilListeners(on) {
     document.addEventListener('click', async (e) => {
         const trustBtn = e.target.closest('.plugin-trust-btn');
         if (!trustBtn) return;
-        if (trustBtn.closest('.wizard-modal')) return;
 
         const pluginId = trustBtn.dataset.pluginId;
         const nextTrust = String(trustBtn.dataset.nextTrust || '').trim().toLowerCase();
@@ -81,8 +79,6 @@ export function setupUtilListeners(on) {
     // ===== Plugin Toggle Handlers =====
     document.addEventListener('change', async (e) => {
         if (e.target.classList.contains('plugin-toggle')) {
-            // IGNORE if we are in the wizard. The wizard handles its own state.
-            if (e.target.closest('.wizard-modal')) return;
 
             const pluginId = e.target.dataset.pluginId || e.target.dataset.id;
             const pluginName = e.target.dataset.pluginName || pluginId;
@@ -185,7 +181,7 @@ export function setupUtilListeners(on) {
     // ===== Device Action Handlers =====
     document.addEventListener('click', async (e) => {
         const btn = e.target.closest('.btn-approve, .btn-reject, .btn-unpair');
-        if (!btn || e.target.closest('.wizard-modal')) return;
+        if (!btn) return;
 
         const deviceId = btn.dataset.deviceId;
         const deviceName = btn.dataset.deviceName || deviceId;

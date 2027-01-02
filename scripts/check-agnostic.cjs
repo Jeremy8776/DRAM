@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const MAX_MENTIONS = 162;
+const MAX_MENTIONS = 56;
 const BACKEND_NAMES = /openclaw|hermes|opencode|claude[ -]code|codex cli/gi;
 const UI_DIRS = ['src/renderer', 'src/preload', 'resources/renderer'];
 const CODE = /\.(ts|js|cjs|mjs|html)$/;

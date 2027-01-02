@@ -15,6 +15,7 @@ const { UserFile } = await import('../runtime/main/yours/user-file.js');
 const { registerYoursHandlers } = await import('../runtime/main/ipc/yours.js');
 const { allActions, canHaveKeys, findActions, registerActions } = await import('../runtime/renderer/modules/actions.js');
 const { assignKeys, captureKeys, initShortcuts } = await import('../runtime/renderer/modules/shortcuts.js');
+const { state } = await import('../runtime/renderer/modules/state.js');
 const { nextZoom, registerOwnActions } = await import('../runtime/renderer/modules/own-actions.js');
 const { changeFor, unknownNames } = await import('../runtime/renderer/components/settings/shortcuts.js');
 
@@ -161,7 +162,9 @@ test('a part brings its commands, and takes them along when it goes', () => {
 test('DRAM’s own commands have names and keys that the user’s file could hold, each once', () => {
     Object.assign(document, { querySelectorAll: () => [] });
     window.dram = { platform: 'win32', themes: {}, yours: {} };
+    Object.assign(state, { currentSessionId: 'a', sessions: [{ id: 'a', name: 'Here' }, { id: 'b', name: 'The doors' }] });
     registerOwnActions();
+    assert.deepEqual(allActions().filter(({ group }) => group === 'Open chats').map(({ title }) => title), ['The doors'], 'a chat has its own name');
     const own = allActions().filter(canHaveKeys);
     assert.ok(own.length > 20);
     const keys = Object.fromEntries(own.map(({ id, keys: its = null }) => [id, its]));

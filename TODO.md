@@ -123,7 +123,10 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] The size of a hand-over is a guess from the number of letters, and images are only counted.
    - [x] The "Done when" check goes along to the new chat, unless the user unticks it. It does not go along to a review, or to an agent without a folder.
    - [ ] Try a hand-over and a review with live agents, and on macOS and Linux. So far only fake agents on Windows have used them.
-   - [ ] The setup wizard still assumes OpenClaw. It installs OpenClaw without asking when it is not there, so someone who wants another agent gets it too.
+   - [x] The first start is one page that prefers no agent (`first-start.ts`, [docs/FIRST-START.md](docs/FIRST-START.md)). It lists what is on this computer, downloads nothing and asks no server before the user presses a button. The old setup wizard, which installed OpenClaw without asking, is gone.
+     - Chosen for Jeremy, he can change it: the page also took over from the steps for models, fallbacks, plugins, skills and voice, which are all in Settings. It no longer writes `SOUL.md` and other files into the folder that the user chooses, and it no longer copies an old Moltbot or Clawdbot config with its keys.
+     - [x] `npm run dev:fresh` starts DRAM with an empty data folder. It used to delete `~/.openclaw`, uninstall OpenClaw and stop every Electron program.
+     - [ ] Try it by hand on a computer without any agent.
    - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.
    - [x] Agents window, opened from the Agent button above a chat (`agents-window.ts`, `agent-details.ts`, `agent-library.ts`). It shows the agents DRAM has and if they are ready, sets the one for new chats, and adds or removes others.
    - [x] Test an agent before it is added (`acp-probe.ts`): start it, ask what it supports, stop it. No prompt is sent. Only an agent that has just passed can be added, and it is marked as not checked by DRAM.
@@ -143,7 +146,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Agents installed with pnpm 10 are found, and so are downloads that the user gave a shorter name than `tool-windows-x64.exe` (`acp-installed.ts`). The short name counts only when it is part of the agent's id.
    - [ ] Agents installed with bun, yarn, volta or pnpm 11 show as not installed. Their folders must be checked on a real install first.
    - [x] Settings pages that are about the engine itself, such as channels, devices, skills and the gateway, show only when the engine for new chats has them (`pages` in its capabilities, `engine-pages.ts`). A line in the menu says why some are hidden. The Daemon page is gone, because nothing used its switch. The box beside the status light names the agent.
-   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 162 now. Target: 0.
+   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 56 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
    - [x] Themes first: one file of tokens, live preview, reload on save, contrast check, reset (`src/main/themes/`, `docs/THEMES.md`). DRAM's own look is a theme file that is read in the same way. A theme holds colours, font names and two sizes only, each checked. A file with a mistake, or with words that cannot be read, keeps the last good look, also after a restart. All fixed colours are out of the style sheets, and a test keeps them out.
      - [ ] Jeremy has not tried it in the real window yet.
@@ -263,7 +266,7 @@ Each stage is usable on its own. Finish one before starting the next.
 - [x] Remove `engine/runtime.ts`. The bridge now asks the active engine whether it is installed.
 - [x] Background start and quit in `src/main/index.ts` use the selected engine.
 - [ ] Rename `app:discoverOpenClaw` IPC to `app:discoverBackend` with backend-type parameter.
-- [ ] Remove OpenClaw install flow from `ui-loader.ts` onboarding — replace with backend selection step.
+- [x] Remove OpenClaw install flow from `ui-loader.ts` onboarding — replace with backend selection step.
 
 ### UI - Engine settings
 
@@ -340,7 +343,7 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
   - [ ] Convert `src/main` and `src/preload` critical boundary files first.
   - [ ] Keep security tests green through conversion.
 - [ ] Phase 3 (Renderer Core):
-  - [ ] Convert `state`, `socket`, `chat-handler`, `canvas`, `wizard-logic`, `usage-data`.
+  - [ ] Convert `state`, `socket`, `chat-handler`, `canvas`, `usage-data`.
   - [ ] Replace implicit any payload paths.
 - [ ] Phase 4 (Renderer Surface):
   - [ ] Convert listeners/components/settings tabs.

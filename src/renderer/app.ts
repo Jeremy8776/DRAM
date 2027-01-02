@@ -13,7 +13,6 @@ import { loadUiComponents, setProgressCallback } from './modules/ui-loader.js';
 import { refreshElements } from './modules/elements.js';
 import { initRateLimitUI, refreshMainDisplay, updateModelStats } from './modules/rate-limits.js';
 import { initSessionInfo } from './modules/session-info.js';
-import { setupWizardLogic } from './modules/wizard-logic.js';
 import { setupEventListeners, setupIpcListeners, shutdownAllListeners } from './modules/listeners.js';
 import { setupStateBridge } from './modules/state-bridge.js';
 import { initTabs } from './modules/tabs.js';
@@ -97,7 +96,6 @@ async function init() {
   try {
     // Initialize core logic and state links
     loadingScreen.setProgress(5, 'Initializing core logic...');
-    setupWizardLogic();
     setupStateBridge();
     setupIpcListeners();
 
@@ -131,9 +129,6 @@ async function init() {
 
     // Set initial model state from storage
     loadingScreen.setProgress(85, 'Checking AI engine...');
-
-    // Finding and installing the engine is handled by wizard flow in ui-loader.
-    loadingScreen.setProgress(90, 'Preparing onboarding...');
 
     loadingScreen.setProgress(92, 'Loading state...');
     const s: any = await window.dram.storage.getAll();
@@ -276,23 +271,9 @@ async function init() {
       shutdownAllListeners();
     });
 
-    // Check if setup wizard needs to show
-    const setupScreen = document.getElementById('setup-screen');
-    const isWizardVisible = setupScreen && !setupScreen.classList.contains('hidden');
-
-    if (isWizardVisible) {
-      // Wizard is showing - hide loading screen to reveal it
-      loadingScreen.setProgress(100, 'Setup Required');
-      // Small delay to ensure wizard HTML is rendered, then hide loading screen
-      setTimeout(() => {
-        loadingScreen.hide();
-        console.log('App: Loading screen hidden, wizard should be visible');
-      }, 300);
-    } else {
-      // Complete loading and show app
-      loadingScreen.setProgress(100, 'Ready');
-      setTimeout(() => loadingScreen.hide(), 200);
-    }
+    // The first page, if there is one, is below the loading screen.
+    loadingScreen.setProgress(100, 'Ready');
+    setTimeout(() => loadingScreen.hide(), 200);
 
     // Auto-connect if enabled
     const autoConnect = await window.dram.storage.get('settings.autoConnect');
@@ -309,9 +290,3 @@ async function init() {
 }
 
 init();
-
-
-
-
-
-

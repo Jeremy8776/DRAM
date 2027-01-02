@@ -24,11 +24,11 @@ test('every CSS variable that is used is set somewhere', () => {
 });
 
 test('only a theme has colours, so that it changes all of DRAM', () => {
-    // A mask needs any colour that is not see-through, and a QR code is read on white. The set-up page is not in use.
-    const isFine = (name, line) => /mask/.test(line) || (/qr-container|color: #666/.test(line) && name.includes('plugin-config')) || name === 'setup-engine.html';
+    // A mask needs any colour that is not see-through, and a QR code is read on white.
+    const isFine = (name, line) => /mask/.test(line) || (/qr-container|color: #666/.test(line) && name.includes('plugin-config'));
     const colour = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b(?!;?['"]?\))|\b(?:rgba?|hsla?)\(|:\s*(?:white|black)\b/i;
     const found = [...sheets, ...pages].flatMap(({ name, text }) => text.split('\n').filter((line) => colour.test(line) && !isFine(name, line)).map((line) => `${name}: ${line.trim().slice(0, 100)}`));
-    assert.deepEqual(found.filter((line) => !/wizard-steps\.css: background: #fff;/.test(line)), []);
+    assert.deepEqual(found, []);
 });
 
 test('scrollbars are styled in one way, or the system draws its own with arrow buttons', () => {
@@ -47,8 +47,7 @@ test('a theme can change the size of every text and corner', () => {
     // A length of 99 pixels or more makes a shape fully round, and that is no corner.
     const size = /(?:font-size|radius|--text-\w+|--radius[\w-]*)["']?:\s*([^;"]*)/g;
     const isFixed = (value) => /[\d.](?:px|r?em|pt|vw)\b/.test(value.replace(/calc\((?:[\d.]+(?:px|rem)|clamp\([^)]*\)) \* var\(--(?:text|corner)-scale\)\)/g, '').replace(/\b(?:99|\d{3,})px/g, ''));
-    const found = [...sheets, ...pages, { name: 'panel.css', text: readFileSync('src/main/panels/panel.css', 'utf8') }].filter(({ name }) => name !== 'setup-engine.html')
-        .flatMap(({ name, text }) => [...text.matchAll(size)].filter(([, value]) => isFixed(value)).map(([all]) => `${name}: ${all}`));
+    const found = [...sheets, ...pages, { name: 'panel.css', text: readFileSync('src/main/panels/panel.css', 'utf8') }].flatMap(({ name, text }) => [...text.matchAll(size)].filter(([, value]) => isFixed(value)).map(([all]) => `${name}: ${all}`));
     assert.deepEqual(found, []);
     for (const scale of ['text', 'corner']) assert.ok(sheets.some(({ text }) => text.includes(`* var(--${scale}-scale)`)));
 });

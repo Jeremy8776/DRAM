@@ -2,51 +2,14 @@
  * DRAM Desktop - UI Loader
  * Dynamically injects components into the DOM
  */
-import { renderWizard, renderLoadingStep } from '../components/wizard.js';
-import { redactObject } from './logger.js';
+import { openFirstStart } from '../components/first-start.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderSettingsPage } from '../components/settings.js';
 import { renderConnectionPanel } from '../components/connection.js';
 import { renderUsageView } from '../components/usage-view.js';
-import { updateHeroCapabilities } from './renderer.js';
 import { escapeHtml } from './utils.js';
-import { state } from './state.js';
 import { fillSettingsLists } from './settings-lists.js';
-import { getOnboardingComplete, getOnboardingStorageKey } from './onboarding-state.js';
-
-// Fallback data for when engine is not available (fresh install)
-function getFallbackModels() {
-    return [
-        { id: 'claude-3-7-sonnet-latest', name: 'Claude 3.7 Sonnet', provider: 'anthropic' },
-        { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', provider: 'anthropic' },
-        { id: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku', provider: 'anthropic' },
-        { id: 'gpt-4o', name: 'GPT-4o', provider: 'openai' },
-        { id: 'gpt-4o-mini', name: 'GPT-4o Mini', provider: 'openai' },
-        { id: 'gemini-1.5-flash-latest', name: 'Gemini 1.5 Flash', provider: 'google' },
-        { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B', provider: 'groq' },
-        { id: 'ollama/llama3:latest', name: 'Local llama3:latest', provider: 'ollama' }
-    ];
-}
-
-function getFallbackPlugins() {
-    return [
-        { id: 'slack', name: 'Slack', description: 'Slack workspace integration', kind: 'plugin', status: 'unavailable', controllable: false },
-        { id: 'discord', name: 'Discord', description: 'Discord bot integration', kind: 'plugin', status: 'unavailable', controllable: false },
-        { id: 'telegram', name: 'Telegram', description: 'Telegram bot integration', kind: 'plugin', status: 'unavailable', controllable: false },
-        { id: 'whatsapp', name: 'WhatsApp', description: 'WhatsApp via WhatsApp Web', kind: 'plugin', status: 'unavailable', controllable: false },
-        { id: 'signal', name: 'Signal', description: 'Signal messenger integration', kind: 'plugin', status: 'unavailable', controllable: false },
-        { id: 'voice-call', name: 'Voice Call', description: 'Voice call functionality', kind: 'plugin', status: 'unavailable', controllable: false }
-    ];
-}
-
-function getFallbackSkills() {
-    return [
-        { id: 'coding-agent', name: 'Coding Agent', description: 'Code editing and terminal workflows', enabled: false, eligible: false, requirements: ['Engine unavailable'] },
-        { id: 'summarize', name: 'Summarize', description: 'Summarize documents and web content', enabled: false, eligible: false, requirements: ['Engine unavailable'] },
-        { id: 'weather', name: 'Weather', description: 'Fetch weather forecasts and conditions', enabled: false, eligible: false, requirements: ['Engine unavailable'] },
-        { id: 'tmux', name: 'Tmux', description: 'Automate terminal sessions', enabled: false, eligible: false, requirements: ['Engine unavailable'] }
-    ];
-}
+import { getOnboardingComplete } from './onboarding-state.js';
 
 // Progress callback for loading screen
 let onProgress = null;
@@ -58,28 +21,10 @@ function progress(percent, status) {
     if (onProgress) onProgress(percent, status);
 }
 
-// Wrap a promise with a timeout
-function withTimeout(promise, ms, fallback) {
-    return Promise.race([
-        promise,
-        new Promise(resolve => setTimeout(() => resolve(fallback), ms))
-    ]);
-}
-
-async function waitForGatewayConnected(timeoutMs = 10000) {
-    const start = Date.now();
-    while ((Date.now() - start) < timeoutMs) {
-        if (state.connected) return true;
-        await new Promise(resolve => setTimeout(resolve, 200));
-    }
-    return false;
-}
-
 export async function loadUiComponents() {
     const sidebarContainer = document.getElementById('sidebar-container');
     const settingsContainer = document.getElementById('settings-view');
     const connectionContainer = document.getElementById('connection-panel');
-    const setupScreen = document.getElementById('setup-screen');
 
     progress(10, 'Loading sidebar...');
 
@@ -94,47 +39,8 @@ export async function loadUiComponents() {
     progress(20, 'Loading panels...');
     if (connectionContainer) connectionContainer.innerHTML = renderConnectionPanel();
 
-    const settingsData = {
-        models: [],
-        plugins: [],
-        channels: [],
-        skills: [],
-        devices: [],
-        memoryStatus: {},
-        healthChecks: []
-    };
-
-    progress(30, 'Checking configuration...');
-
-    // Check onboarding status early so fresh users do not trigger heavy engine fetches yet.
-    const onboardingComplete = await getOnboardingComplete();
-    const onboardingKey = await getOnboardingStorageKey();
-    const wsPath = await window.dram.storage.get('settings.workspacePath');
-
-    // Check for ANY configured API key (not just Anthropic)
-    const apiKeyAnthropic = await window.dram.storage.get('settings.apiKeyAnthropic');
-    const apiKeyOpenAI = await window.dram.storage.get('settings.apiKeyOpenAI');
-    const apiKeyGoogle = await window.dram.storage.get('settings.apiKeyGoogle');
-    const apiKeyGroq = await window.dram.storage.get('settings.apiKeyGroq');
-    const hasApiKey = !!(apiKeyAnthropic || apiKeyOpenAI || apiKeyGoogle || apiKeyGroq);
-
-    console.log('UI: Onboarding check:', redactObject({ onboardingKey, onboardingComplete, wsPath, hasApiKey }));
-
-    // Show wizard if onboarding incomplete OR workspace path missing.
-    // For fresh users, skip early heavy util fetch and use fallback catalog until setup progresses.
-    const needsWizard = !onboardingComplete || !wsPath;
-
-    if (needsWizard) {
-        settingsData.models = getFallbackModels();
-        settingsData.plugins = getFallbackPlugins();
-        settingsData.skills = getFallbackSkills();
-        console.log('UI: Fresh onboarding mode - using fallback wizard catalog');
-    } else {
-        // `null` shows as "loading". `fillSettingsLists` fills these once the page is there.
-        settingsData.models = null;
-        settingsData.plugins = null;
-        settingsData.skills = null;
-    }
+    // `null` shows as "loading". `fillSettingsLists` fills these once the page is there.
+    const settingsData = { models: null, plugins: null, skills: null, channels: [], devices: [], memoryStatus: {}, healthChecks: [] };
 
     progress(60, 'Rendering settings...');
     if (settingsContainer) {
@@ -147,155 +53,9 @@ export async function loadUiComponents() {
         }
     }
 
-    // Show active skills in hero welcome
-    // updateHeroCapabilities(settingsData.skills);
-
     progress(80, 'Finalizing...');
-
-    if (needsWizard && setupScreen) {
-        console.log('UI: Showing wizard - missing config detected');
-        try {
-            // Step 0: Show "Searching" screen while we check for existing configs
-            setupScreen.innerHTML = renderLoadingStep(
-                'Searching',
-                'Checking for existing configurations...',
-                'Scanning system...'
-            );
-            setupScreen.classList.remove('hidden');
-            setupScreen.style.display = 'flex';
-
-            let startStep = 2;
-            let wizardState = {};
-            let openClawDiscovery = null;
-
-            // Do discovery checks (while showing searching screen)
-            const discoveryStart = Date.now();
-
-            // Look for the engine
-            try {
-                openClawDiscovery = await window.dram.app.discoverOpenClaw();
-                console.log('UI: Engine discovery for wizard:', openClawDiscovery);
-            } catch (err) {
-                console.warn('UI: Engine discovery failed', err);
-            }
-
-            // Check for legacy configs
-            try {
-                const legacyCheck = await window.dram.app.detectLegacyConfig();
-                if (legacyCheck.found) {
-                    startStep = 1;
-                    wizardState = { foundLegacy: true, legacyName: legacyCheck.name };
-                }
-            } catch (err) {
-                console.warn('UI: Legacy check failed', err);
-            }
-
-            // Install the engine if needed
-            if (openClawDiscovery?.needsInstall) {
-                console.log('UI: The engine needs installation');
-
-                // Helper to update progress text
-                const updateProgress = (text) => {
-                    const progressEl = document.getElementById('loading-progress-text');
-                    if (progressEl) {
-                        progressEl.textContent = text;
-                        progressEl.style.display = 'block';
-                    }
-                };
-
-                // Show installing screen
-                setupScreen.innerHTML = renderLoadingStep(
-                    'Installing OpenClaw',
-                    'Setting up AI engine...',
-                    'Starting installation...'
-                );
-
-                await new Promise(r => setTimeout(r, 500));
-                updateProgress('Downloading from npm...');
-
-                const installResult = await window.dram.app.installOpenClaw('latest');
-
-                if (installResult.success) {
-                    updateProgress('Installation complete!');
-                    await new Promise(r => setTimeout(r, 500));
-
-                    // Initialize the engine
-                    updateProgress('Starting engine...');
-                    const initResult = await window.dram.app.initializeEngine();
-                    if (initResult.success) {
-                        console.log('UI: Engine initialized after install');
-                        await new Promise(r => setTimeout(r, 1500));
-
-                        // Look again, now that it is installed
-                        openClawDiscovery = await window.dram.app.discoverOpenClaw();
-                        console.log('UI: Re-discovered after install:', openClawDiscovery);
-
-                        // Connect to the gateway so we can fetch real data
-                        updateProgress('Connecting to AI engine...');
-                        const { connect } = await import('./socket.js');
-                        try {
-                            await connect();
-                            const connected = await waitForGatewayConnected(10000);
-                            if (connected) {
-                                console.log('UI: Connected to gateway after install');
-                            } else {
-                                console.warn('UI: Gateway connection still pending after install; continuing with fallback-capable data load');
-                            }
-                        } catch (connErr) {
-                            console.warn('UI: Connection attempt failed:', connErr.message);
-                        }
-
-                        // Reload real data from the engine (now connected)
-                        updateProgress('Loading AI models...');
-                        if (window.dram.util) {
-                            const results = await Promise.allSettled([
-                                withTimeout(window.dram.util.getModels({ force: true }), 10000, []),
-                                withTimeout(window.dram.util.getPlugins(), 10000, []),
-                                withTimeout(window.dram.util.getSkills(), 10000, [])
-                            ]);
-                            settingsData.models = results[0].status === 'fulfilled' ? (results[0].value || []) : [];
-                            settingsData.plugins = results[1].status === 'fulfilled' ? (results[1].value || []) : [];
-                            settingsData.skills = results[2].status === 'fulfilled' ? (results[2].value || []) : [];
-                            console.log('UI: Loaded real data after install:', {
-                                models: settingsData.models.length,
-                                plugins: settingsData.plugins.length,
-                                skills: settingsData.skills.length
-                            });
-                        }
-                    }
-                } else {
-                    console.error('UI: Engine installation failed:', installResult.error);
-                }
-            }
-
-            // Ensure minimum "searching" time for UX
-            const discoveryTime = Date.now() - discoveryStart;
-            const minSearchTime = 1500;
-            if (discoveryTime < minSearchTime) {
-                console.log('UI: Waiting', minSearchTime - discoveryTime, 'ms');
-                await new Promise(r => setTimeout(r, minSearchTime - discoveryTime));
-            }
-
-            // Now show the actual first step using centralized logic
-            console.log('UI: Launching wizard logic for step', startStep);
-            if (typeof window.showDramWizardStep === 'function') {
-                window.showDramWizardStep(startStep);
-            } else {
-                console.error('UI: Wizard logic not available, falling back to manual render');
-                const wizardHtml = renderWizard(startStep, settingsData.models, wizardState, settingsData.plugins, settingsData.skills, false, openClawDiscovery);
-                setupScreen.innerHTML = wizardHtml;
-            }
-            console.log('UI: Wizard displayed');
-        } catch (err) {
-            console.error('UI: Failed to render wizard:', err);
-        }
-    } else {
-        if (setupScreen) {
-            setupScreen.classList.add('hidden');
-            setupScreen.style.display = 'none';
-        }
-        void fillSettingsLists();
-    }
+    void fillSettingsLists();
+    if (!await getOnboardingComplete()) void openFirstStart();
 
     progress(90, 'Ready');
     console.log('UI Components injected');

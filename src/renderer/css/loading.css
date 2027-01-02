@@ -11,7 +11,7 @@
     background: var(--bg-deep);
     display: flex;
     flex-direction: column;
-    z-index: 9998; /* Below wizard (9999) but above app */
+    z-index: 9998; /* Above the first page and the app */
     transition: opacity 0.4s ease, visibility 0.4s ease;
 }
 

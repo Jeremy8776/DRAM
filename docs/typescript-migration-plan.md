@@ -88,7 +88,7 @@ Exit criteria:
 
 Scope:
 - Convert renderer core modules first:
-  - `state`, `elements`, `socket`, `chat-handler`, `canvas`, `wizard-logic`, `usage-data`.
+  - `state`, `elements`, `socket`, `chat-handler`, `canvas`, `usage-data`.
 - Introduce typed stores and event payloads.
 - Remove implicit globals and untyped DOM access patterns.
 

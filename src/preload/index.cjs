@@ -317,30 +317,19 @@ const dramApi = {
         getInfo: () => safeInvoke('app:getInfo'),
         getPath: (name) => safeInvoke('app:getPath', name),
         newWindow: (options) => safeInvoke('app:newWindow', options),
-        detectLegacyConfig: () => safeInvoke('app:detectLegacyConfig'),
-        migrateLegacyConfig: (config) => safeInvoke('app:migrateLegacyConfig', config),
         // OpenClaw Discovery & Management
         discoverOpenClaw: () => safeInvoke('openclaw:discover'),
         installOpenClaw: (version) => safeInvoke('openclaw:install', version),
-        initializeEngine: () => safeInvoke('openclaw:initializeEngine'),
         getOpenClawVersions: () => safeInvoke('openclaw:getVersions'),
-        readOpenClawConfig: () => safeInvoke('openclaw:readConfig'),
-        writeOpenClawConfig: (config) => safeInvoke('openclaw:writeConfig', config),
         createOpenClawBackup: () => safeInvoke('openclaw:createBackup'),
         listOpenClawBackups: () => safeInvoke('openclaw:listBackups'),
-        restoreOpenClawBackup: (backupPath) => safeInvoke('openclaw:restoreBackup', backupPath),
-        onOpenClawConfigChange: (callback) => {
-            const handler = (event, data) => callback(data);
-            ipcRenderer.on('openclaw:configChanged', handler);
-            return () => ipcRenderer.removeListener('openclaw:configChanged', handler);
-        }
+        restoreOpenClawBackup: (backupPath) => safeInvoke('openclaw:restoreBackup', backupPath)
     },
     fs: {
         read: (filePath) => safeInvoke('fs:read', filePath),
         write: (filePath, content) => safeInvoke('fs:write', filePath, content),
         list: (dirPath) => safeInvoke('fs:list', dirPath),
-        openWorkspace: () => safeInvoke('fs:openWorkspace'),
-        initWorkspace: (workspacePath) => safeInvoke('fs:initWorkspace', workspacePath)
+        openWorkspace: () => safeInvoke('fs:openWorkspace')
     },
     canvas: {
         getStatus: () => safeInvoke('canvas:getStatus'),

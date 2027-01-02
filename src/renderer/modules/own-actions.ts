@@ -2,6 +2,7 @@
 import { layoutChange, ZOOM } from '../../shared/layout.js';
 import { SKILL_SHAPE } from '../../shared/reply-proposals.js';
 import { showAgents } from '../components/agents-window.js';
+import { openFirstStart } from '../components/first-start.js';
 import { askMemoryLine } from '../components/memory-dialog.js';
 import { putInMessage } from '../components/message-box.js';
 import { showPalette } from '../components/palette.js';
@@ -62,7 +63,7 @@ const chats = (): Action[] => {
         { id: 'compare', title: 'Compare two agents', group: 'Chat', ...pressing('.chat-bar-compare', showChat) },
         { id: 'hand-over', title: 'Hand over or review', group: 'Chat', words: 'agent', ...pressing('.chat-bar-handover', showChat) },
         { id: 'bring-back', title: 'Bring back the work', group: 'Chat', words: 'separate copy worktree', ...pressing('.chat-bar-bring-back', showChat) },
-        ...state.sessions.filter(({ id }) => id !== state.currentSessionId).map(({ id, title }): Action => ({ id: `chat:${id}`, title: title || 'Chat', group: 'Open chats', run: () => { showChat(); switchTab(id); } }))
+        ...state.sessions.filter(({ id }) => id !== state.currentSessionId).map(({ id, name }): Action => ({ id: `chat:${id}`, title: name || 'Chat', group: 'Open chats', run: () => { showChat(); switchTab(id); } }))
     ];
 };
 
@@ -72,6 +73,7 @@ const places = (): Action[] => [
     { id: 'show-memory', title: 'One brain', group: 'Go to', keys: 'Ctrl+3', words: 'memory rules skills tools mcp', ...pressing('#btn-show-memory') },
     { id: 'show-settings', title: 'Settings', group: 'Go to', keys: 'Ctrl+,', ...pressing('#btn-show-settings') },
     { id: 'show-agents', title: 'Agents', group: 'Go to', words: 'engine backend add', run: () => showAgents() },
+    { id: 'first-start', title: 'Choose an agent and a folder', group: 'Go to', words: 'first page start set up setup wizard onboarding', run: () => openFirstStart(false) },
     { id: 'chat-list', title: 'Show or hide the list of chats', group: 'Go to', keys: 'Ctrl+B', ...pressing('#btn-chat-list', showChat) },
     { id: 'voice', title: 'Talk', group: 'Go to', words: 'voice microphone', ...pressing('#btn-voice-toggle', showChat) },
     // A page that the engine in use does not have is hidden in the menu of Settings, and so it is not here.

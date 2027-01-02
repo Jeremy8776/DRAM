@@ -50,7 +50,7 @@ export function setupApiKeyListeners() {
         // Save Key button clicked
         if (e.target.classList.contains('btn-save-key')) {
             const id = e.target.dataset.target;
-            // Ignore wizard/save buttons that are not API-key settings fields.
+            // Ignore save buttons that are not API-key settings fields.
             // They reuse .btn-save-key for separate flows.
             const keyMap = {
                 'setting-key-anthropic': 'settings.apiKeyAnthropic',
@@ -483,7 +483,7 @@ async function refreshOpenClawVersion() {
     if (display) {
         try {
             const discovery = await window.dram.app.discoverOpenClaw();
-            if (discovery.found) {
+            if (discovery.installed) {
                 display.textContent = `v${discovery.version || 'unknown'} (${discovery.source})`;
             } else {
                 display.textContent = 'Not installed';

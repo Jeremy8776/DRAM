@@ -61,7 +61,7 @@ const CHECKS_KEY = 'doneChecks';
 /** Old copies are removed when DRAM has started and has time. */
 const CLEAN_UP_AFTER_MS = 60_000;
 
-/** The workspace from Settings, or the folder the setup wizard suggests. */
+/** The workspace from Settings, or `Documents/DRAM`. */
 async function getWorkingFolder(stateManager): Promise<string> {
   const chosen = stateManager.get('settings.workspacePath');
   if (typeof chosen === 'string' && path.isAbsolute(chosen)) {

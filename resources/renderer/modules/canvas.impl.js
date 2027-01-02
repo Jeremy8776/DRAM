@@ -93,7 +93,6 @@ const LANGUAGE_BY_EXTENSION = {
     '.txt': 'text'
 };
 const KNOWN_CANVAS_ASSET_MAP = Object.freeze({
-    'wizard-logic.impl.js': 'modules/wizard-logic.js',
     'elements.js': 'modules/elements.js',
     'renderer.js': 'modules/renderer.js',
     'errors.js': 'modules/errors.js',
@@ -103,7 +102,6 @@ const KNOWN_CANVAS_ASSET_MAP = Object.freeze({
     'model-capabilities.js': 'modules/model-capabilities.js',
     'chat-handler.js': 'modules/chat-handler.js',
     'logger.js': 'modules/logger.js',
-    'wizard.js': 'modules/wizard.js',
     'dialog.js': 'components/dialog.js'
 });
 const WINDOWS_RESERVED_NAMES = new Set([

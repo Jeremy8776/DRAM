@@ -109,16 +109,14 @@ DRAM does not replace [OpenClaw][openclaw-repo]. It runs as a desktop layer that
 ### Existing [OpenClaw][openclaw-repo] User
 
 1. Launch DRAM.
-2. DRAM discovers [OpenClaw][openclaw-repo] and existing config.
-3. User confirms adoption of settings.
-4. DRAM uses the same engine/config without breaking CLI workflow.
+2. Choose [OpenClaw][openclaw-repo] on the first page.
+3. DRAM uses the same engine and config, and your CLI workflow goes on as before.
 
 ### New User
 
 1. Launch DRAM.
-2. Follow first-run setup.
-3. Configure model/provider credentials.
-4. Start chatting with local desktop controls.
+2. Choose one of the agents on your computer, find another one, or add a model server. DRAM downloads nothing before you say so.
+3. Choose the folder that new chats work in, and press **Start**. See [the first start](docs/FIRST-START.md).
 
 ## Screenshots
 
@@ -138,7 +136,7 @@ Click any image to open full size.
 
 - Node.js 22.12+
 - npm 9+
-- [OpenClaw][openclaw-repo] available (or installable by your setup flow)
+- An agent or a model server to talk to. DRAM can find or get one after you start it.
 
 ### Install and Run
 

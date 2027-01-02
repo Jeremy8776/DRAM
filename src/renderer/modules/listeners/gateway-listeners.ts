@@ -11,6 +11,7 @@ import { endTurns } from '../turns.js';
 import { updateConnectionUI } from '../connection-ui.js';
 import { humanizeError } from '../errors.js';
 import { getOnboardingComplete } from '../onboarding-state.js';
+import { openFirstStart } from '../../components/first-start.js';
 
 let connectionRetries = 0;
 let retryTimeoutId = null;
@@ -57,18 +58,7 @@ export function setupGatewayListeners(on) {
 
     const btnLaunch = document.getElementById('btn-launch-gateway');
     on(btnLaunch, 'click', async () => {
-        const onboardingComplete = await getOnboardingComplete();
-        const wsPath = await window.dram.storage.get('settings.workspacePath');
-
-        if (!onboardingComplete || !wsPath) {
-            const { wizardState } = await import('../wizard.js');
-            const startStep = wizardState.foundLegacy ? 1 : 2;
-
-            if (typeof window.showDramWizardStep === 'function') {
-                window.showDramWizardStep(startStep);
-            }
-            return;
-        }
+        if (!await getOnboardingComplete()) return openFirstStart();
 
         if (state.gatewayRunning && !state.connected) {
             updateConnectionUI('connecting');

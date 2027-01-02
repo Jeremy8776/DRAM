@@ -1,0 +1,75 @@
+/* The first page (components/first-start.ts). It covers all of DRAM. Dialogs that it opens come after it in the page. */
+
+#setup-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 9990;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--bg-base);
+}
+
+#setup-screen.hidden {
+    display: none;
+}
+
+/* The window is moved here. */
+.setup-drag-region {
+    flex-shrink: 0;
+    width: 100%;
+    height: 48px;
+    -webkit-app-region: drag;
+}
+
+.first-start {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: 560px;
+    padding: 24px;
+    margin: auto;
+}
+
+.first-start:focus-visible {
+    outline: none;
+}
+
+.first-start :is(h1, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.first-start-title {
+    font-size: calc(22px * var(--text-scale));
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.first-start-about {
+    font-size: calc(14px * var(--text-scale));
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.first-start .agents-note:empty,
+.first-start-list[hidden] {
+    display: none;
+}
+
+.first-start-folder {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.first-start-folder .handover-kind-words {
+    flex: 1 1 240px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

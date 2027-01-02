@@ -4,7 +4,6 @@ import path from 'path';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
 import os from 'os';
-import chokidar from 'chokidar';
 
 const execAsync = promisify(exec);
 const WINDOWS_HIDE = process.platform === 'win32';
@@ -16,14 +15,6 @@ const normalizeJsonSource = (value: unknown) => {
   return text;
 };
 const parseJson = (value: unknown) => JSON.parse(normalizeJsonSource(value));
-
-export function debounce(fn, wait) {
-  let timeout;
-  return function (...args) {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => fn.apply(this, args), wait);
-  };
-}
 
 export const quoteForCmd = (arg) => {
   const str = String(arg ?? '');
@@ -146,76 +137,22 @@ export const NPM_GLOBAL_PATHS = [
 ];
 
 export class OpenClawManager {
-  windowManager: any;
   debugLog: (...args: any[]) => void;
-  configWatcher: any;
-  lastConfigMtime: number | null;
-  discoveryCache: any;
   configPath: string | null;
   installPromise: Promise<any> | null;
 
-  constructor(windowManager, debugLog) {
-    this.windowManager = windowManager;
+  constructor(debugLog) {
     this.debugLog = debugLog;
-    this.configWatcher = null;
-    this.lastConfigMtime = null;
-    this.discoveryCache = null;
     this.configPath = null;
     this.installPromise = null;
   }
 
+  /** What the interface may know. The config itself stays out of it, because it can hold the user's keys. */
   async discover() {
-    this.debugLog('[OpenClaw] Starting discovery...');
-    const result = {
-      found: false,
-      installed: false,
-      cliPath: null,
-      configPath: null,
-      configDir: null,
-      version: null,
-      npmRoot: null,
-      source: null,
-      config: null,
-      needsInstall: false
-    };
-    const cliCheck = await this._findCli();
-    if (cliCheck.found) {
-      result.installed = true;
-      result.cliPath = cliCheck.path;
-      result.source = cliCheck.source;
-      result.version = cliCheck.version;
-      this.debugLog('[OpenClaw] CLI found:', cliCheck.path, 'source:', cliCheck.source, 'version:', result.version);
-    }
-    const configInfo = await this._findConfig();
-    if (configInfo) {
-      result.configPath = configInfo.path;
-      result.configDir = configInfo.dir;
-      result.config = configInfo.content;
-      this.configPath = configInfo.path;
-      this.debugLog('[OpenClaw] Config found:', configInfo.path);
-      const hasUserConfig = this._hasMeaningfulConfig(configInfo.content);
-      if (hasUserConfig) {
-        result.found = true;
-        this.debugLog('[OpenClaw] Config has user settings, marking as found');
-      } else {
-        this.debugLog('[OpenClaw] Config exists but is empty/default, not marking as found');
-      }
-    }
-    if (result.source === 'global' && result.found) {
-      this.debugLog('[OpenClaw] Global OpenClaw with config - showing detection');
-      result.needsInstall = false;
-    } else if (result.source === 'global' && !result.found) {
-      this.debugLog('[OpenClaw] Global OpenClaw but empty config - fresh install');
-      result.needsInstall = false;
-    } else if (!result.installed) {
-      this.debugLog('[OpenClaw] Not found - needs install');
-      result.needsInstall = true;
-    }
-    if (result.configPath) {
-      this._startConfigWatcher(result.configPath);
-    }
-    this.discoveryCache = result;
-    return result;
+    const cli = await this._findCli();
+    this.configPath = await this._findConfig();
+    this.debugLog('[OpenClaw] Discovery:', { cli: cli.path, version: cli.version, config: this.configPath });
+    return { installed: cli.found, source: cli.source, version: cli.version };
   }
 
   async _findCli() {
@@ -324,90 +261,13 @@ export class OpenClawManager {
     return { found: true, path: selected.path, source: selected.source, version: selected.version };
   }
 
-  async _findConfig() {
+  async _findConfig(): Promise<string | null> {
     for (const pathFn of CONFIG_PATHS) {
       const configPath = resolveConfigCandidate(pathFn());
-      if (!configPath) continue;
-      try {
-        const stats = await fs.stat(configPath);
-        if (stats.isFile()) {
-          const content = await fs.readFile(configPath, 'utf-8');
-          const parsed = parseJson(content);
-          this.lastConfigMtime = stats.mtimeMs;
-          return {
-            path: configPath,
-            dir: path.dirname(configPath),
-            content: parsed,
-            modified: stats.mtime
-          };
-        }
-      } catch {
-        void 0;
-      }
+      if (configPath && (await fs.stat(configPath).catch(() => null))?.isFile()) return configPath;
     }
     return null;
   }
-
-  _hasMeaningfulConfig(config) {
-    if (!config || typeof config !== 'object') return false;
-    let model = config.agents?.defaults?.model?.primary || '';
-    if (model.includes('/')) {
-      model = model.split('/')[1];
-    }
-    const workspace = config.agents?.defaults?.workspace;
-    const plugins = config.plugins?.entries;
-    const gatewayPort = config.gateway?.port;
-    this.debugLog('[OpenClaw] Checking config - model:', model, 'workspace:', workspace, 'plugins:', plugins ? Object.keys(plugins).length : 0, 'port:', gatewayPort);
-    const defaultModels = ['claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest'];
-    const hasCustomModel = model && !defaultModels.includes(model);
-    const hasCustomWorkspace = workspace &&
-      !workspace.toLowerCase().includes('documents') &&
-      !workspace.toLowerCase().includes('dram');
-    const hasPlugins = plugins && Object.keys(plugins).length > 0;
-    const hasGatewayConfig = !!gatewayPort && Number(gatewayPort) !== 18789;
-    const result = hasCustomModel || hasCustomWorkspace || hasPlugins || hasGatewayConfig;
-    this.debugLog('[OpenClaw] Config check result:', { hasCustomModel, hasCustomWorkspace, hasPlugins, hasGatewayConfig, result });
-    return result;
-  }
-
-  _startConfigWatcher(configPath) {
-    if (this.configWatcher) {
-      this.configWatcher.close();
-    }
-    try {
-      const watcher = chokidar.watch(configPath, {
-        persistent: true,
-        ignoreInitial: true,
-        ignorePermissionErrors: true
-      });
-      watcher.on('change', async () => {
-        this.debugLog('[OpenClaw] Config file changed externally');
-        await this._handleConfigChange();
-      });
-      watcher.on('error', (err: any) => {
-        this.debugLog('[OpenClaw] Watcher error:', err.message);
-      });
-      this.configWatcher = watcher;
-      this.debugLog('[OpenClaw] Started watching config (chokidar):', configPath);
-    } catch (err: any) {
-      this.debugLog('[OpenClaw] Failed to start chokidar watcher:', err.message);
-    }
-  }
-
-  _handleConfigChange = debounce(async () => {
-    try {
-      const configInfo = await this._findConfig();
-      if (configInfo) {
-        this.windowManager.sendToRenderer('openclaw:configChanged', {
-          config: configInfo.content,
-          modified: configInfo.modified
-        });
-        this.debugLog('[OpenClaw] Config change broadcasted to renderer');
-      }
-    } catch (err: any) {
-      this.debugLog('[OpenClaw] Error handling config change:', err.message);
-    }
-  }, 500);
 
   async install(version = 'latest', onProgress = null) {
     if (this.installPromise) {
@@ -455,7 +315,6 @@ export class OpenClawManager {
         if (code === 0) {
           this.debugLog('[OpenClaw] Installation successful');
           if (onProgress) onProgress({ status: 'complete', message: 'Installation complete', percent: 100 });
-          this.discoveryCache = null;
           resolve({ success: true, message: 'OpenClaw installed successfully' });
         } else {
           this.debugLog('[OpenClaw] Installation failed:', stderr);
@@ -487,32 +346,6 @@ export class OpenClawManager {
       this.debugLog('[OpenClaw] Failed to get versions:', err.message);
       return [];
     }
-  }
-
-  async readConfig() {
-    if (!this.configPath) {
-      const discovery = await this.discover();
-      if (!discovery.configPath) {
-        throw new Error('No OpenClaw config found');
-      }
-    }
-    const content = await fs.readFile(this.configPath, 'utf-8');
-    return parseJson(content);
-  }
-
-  async writeConfig(config) {
-    if (!this.configPath) {
-      const configDir = path.join(os.homedir(), '.openclaw');
-      await fs.mkdir(configDir, { recursive: true });
-      this.configPath = path.join(configDir, 'openclaw.json');
-    }
-    await fs.writeFile(
-      this.configPath,
-      JSON.stringify(config, null, 2),
-      'utf-8'
-    );
-    this.debugLog('[OpenClaw] Config written to:', this.configPath);
-    return true;
   }
 
   async createBackup() {
@@ -549,15 +382,10 @@ export class OpenClawManager {
     if (!this.configPath) {
       throw new Error('No config location set');
     }
+    // Only a backup that DRAM made, because this replaces the config.
+    if (!(await this.listBackups()).some((backup) => backup.path === backupPath)) throw new Error('This is not a backup of the config.');
     await fs.copyFile(backupPath, this.configPath);
     this.debugLog('[OpenClaw] Restored from backup:', backupPath);
     return { success: true };
-  }
-
-  dispose() {
-    if (this.configWatcher) {
-      this.configWatcher.close();
-      this.configWatcher = null;
-    }
   }
 }

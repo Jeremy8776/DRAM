@@ -19,7 +19,6 @@ import { registerAppHandlers } from './ipc/app.js';
 import { registerUtilHandlers } from './ipc/util.js';
 import { registerFsHandlers } from './ipc/fs.js';
 import { registerWindowHandlers } from './ipc/window.js';
-import { registerMigrationHandlers } from './ipc/migration.js';
 import { registerAgentHandlers } from './ipc/agents.js';
 import { registerChatHandlers } from './ipc/chats.js';
 import { registerCompareHandlers } from './ipc/compare.js';
@@ -70,7 +69,6 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerUtilHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerFsHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerWindowHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
-  registerMigrationHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerCanvasHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerOpenClawHandlers(ipc, stateManager, windowManager, debugLog);
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
