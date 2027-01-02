@@ -295,7 +295,7 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 ## P1 - Quality Gates
 
 - [x] All tests, lint with no warnings, typecheck, file sizes and the agnostic interface pass on this computer and in CI on Linux (02/01/2027), and CI requires them. One run reports every test file that fails.
-  - [x] On Linux, 848 tests pass, with a virtual screen for the ones that open a window and Electron's sandbox on: panels and their walls, the first start, agents and how they are added, chats, copies and undo, separate copies, tool servers, keys, skills, memory and themes. They use fake agents and a fake npm.
+  - [x] On Linux, 856 tests pass, with a virtual screen for the ones that open a window and Electron's sandbox on: panels and their walls, the first start, agents and how they are added, chats, copies and undo, separate copies, tool servers, keys, skills, memory and themes. They use fake agents and a fake npm.
   - [ ] On Linux, 9 tests do not run: 7 are only about Windows, and 2 need an engine that comes with DRAM. CI has no keyring, so keeping a key with a real one has not been tried there. Nothing has run on macOS.
 - [x] `npm run check:pretag` runs every check before a tag, and `docs/release.md` says what to do when a release fails.
 - [x] ~~Installer coverage:~~
