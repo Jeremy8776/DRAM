@@ -3,12 +3,13 @@
  * never starts anything.
  *
  * The registry names a package or a download, not the command a user ends up with:
- * - npm and pnpm: the installed package itself names its command, so a match is certain.
+ * - npm, pnpm and bun: the installed package itself names its command, so a match is certain.
  * - Everything else: a program on the PATH with the expected name. Another product can have the same
  *   name, so show the user the full path before running it.
  *
- * shortcut: the global folders of npm and pnpm 10 only. Packages installed globally with bun, yarn or volta
- * live elsewhere and show as not installed. Add their folders once they are checked on a real install.
+ * shortcut: the folders of pnpm 11 and bun come from their public docs, and not from a real install. A wrong one finds
+ * nothing. Packages installed globally with yarn or volta show as not installed, because their docs do not say where
+ * those are. Add them once they are checked on a real install.
  */
 import fs from 'fs/promises';
 import path from 'path';
@@ -52,17 +53,27 @@ export async function findPackageProgram(modules: string, packageName: string, c
   }
 }
 
+/** pnpm 11 puts each install in a folder of its own, with a name made from what is in it. The 11 is its layout. */
+async function pnpmGroups(folder: string): Promise<string[]> {
+  const root = path.join(folder, '..', 'global', 'v11');
+  const names = path.basename(folder) === 'bin' ? await fs.readdir(root).catch(() => []) : [];
+  return names.map((name) => path.join(root, name, 'node_modules'));
+}
+
 /** Where the packages can be whose commands are in this folder of the PATH. */
-const modulesOf = (folder: string): string[] => [
+const modulesOf = async (folder: string): Promise<string[]> => [
   // npm puts commands beside `node_modules` on Windows, and in `bin` beside `lib` elsewhere.
   process.platform === 'win32' ? path.join(folder, 'node_modules') : path.join(folder, '..', 'lib', 'node_modules'),
   // pnpm 10 puts commands in its home folder. The 5 is the version of its layout, not of pnpm.
-  path.join(folder, 'global', '5', 'node_modules')
+  path.join(folder, 'global', '5', 'node_modules'),
+  // bun has `~/.bun/bin` and `~/.bun/install/global`.
+  path.join(folder, '..', 'install', 'global', 'node_modules'),
+  ...await pnpmGroups(folder)
 ];
 
 async function findNpmProgram(packageName: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   for (const folder of pathFolders(env)) {
-    for (const modules of modulesOf(folder)) {
+    for (const modules of await modulesOf(folder)) {
       const program = await findPackageProgram(modules, packageName, folder);
       if (program) return program;
     }

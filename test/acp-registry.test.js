@@ -168,6 +168,26 @@ test('a package from pnpm is found too, in the folders that pnpm 10 makes', asyn
     assert.deepEqual(await findInstalled(agent, { PATH: home }), { program, args: [], env: {}, match: 'package' });
 });
 
+/** Installs the package, then its command, and looks for it after each. */
+async function findIn(modules, commands) {
+    await fs.mkdir(path.join(modules, '@scope', 'sample'), { recursive: true });
+    await fs.mkdir(commands, { recursive: true });
+    await fs.writeFile(path.join(modules, '@scope', 'sample', 'package.json'), JSON.stringify({ name: '@scope/sample', bin: { smp: 'cli.js' } }));
+    const agent = agentWith({ npx: { package: '@scope/sample' } });
+    const before = await findInstalled(agent, { PATH: commands });
+    const program = await addProgram(commands, 'smp');
+    return { before, isFound: (await findInstalled(agent, { PATH: commands }))?.program === program };
+}
+
+test('a package from pnpm 11 or bun is found in the folders that their docs name', async (t) => {
+    const home = await tempFolder(t);
+    await fs.mkdir(path.join(home, 'pnpm', 'global', 'v11', 'other-group'), { recursive: true });
+    const found = { before: null, isFound: true };
+    assert.deepEqual(await findIn(path.join(home, 'pnpm', 'global', 'v11', 'a1b2', 'node_modules'), path.join(home, 'pnpm', 'bin')), found);
+    assert.deepEqual(await findIn(path.join(home, '.bun', 'install', 'global', 'node_modules'), path.join(home, '.bun', 'bin')), found);
+    assert.deepEqual(await findIn(path.join(home, 'x', 'global', 'v11', 'a1b2', 'node_modules'), path.join(home, 'x', 'tools')), { before: null, isFound: false }, 'only beside a folder called bin');
+});
+
 test('a download whose name has the platform is found by its short name', async (t) => {
     assert.deepEqual(namesOf('./duo-windows-x64-baseline.exe', 'gitlab-duo'), ['duo-windows-x64-baseline', 'duo']);
     assert.deepEqual(namesOf('./pool-darwin-arm64', 'poolside'), ['pool-darwin-arm64', 'pool']);
