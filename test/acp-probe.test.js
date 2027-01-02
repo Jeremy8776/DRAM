@@ -59,9 +59,23 @@ test('an agent that needs a sign-in passes, with its own words on how', async (t
     const report = await probe(t, { capabilities, authMethods, authState: 'unauthenticated' }, {}, ['initialize', 'auth/status']);
     assert.equal(report.needsSignIn, true);
     assert.equal(report.reopens, 'silent');
-    assert.deepEqual(report.signIn, [{ name: 'Web login', description: 'Opens a page' }, { name: 'key', description: '' }]);
+    assert.deepEqual(report.signIn, [{ name: 'Web login', description: 'Opens a page', id: 'web' }, { name: 'key', description: '', id: 'key' }]);
     assert.equal(signInText(report.signIn), 'It offers: Web login (Opens a page); key. Sign in there, then try again.');
     assert.ok(!JSON.stringify(report).includes('example.com'), 'the account is not kept');
+});
+
+test('the agent signs the user in, in the way that they picked', async (t) => {
+    const authMethods = [{ id: 'web', name: 'Web' }, { id: 'env', name: 'Key', type: 'env_var' }, { id: 'tty', name: 'Terminal', type: 'terminal' }];
+    const asked = ['initialize', 'authenticate'];
+    const capabilities = { auth: { status: {} } };
+    const report = await probe(t, { authMethods, capabilities, authState: 'unauthenticated' }, { signInWith: 'web' }, [...asked, 'auth/status']);
+    assert.deepEqual([report.needsSignIn, report.signIn.map(({ id }) => id)], [false, ['web', undefined, undefined]]);
+    assert.equal((await probe(t, { authMethods }, { signInWith: 'web' }, asked)).needsSignIn, false, 'one that cannot be asked');
+    for (const other of ['env', 'gone']) await assert.rejects(probe(t, { authMethods }, { signInWith: other }), /does not offer this way/);
+    await assert.rejects(probe(t, { authMethods, refuses: true }, { signInWith: 'web' }, asked), /The page was closed/);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 1000);
+    await assert.rejects(probe(t, { authMethods, waits: true }, { signInWith: 'web', signal: controller.signal }, asked), /The sign-in was stopped/);
 });
 
 test('the user can stop the test', async (t) => {

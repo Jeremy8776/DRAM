@@ -413,7 +413,7 @@ export class AcpBackend implements GatewayEngine {
 
   private explain(err: any): string {
     return err.code === AUTH_REQUIRED
-      ? `${this.name} needs you to sign in. ${this.running?.signIn || 'Set it up in its own app or terminal, then try again.'} (${err.message})`
+      ? `${this.name} needs you to sign in. For an agent that you added, press Agent above the chat, and then its name. ${this.running?.signIn || 'Set it up in its own app or terminal, then try again.'} (${err.message})`
       : err.message;
   }
 

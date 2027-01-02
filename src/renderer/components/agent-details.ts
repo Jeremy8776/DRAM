@@ -5,8 +5,8 @@
  * - The full command and its folder are on screen before anything starts.
  * - A download has its own question, with the address and the size. A test never downloads.
  */
-import type { AgentLaunch, AgentReport, AgentSourceInfo, AgentTarget, KnownAgent, PublicAgent } from '../../shared/types/agents.js';
-import { commandText, newerText, notFoundText, plainError, reportRows, SHARED_DATA_TEXT, sizeText, TEST_TEXT } from '../modules/agent-text.js';
+import type { AgentLaunch, AgentReport, AgentSourceInfo, AgentTarget, KnownAgent, PublicAgent, SignInWay } from '../../shared/types/agents.js';
+import { commandText, newerText, notFoundText, plainError, reportRows, SHARED_DATA_TEXT, SIGN_IN_ELSEWHERE, SIGN_IN_TEXT, sizeText, TEST_TEXT } from '../modules/agent-text.js';
 import { add } from './dialog-utils.js';
 
 /** What a page of the window may ask of the window itself. */
@@ -181,13 +181,39 @@ export function showOffer(page: AgentsPage, offer: PublicAgent): void {
 
 // ---- An agent that DRAM has ------------------------------------------------
 
-export function showKnown(page: AgentsPage, { name, added }: KnownAgent): void {
+function offerSignIn(page: AgentsPage, body: HTMLElement, { id, name }: KnownAgent, facts: HTMLElement, ways: SignInWay[]): void {
+    add(body, 'h4', 'agents-heading', 'Sign in');
+    const steps = makeSteps(body);
+    const able = ways.filter((way) => way.id !== undefined);
+    if (able.length === 0) return steps.say(SIGN_IN_ELSEWHERE);
+    const show = (text = SIGN_IN_TEXT, tone: '' | 'good' | 'bad' = '') => {
+        steps.clear();
+        steps.say(text, tone);
+        for (const way of able) steps.button(able.length === 1 ? 'Sign in' : way.name, 'yes', () => signIn(way));
+    };
+    const signIn = async (way: SignInWay) => {
+        try {
+            const report = await runJob(page, steps, `${name} is signing you in. Look at your browser. This window waits for 10 minutes.`, () => api().signIn(id, way.id!));
+            facts.replaceChildren();
+            addRows(facts, reportRows(report));
+            show(report.needsSignIn ? `${name} says that it still needs a sign-in.` : `You are signed in. If an open chat still asks for it, restart DRAM.`, report.needsSignIn ? 'bad' : 'good');
+        } catch (err) {
+            show(plainError(err), 'bad');
+        }
+    };
+    show();
+}
+
+export function showKnown(page: AgentsPage, agent: KnownAgent): void {
+    const { name, added } = agent;
     if (!added) return;
     const body = page.begin(name);
     add(body, 'p', 'agents-warning', 'Added by you, not checked by DRAM.');
     addCommand(body, added.launch);
     add(body, 'h4', 'agents-heading', 'What the test found');
-    addRows(body, reportRows(added.report));
+    const facts = add(body, 'div', '');
+    addRows(facts, reportRows(added.report));
+    if (added.report.signIn.length > 0) offerSignIn(page, body, agent, facts, added.report.signIn);
 }
 
 // ---- The user's own command ------------------------------------------------

@@ -195,6 +195,18 @@ test("the user's own command is found, tested and kept as a full path", async (t
     assert.ok(engines.hasEngine('own-my-agent-2'));
 });
 
+test('a sign-in is kept in what DRAM knows about the agent', async (t) => {
+    process.env.FAKE_ACP = JSON.stringify({ authMethods: [{ id: 'web', name: 'Web' }], capabilities: { auth: { status: {} } }, authState: 'unauthenticated' });
+    const { root, library, store } = await setup(t).finally(() => { delete process.env.FAKE_ACP; });
+    await addProgram(path.join(root, 'bin'), 'mine', AGENT);
+    await library.test({ name: 'Mine', command: 'mine', args: [] });
+    const id = await library.add();
+    assert.equal(store.agents[id].report.needsSignIn, true);
+    assert.equal((await library.signIn(id, 'web')).needsSignIn, false);
+    assert.deepEqual([store.agents[id].report.needsSignIn, store.agents[id].name], [false, 'Mine']);
+    await assert.rejects(library.signIn('house', 'web'), /an agent that you added/);
+});
+
 test('an agent that fails its test cannot be added, and neither can the one before it', async (t) => {
     const { root, library, store } = await setup(t);
     await addProgram(path.join(root, 'bin'), 'good', AGENT);

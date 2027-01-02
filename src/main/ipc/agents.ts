@@ -27,6 +27,7 @@ export function registerAgentHandlers(ipc, library: AgentLibrary) {
   ipc.handle('agents:list', () => library.list());
   ipc.handle('agents:resolve', async (_event, target) => library.resolve(readTarget(target)));
   ipc.handle('agents:test', async (_event, target) => library.test(readTarget(target)));
+  ipc.handle('agents:signIn', async (_event, engineId, wayId) => library.signIn(validateString(engineId, 100), validateString(wayId, 200)));
   ipc.handle('agents:add', () => library.add());
   ipc.handle('agents:downloadSize', async (_event, offerId) => library.downloadSize(validateString(offerId, 100)));
   ipc.handle('agents:install', async (_event, offerId) => library.install(validateString(offerId, 100)));

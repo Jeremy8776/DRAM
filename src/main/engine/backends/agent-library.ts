@@ -142,12 +142,27 @@ export class AgentLibrary {
   test(target: AgentTarget): Promise<AgentReport> {
     this.tested = null;
     return this.run(async (signal) => {
-      const { env, version, debugLog, getStartFolder, testTimeoutMs } = this.deps;
       const agent = await this.prepare(target);
-      const report = await probeAgent({
-        name: agent.name, file: agent.command, args: agent.args, folder: await getStartFolder(agent.id), env: { ...env, ...agent.env }
-      }, { version, debugLog, signal, timeoutMs: testTimeoutMs });
+      const report = await this.probe(agent, signal);
       this.tested = { ...agent, report };
+      return report;
+    });
+  }
+
+  private async probe({ id, name, command, args, env: own }: Omit<AddedAgent, 'report'>, signal: AbortSignal, signInWith?: string): Promise<AgentReport> {
+    const { env, version, debugLog, getStartFolder, testTimeoutMs } = this.deps;
+    return probeAgent({ name, file: command, args, folder: await getStartFolder(id), env: { ...env, ...own } }, { version, debugLog, signal, timeoutMs: testTimeoutMs, signInWith });
+  }
+
+  /** Starts an agent that the user added, and lets it sign the user in. It stops again after that. */
+  signIn(engineId: string, wayId: string): Promise<AgentReport> {
+    return this.run(async (signal) => {
+      const find = () => this.deps.saved.get().find(({ id }) => id === engineId);
+      const agent = find();
+      if (!agent) throw new Error('DRAM can only do this for an agent that you added.');
+      const report = await this.probe(agent, signal, wayId);
+      // The user may have removed it in the meantime.
+      if (find()) await this.save(this.deps.saved.get().map((each) => (each.id === engineId ? { ...each, report } : each)));
       return report;
     });
   }

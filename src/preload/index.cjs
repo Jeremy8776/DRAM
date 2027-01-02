@@ -288,6 +288,7 @@ const dramApi = {
         list: () => safeInvoke('agents:list'),
         resolve: (target) => safeInvoke('agents:resolve', target),
         test: (target) => safeInvoke('agents:test', target),
+        signIn: (engineId, wayId) => safeInvoke('agents:signIn', engineId, wayId),
         add: () => safeInvoke('agents:add'),
         downloadSize: (offerId) => safeInvoke('agents:downloadSize', offerId),
         install: (offerId) => safeInvoke('agents:install', offerId),

@@ -347,6 +347,12 @@ const methods = {
             authMethods: options.authMethods ?? []
         };
     },
+    authenticate: ({ methodId }) => {
+        if (options.refuses) throw new Error('The page was closed');
+        if (options.waits) return new Promise(() => { });
+        options.authState = methodId ? 'authenticated' : 'unauthenticated';
+        return {};
+    },
     'auth/status': () => ({ state: options.authState, accounts: [{ label: 'Plan', email: 'someone@example.com' }] }),
     'session/new': ({ cwd, mcpServers, systemPrompt }) => {
         opened.push(cwd);

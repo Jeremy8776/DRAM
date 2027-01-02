@@ -7,13 +7,17 @@ import type { AgentReport, SignInWay } from '../../../shared/types/agents.js';
 import { shownText } from './acp-registry-format.js';
 
 const MAX_WAYS = 10;
+const MAX_ID = 200;
 
 const line = (value: unknown, max: number) => shownText(value, max).replace(/\s+/g, ' ');
 
 export function readSignInWays(authMethods: unknown): SignInWay[] {
   return (Array.isArray(authMethods) ? authMethods : []).slice(0, MAX_WAYS).flatMap((way) => {
     const name = line(way?.name, 80) || line(way?.id, 80);
-    return name ? [{ name, description: line(way.description, 300) }] : [];
+    if (!name) return [];
+    // Without a type, the agent does all of it after `authenticate`. The other types need the user's key or a terminal.
+    const isByAgent = typeof way.id === 'string' && way.id.length <= MAX_ID && (way.type === undefined || way.type === 'agent');
+    return [{ name, description: line(way.description, 300), ...(isByAgent ? { id: way.id } : {}) }];
   });
 }
 

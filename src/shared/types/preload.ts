@@ -38,11 +38,13 @@ export interface AgentsApi {
   resolve(target: AgentTarget): Promise<AgentLaunch>;
   /** Starts the agent, reads what it says about itself, and stops it. Sends no prompt. */
   test(target: AgentTarget): Promise<AgentReport>;
+  /** Lets an added agent sign the user in, in one of the ways from its report. Most agents open a page in the browser. */
+  signIn(engineId: string, wayId: string): Promise<AgentReport>;
   /** Adds the agent that was just tested. */
   add(): Promise<string>;
   downloadSize(offerId: string): Promise<number | null>;
   install(offerId: string): Promise<void>;
-  /** Stops the test or the download that is running. */
+  /** Stops the test, the sign-in or the download that is running. */
   stop(): Promise<void>;
   remove(engineId: string): Promise<void>;
   onProgress(callback: (progress: InstallProgress) => void): Unsubscribe;

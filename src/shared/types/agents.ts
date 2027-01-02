@@ -4,6 +4,8 @@
 export interface SignInWay {
   name: string;
   description: string;
+  /** What DRAM sends to start it. Missing when the agent wants something else, such as a key or its own terminal. */
+  id?: string;
 }
 
 /** What an agent said about itself when DRAM started it. No prompt is needed for this. */

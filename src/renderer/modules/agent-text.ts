@@ -13,6 +13,10 @@ export function commandText({ program, args, env }: AgentLaunch): string {
     return [...Object.entries(env).map(([name, value]) => `${name}=${quote(value)}`), [program, ...args].map(quote).join(' ')].join('\n');
 }
 
+export const SIGN_IN_TEXT = 'DRAM starts this agent and asks it to sign you in. Most agents open a page in your browser. The agent keeps the sign-in itself, and DRAM sees no password.';
+/** When the agent wants a key, or its own terminal. */
+export const SIGN_IN_ELSEWHERE = 'DRAM cannot do this for the agent. Follow its own words above, in a terminal or in its settings.';
+
 export const sizeText = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 const REOPENS = { whole: 'Yes', silent: 'Yes, but it does not show again what was said', no: 'No. After a restart it starts again from nothing' };
