@@ -1,5 +1,6 @@
 /** Words and order for what a turn changed (components/changes-panel.ts). Pure. */
-import type { ChangedFile, DiffLine, TurnSummary, UndoResult } from '../../shared/types/changes.js';
+import { ALL_TURNS } from '../../shared/types/changes.js';
+import type { ChangedFile, DiffLine, FileState, TurnSummary, UndoResult } from '../../shared/types/changes.js';
 
 const MAX_QUOTE = 300;
 
@@ -11,6 +12,16 @@ export function turnText({ at, files }: TurnSummary, now = new Date()): string {
     const day = date.toDateString() === now.toDateString() ? 'Today' : date.toLocaleDateString('en-GB');
     return `${day} ${time}, ${filesText(files)}`;
 }
+
+const states = (later: string): Record<FileState, string> => ({ 'as-left': '', undone: 'undone', partly: 'partly undone', later, blocked: 'cannot be undone' });
+
+const ONE_TURN = { undo: 'Undo this turn', start: 'the turn', states: states('changed after the turn') };
+const EVERY_TURN = { undo: 'Undo all turns', start: 'the first turn', states: states('changed after the last turn') };
+
+/** One turn, and all turns as one change, each have their own words. */
+export const turnWords = (turnId: string) => (turnId === ALL_TURNS ? EVERY_TURN : ONE_TURN);
+
+export const keptText = (kept: number, all: number) => (kept === all ? `You looked at ${all === 1 ? 'the file' : `all ${all} files`}.` : `You looked at ${kept} of ${filesText(all)}.`);
 
 const BACK = { added: 'Delete', deleted: 'Bring back', changed: 'Restore' };
 

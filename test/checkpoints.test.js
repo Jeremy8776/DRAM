@@ -26,8 +26,8 @@ test('a turn is noted with the files that it added, changed and deleted', async 
     ]);
     assert.deepEqual([isMixed, isLate, canPutBack], [false, false, 0]);
     assert.deepEqual((await recorder.lines('a', 't1', 'edit.txt')).lines, [
-        { type: 'same', text: 'one', before: 1, after: 1 }, { type: 'removed', text: 'two', before: 2 },
-        { type: 'added', text: '2', after: 2 }, { type: 'added', text: 'three', after: 3 }
+        { type: 'same', text: 'one', before: 1, after: 1 }, { type: 'removed', text: 'two', before: 2, part: 0 },
+        { type: 'added', text: '2', after: 2, part: 0 }, { type: 'added', text: 'three', after: 3, part: 0 }
     ]);
     assert.deepEqual((await recorder.lines('a', 't1', 'a[1].txt')).lines.map(({ text }) => text), ['x', 'y'], 'the name is not a pattern');
     assert.deepEqual((await recorder.list('a')).turns.map(({ id, files: count }) => [id, count]), [['t1', 5]]);

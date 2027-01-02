@@ -52,8 +52,15 @@ export function readLines(patch: string, isCut: boolean): FileLines {
   let after = 0;
   const removed: string[] = [];
   const added: string[] = [];
+  let part = -1;
+  let isInPart = false;
   for (const line of first < 0 ? [] : all.slice(first)) {
     const header = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (header || line.startsWith(' ')) isInPart = false;
+    else if (!isInPart && /^[+-]/.test(line)) {
+      isInPart = true;
+      part++;
+    }
     if (header) {
       before = Number(header[1]);
       after = Number(header[2]);
@@ -64,10 +71,10 @@ export function readLines(patch: string, isCut: boolean): FileLines {
     const shown = text.replace(/\r$/, '').slice(0, MAX_LINE);
     if (line.startsWith('+')) {
       added.push(text.replace(/\r$/, ''));
-      lines.push({ type: 'added', text: shown, after: after++ });
+      lines.push({ type: 'added', text: shown, after: after++, part });
     } else if (line.startsWith('-')) {
       removed.push(text.replace(/\r$/, ''));
-      lines.push({ type: 'removed', text: shown, before: before++ });
+      lines.push({ type: 'removed', text: shown, before: before++, part });
     } else if (line.startsWith(' ')) {
       lines.push({ type: 'same', text: shown, before: before++, after: after++ });
     }

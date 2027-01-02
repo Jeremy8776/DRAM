@@ -70,6 +70,7 @@ The rules behind this are in [docs/ETHOS.md](docs/ETHOS.md).
 - Tabbed chat sessions and session-aware workflows.
 - Voice mode support.
 - File attachments and workspace-linked interactions.
+- **Changes** shows what an agent did to your files, for one turn or the whole chat. Undo everything, one file or one part, tick what you looked at, and write a note on any line.
 - Canvas for code previews, generated content, and edit iterations. Press **Comment**, point at a button on a page or at a line of code, and write what the agent should change there.
 
 ### Symbiotic [OpenClaw][openclaw-repo] Integration

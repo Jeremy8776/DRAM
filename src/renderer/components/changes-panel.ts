@@ -1,30 +1,20 @@
 /**
- * The Changes panel beside the chat: what a turn changed in the chat's folder, and undoing it.
+ * The Changes panel beside the chat: which turn it shows, and following the chat. changes-turn.ts draws the turn.
  *
- * Invariants:
- * - Nothing is undone without a question that names each file.
- * - A file that changed after the turn is overwritten only when the user chose that, for the content that DRAM
- *   looked at just before it asked.
- * - Everything is written as plain text, never as HTML, because it comes from files and agents.
+ * Invariant: everything is written as plain text, never as HTML, because it comes from files and agents.
  */
-import { inReadingOrder, reportedFiles } from '../../shared/changed-files.js';
-import type { ChangedFile, TurnChanges, UndoResult } from '../../shared/types/changes.js';
+import { reportedFiles } from '../../shared/changed-files.js';
+import { ALL_TURNS } from '../../shared/types/changes.js';
 import { plainError } from '../modules/agent-text.js';
 import { CHANGES_EVENT } from '../modules/changes.js';
-import { filesText, resultText, turnText, undoPlan } from '../modules/changes-text.js';
+import { turnText } from '../modules/changes-text.js';
 import { engineOf } from '../modules/chat-engines.js';
 import { closeOtherPanels, registerSidePanels } from '../modules/side-panels.js';
 import { state } from '../modules/state.js';
-import { addFile, addFileToRead } from './changes-file.js';
+import { addFile } from './changes-file.js';
 import { showLines } from './changes-lines.js';
-import { showChoiceDialog } from './dialog-choice.js';
+import { drawTurn, OPEN_UP_TO } from './changes-turn.js';
 import { add } from './dialog-utils.js';
-
-/** More lines than this, and the files start closed. */
-const OPEN_UP_TO = 300;
-const KINDS = { added: 'new', deleted: 'deleted', changed: '' };
-const STATES = { 'as-left': '', undone: 'undone', later: 'changed after the turn', blocked: 'cannot be undone' };
-const COVERS = 'This is everything that changed in the folder during the turn, also by you or another app. Files that .gitignore names, and installed packages, are not included.';
 
 const COMMAND = 'show-changes';
 
@@ -32,17 +22,10 @@ const api = () => window.dram.changes;
 const panel = () => document.getElementById('changes-panel');
 
 /** What the panel shows. Null when it is closed. Also tells a late answer that the user moved on. */
-let view: { chatId: string; turnId: string | null; isNewest: boolean } | null = null;
+let view: { chatId: string; turnId: string | null; isFollowing: boolean } | null = null;
 let opener: HTMLElement | null = null;
 
 const session = (chatId: string) => state.sessions.find(({ id }) => id === chatId);
-
-function addButton(parent: HTMLElement, text: string, onPress: () => void, tone: 'yes' | 'no' = 'no'): HTMLButtonElement {
-    const button = add(parent, 'button', `dialog-choice-button ${tone}`, text) as HTMLButtonElement;
-    button.type = 'button';
-    button.addEventListener('click', onPress);
-    return button;
-}
 
 // ---- Opening and closing ---------------------------------------------------
 
@@ -91,17 +74,19 @@ function drawFrame(box: HTMLElement) {
 async function load(chatId: string, turnId: string | null, message = ''): Promise<void> {
     const box = panel();
     if (!box) return;
-    const mine = view = { chatId, turnId, isNewest: turnId === null };
+    const mine = view = { chatId, turnId, isFollowing: turnId === null };
     const { picker, body, status } = drawFrame(box);
     status.textContent = message || 'Looking at the changes.';
     try {
         const { turns, problem } = await api().list(chatId);
         if (view !== mine) return;
-        const turn = turnId ? turns.find(({ id }) => id === turnId) : turns[0];
+        const isAll = turnId === ALL_TURNS && turns.length > 0;
+        const turn = isAll ? { id: ALL_TURNS } : turnId ? turns.find(({ id }) => id === turnId) : turns[0];
         mine.turnId = turnId ?? turn?.id ?? null;
-        mine.isNewest = !turn || turn === turns[0];
+        mine.isFollowing = !turn || isAll || turn === turns[0];
         if (turns.length > 0) {
             picker.classList.remove('hidden');
+            if (turns.length > 1 || isAll) picker.add(new Option(`All ${turns.length} turns of this chat`, ALL_TURNS, false, isAll));
             if (!turn) picker.add(new Option('A turn without copies', '', true, true));
             for (const each of turns) picker.add(new Option(turnText(each), each.id, false, each === turn));
             picker.addEventListener('change', () => { if (picker.value) void load(chatId, picker.value); });
@@ -114,7 +99,16 @@ async function load(chatId: string, turnId: string | null, message = ''): Promis
         const changes = await api().show(chatId, turn.id);
         if (view !== mine) return;
         status.textContent = message;
-        drawTurn(body, chatId, changes);
+        drawTurn({
+            chatId, turnId: turn.id, body,
+            say: (words) => { status.textContent = words; },
+            isShown: () => view === mine,
+            reload: async (words) => {
+                if (view !== mine) return;
+                await load(chatId, turn.id, words);
+                panel()?.focus();
+            }
+        }, changes);
     } catch (err) {
         if (view !== mine) return;
         status.textContent = [message, plainError(err)].filter(Boolean).join('\n');
@@ -137,94 +131,6 @@ function drawWithoutCopies(body: HTMLElement, chatId: string, turnId: string | n
         const { content } = addFile(body, path, '', lines.length <= OPEN_UP_TO, () => undefined);
         showLines(content, path, { lines, isCut, isOnlyLineEnds: false });
     }
-}
-
-function drawTurn(body: HTMLElement, chatId: string, turn: TurnChanges): void {
-    const { id, isMixed, isLate, isCut, notCopied, canPutBack } = turn;
-    const files = inReadingOrder(turn.files);
-    const actions = add(body, 'div', 'changes-actions');
-    const undoAll = addButton(actions, 'Undo this turn', () => void askToUndo(chatId, id, null), 'yes');
-    undoAll.disabled = !files.some(({ state: now }) => now === 'as-left' || now === 'later');
-    if (canPutBack > 0) {
-        addButton(actions, `Put back (${filesText(canPutBack)})`, () => void act(chatId, id, () => api().redo(chatId, id), 'put back'))
-            .title = 'Takes the last undo back';
-    }
-    if (isCut) add(body, 'p', 'agents-warning', 'DRAM closed during this turn, so it ends where DRAM started again. Your own changes until then are in here too.');
-    else if (isLate) add(body, 'p', 'agents-warning', 'The agent went on after its turn. Your own changes since that turn are in here too.');
-    if (isMixed) add(body, 'p', 'agents-warning', 'Another chat worked in this folder at the same time. Its changes are in here too.');
-    if (notCopied.length > 0) {
-        const more = add(body, 'details', 'changes-hint');
-        add(more, 'summary', '', `${notCopied.length} left out, so DRAM does not know what changed there`);
-        add(more, 'p', '', 'Other git projects, links to other folders, and files that are very large or locked:');
-        add(more, 'pre', 'dialog-choice-detail', notCopied.join('\n'));
-    }
-
-    let room = OPEN_UP_TO;
-    for (const file of files) {
-        const size = (file.added ?? 0) + (file.removed ?? 0);
-        const isOpen = file.added !== null && size <= room;
-        if (isOpen) room -= size;
-        drawFile(body, chatId, id, file, isOpen);
-    }
-    add(body, 'p', 'changes-hint', COVERS);
-}
-
-function drawFile(body: HTMLElement, chatId: string, turnId: string, file: ChangedFile, isOpen: boolean): void {
-    const { path, kind, added, removed, state: now, why } = file;
-    const count = added === null ? 'not text' : `+${added} -${removed}`;
-    const about = [KINDS[kind], count, STATES[now]].filter(Boolean).join(', ');
-    const { head } = addFileToRead(body, path, about, isOpen, () => api().lines(chatId, turnId, path));
-    if (why) head.title = why;
-    if (now === 'as-left' || now === 'later') {
-        addButton(head, 'Undo', () => void askToUndo(chatId, turnId, [path])).setAttribute('aria-label', `Undo ${path}`);
-    }
-}
-
-// ---- Undoing ---------------------------------------------------------------
-
-const isShown = (chatId: string, turnId: string) => view?.chatId === chatId && view.turnId === turnId;
-
-async function act(chatId: string, turnId: string, change: () => Promise<UndoResult>, verb: string): Promise<void> {
-    const buttons = panel()?.querySelectorAll<HTMLButtonElement>('.changes-body button') ?? [];
-    for (const button of buttons) button.disabled = true;
-    const message = await change().then((result) => resultText(result, verb), plainError);
-    // The user may have gone to another turn. The result counts all the same, and opening this one again shows it.
-    if (isShown(chatId, turnId)) await load(chatId, turnId, message);
-    panel()?.focus();
-}
-
-async function askToUndo(chatId: string, turnId: string, paths: string[] | null): Promise<void> {
-    let files: ChangedFile[];
-    try {
-        // The files may have changed since the panel was drawn.
-        files = inReadingOrder((await api().show(chatId, turnId)).files).filter(({ path }) => !paths || paths.includes(path));
-    } catch (err) {
-        if (isShown(chatId, turnId)) await load(chatId, turnId, plainError(err));
-        return;
-    }
-    if (!isShown(chatId, turnId)) return;
-    const ready = files.filter(({ state: now }) => now === 'as-left');
-    const later = files.filter(({ state: now }) => now === 'later');
-    if (ready.length + later.length === 0) return load(chatId, turnId, 'There is nothing left to undo here.');
-
-    const answer = await showChoiceDialog({
-        title: paths ? `Undo the change to ${paths[0]}?` : 'Undo this turn?',
-        message: [
-            ready.length ? `${filesText(ready.length)} will be as before the turn.` : '',
-            later.length ? `${filesText(later.length)} changed after the turn, perhaps by you. Those changes are lost if you undo ${later.length === 1 ? 'it' : 'them'} too.` : '',
-            'DRAM keeps a copy, so you can put everything back.'
-        ].filter(Boolean).join('\n'),
-        detail: [undoPlan(ready), later.length ? `Changed after the turn:\n${undoPlan(later)}` : ''].filter(Boolean).join('\n\n'),
-        choices: [
-            { id: 'no', label: 'Cancel', tone: 'no', lasting: false },
-            ...(later.length ? [{ id: 'all', label: 'Undo, and lose the later changes', tone: 'no' as const, lasting: false }] : []),
-            ...(ready.length ? [{ id: 'ready', label: later.length ? 'Undo, but leave those as they are' : 'Undo', tone: 'yes' as const, lasting: false }] : [])
-        ]
-    });
-    if (answer !== 'all' && answer !== 'ready') return;
-    const overwrite = answer === 'all' ? Object.fromEntries(later.map(({ path, seen }) => [path, seen])) : {};
-    const wanted = answer === 'all' ? [...ready, ...later] : ready;
-    await act(chatId, turnId, () => api().undo(chatId, turnId, wanted.map(({ path }) => path), overwrite), 'undone');
 }
 
 // ---- Following the chat ----------------------------------------------------
@@ -251,8 +157,8 @@ export function initChangesPanel(): void {
     window.addEventListener('dram:session:changed', followChat);
     window.addEventListener(CHANGES_EVENT, (event: any) => {
         // Never take a turn away that the user looks back at, or a note that is not finished.
-        if (view?.chatId !== event.detail.chatId || !view.isNewest || panel()?.querySelector('.changes-note')) return;
-        void load(view.chatId, null);
+        if (view?.chatId !== event.detail.chatId || !view.isFollowing || panel()?.querySelector('.changes-note')) return;
+        void load(view.chatId, view.turnId === ALL_TURNS ? ALL_TURNS : null);
     });
     panel()?.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeChanges(); });
 }

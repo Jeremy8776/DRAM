@@ -96,12 +96,17 @@ export interface ChatsApi {
 /** What the turns of a chat changed in its folder. */
 export interface ChangesApi {
   list(chatId: string): Promise<ChangesOverview>;
+  /** `turnId` can be `ALL_TURNS`, here and below. */
   show(chatId: string, turnId: string): Promise<TurnChanges>;
   lines(chatId: string, turnId: string, path: string): Promise<FileLines>;
   /** `paths` is null for the whole turn. `overwrite` holds the `seen` of each later change that the user agreed to lose. */
   undo(chatId: string, turnId: string, paths: string[] | null, overwrite: Record<string, string>): Promise<UndoResult>;
   /** Takes the last undo back. */
   redo(chatId: string, turnId: string): Promise<UndoResult>;
+  /** Undoes one part of a file, or puts it back. `seen` comes from `lines`. */
+  movePart(chatId: string, turnId: string, path: string, part: number, isBack: boolean, seen: string): Promise<UndoResult>;
+  /** Notes that the user looked at these files, or takes that away. `paths` is null for all. */
+  keep(chatId: string, turnId: string, paths: string[] | null, isKept: boolean): Promise<void>;
   /** The turns that were running when DRAM closed. Each one comes once. */
   takeCut(): Promise<TurnNews[]>;
   /** How much room all copies take, in bytes. */

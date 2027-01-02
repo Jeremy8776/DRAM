@@ -37,6 +37,7 @@ const SETTINGS = `[core]
 const IN_ONE_PACK = ['-c', 'core.bigFileThreshold=1'];
 const MAX_PATCH_BYTES = 1_000_000;
 const AT_ONCE = 32;
+const MAX_KNOWN = 500;
 
 const isCovered = (file: string, notCopied: string[]) => !notCopied.some((each) => (each.endsWith('/') ? file.startsWith(each) : file === each));
 const joined = (paths: string[]) => paths.map((each) => `${each}\0`).join('');
@@ -75,6 +76,8 @@ export class CopyStore {
   private isReady = false;
   /** The tree that the index stands for now. */
   private latest: string | null = null;
+  /** What differs between two copies never changes. */
+  private known = new Map<string, Promise<Buffer>>();
 
   constructor(folder: string, place: string, createGit: (store: string, folder: string) => Git) {
     this.folder = folder;
@@ -112,7 +115,15 @@ export class CopyStore {
 
   async changes(before: Copy, after: Copy): Promise<CountedChange[]> {
     if (before.tree === after.tree) return [];
-    const output = await this.git(['diff-tree', '-r', '-z', '--raw', '--numstat', '--no-renames', before.tree, after.tree]);
+    const name = `${before.tree} ${after.tree}`;
+    let asked = this.known.get(name);
+    if (!asked) {
+      asked = this.git(['diff-tree', '-r', '-z', '--raw', '--numstat', '--no-renames', before.tree, after.tree]);
+      if (this.known.size >= MAX_KNOWN) this.known.clear();
+      this.known.set(name, asked);
+      asked.catch(() => this.known.delete(name));
+    }
+    const output = await asked;
     const notCopied = [...before.notCopied, ...after.notCopied];
     return readChanges(output.toString('utf8')).filter((change) => isCovered(change.path, notCopied));
   }
@@ -126,6 +137,13 @@ export class CopyStore {
   async patch(before: string, after: string, file: string): Promise<{ text: string; isCut: boolean }> {
     const patch = await this.git(['diff-tree', '-p', '-U3', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', before, after, '--', file], { cutAt: MAX_PATCH_BYTES });
     return { text: patch.toString('utf8'), isCut: patch.length >= MAX_PATCH_BYTES };
+  }
+
+  /** The same for two contents, without the lines around each change. Null when it is too long. */
+  async between(before: string, after: string): Promise<string | null> {
+    if (before === after) return '';
+    const patch = await this.git(['diff', '-U0', '--no-ext-diff', '--no-textconv', '--no-color', before, after], { cutAt: MAX_PATCH_BYTES });
+    return patch.length >= MAX_PATCH_BYTES ? null : patch.toString('utf8');
   }
 
   read({ oid }: Entry): Promise<Buffer> {

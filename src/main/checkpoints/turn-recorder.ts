@@ -20,12 +20,13 @@ import { createGit, findGit } from './git-run.js';
 import { folderKey, MAX_AGE_MS, MAX_STORE_BYTES, NoCopies, overlaps, refusal, TAKE_TIMEOUT_MS } from './limits.js';
 import { readOpenTurns, readTurns, treesOf, writeOpenTurns, writeTurns } from './turn-records.js';
 import type { OpenTurn, TurnRecord } from './turn-records.js';
-import { describeFiles, putBack } from './undo.js';
+import { changesOf, keepFiles, linesOf, movePart, showSpan, spanOf } from './turn-review.js';
+import type { Span } from './turn-review.js';
+import { putBack } from './undo.js';
 
 const OFF = 'Copies are turned off in Settings, under Workspace.';
 const NO_GIT = 'DRAM needs git to keep copies, and did not find it on this computer.';
 const FAILED = 'DRAM could not copy the folder. Its log has the details.';
-const GONE = 'DRAM does not have the copies of this turn any more.';
 const BUSY = 'An agent works in this folder now. Wait until it is done, or stop it first.';
 const STOP_CHECK_MS = 100;
 /** A shorter wait needs no words. */
@@ -294,23 +295,28 @@ export class TurnRecorder {
     }
   }
 
+  /** `turnId` can be `ALL_TURNS`, here and below. */
   async show(chatId: string, turnId: string): Promise<TurnChanges> {
     const store = await this.storeOf(chatId);
     return store.inTurn(async () => {
-      const { id, at, before, after, isMixed, isLate, isCut, undos } = await this.find(store, chatId, turnId);
-      return {
-        id, at, isMixed, isLate, isCut: Boolean(isCut),
-        files: await describeFiles(store, await store.changes(before, after)),
-        notCopied: [...new Set([...before.notCopied, ...after.notCopied])],
-        canPutBack: undos.at(-1)?.files.length ?? 0
-      };
+      const turns = await readTurns(store.place);
+      return showSpan(store, spanOf(turns, chatId, turnId));
     });
   }
 
   async lines(chatId: string, turnId: string, file: string): Promise<FileLines> {
     const store = await this.storeOf(chatId);
-    const { before, after } = await this.find(store, chatId, turnId);
-    return store.lines(before.tree, after.tree, file);
+    return linesOf(store, spanOf(await readTurns(store.place), chatId, turnId), file);
+  }
+
+  /** The user looked at these files, or takes that back. `paths` is null for all. */
+  async keep(chatId: string, turnId: string, paths: string[] | null, isKept: boolean): Promise<void> {
+    const store = await this.storeOf(chatId);
+    await store.inTurn(async () => {
+      const turns = await readTurns(store.place);
+      await keepFiles(store, spanOf(turns, chatId, turnId), paths, isKept);
+      await writeTurns(store.place, store.folder, turns);
+    });
   }
 
   /**
@@ -339,48 +345,45 @@ export class TurnRecorder {
 
   /** `paths` is null for the whole turn. `overwrite` holds the `seen` of each later change that the user agreed to lose. */
   async undo(chatId: string, turnId: string, paths: string[] | null, overwrite: Record<string, string>): Promise<UndoResult> {
-    return this.whenQuiet(chatId, turnId, async (store, turn, save) => {
-      const changes = (await store.changes(turn.before, turn.after)).filter((change) => !paths || paths.includes(change.path));
+    return this.whenQuiet(chatId, turnId, async (store, span, save) => {
+      const changes = (await changesOf(store, span)).filter((change) => !paths || paths.includes(change.path));
       const steps = changes.map(({ path: file, before, after }) => ({ path: file, from: after, to: before }));
-      return putBack(store, steps, overwrite, async (record) => { turn.undos.push(record); await save(); }, this.now);
+      return putBack(store, steps, overwrite, async (record) => { span.undos.push(record); await save(); }, this.now);
     });
+  }
+
+  /** Undoes one part of a file, or puts it back. `seen` comes from `lines`. */
+  async movePart(chatId: string, turnId: string, file: string, part: number, isBack: boolean, seen: string): Promise<UndoResult> {
+    return this.whenQuiet(chatId, turnId, (store, span, save) => movePart(store, span, file, part, isBack, seen, save, this.now));
   }
 
   /** Takes the last undo back. A file that changed since then is left alone. */
   async redo(chatId: string, turnId: string): Promise<UndoResult> {
-    return this.whenQuiet(chatId, turnId, async (store, turn, save) => {
-      const last = turn.undos.at(-1);
+    return this.whenQuiet(chatId, turnId, async (store, { undos }, save) => {
+      const last = undos.at(-1);
       if (!last) return { done: [], left: [] };
       const steps = last.files.map(({ path: file, before, after }) => ({ path: file, from: after, to: before }));
       const result = await putBack(store, steps, {}, async () => { }, this.now);
       // With files left, it stays, so that the user can try those again.
-      if (result.left.length === 0) turn.undos.pop();
+      if (result.left.length === 0) undos.pop();
       await save();
       return result;
     });
   }
 
-  private async whenQuiet(chatId: string, turnId: string, change: (store: CopyStore, turn: TurnRecord, save: () => Promise<void>) => Promise<UndoResult>): Promise<UndoResult> {
+  private async whenQuiet(chatId: string, turnId: string, change: (store: CopyStore, span: Span, save: () => Promise<void>) => Promise<UndoResult>): Promise<UndoResult> {
     const store = await this.storeOf(chatId);
     return store.inTurn(async () => {
       const key = folderKey(store.folder);
       if ([...this.running.values()].some((turn) => turn.key && overlaps(turn.key, key))) throw new NoCopies(BUSY);
       const turns = await readTurns(store.place);
-      const turn = turns.find((each) => each.id === turnId && each.chatId === chatId);
-      if (!turn) throw new NoCopies(GONE);
-      return change(store, turn, () => writeTurns(store.place, store.folder, turns));
+      return change(store, spanOf(turns, chatId, turnId), () => writeTurns(store.place, store.folder, turns));
     });
   }
 
   private async storeOf(chatId: string): Promise<CopyStore> {
     await this.recovered;
     return this.storeFor(await fs.realpath(await this.deps.getFolder(chatId)));
-  }
-
-  private async find(store: CopyStore, chatId: string, turnId: string): Promise<TurnRecord> {
-    const turn = (await readTurns(store.place)).find((each) => each.id === turnId && each.chatId === chatId);
-    if (!turn) throw new NoCopies(GONE);
-    return turn;
   }
 
   // ---- Keeping it small ----------------------------------------------------

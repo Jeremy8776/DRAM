@@ -18,7 +18,7 @@ const { initChanges, noteChanges, noteCopying, noteCut } = await import('../runt
 const { handleAgentEvent, handleChatEvent } = await import('../runtime/renderer/modules/chat-handler.js');
 const { expectHistory, showHistory } = await import('../runtime/renderer/modules/chat-history.js');
 const { inReadingOrder, reportedFiles } = await import('../runtime/shared/changed-files.js');
-const { noteText, resultText, turnText, undoPlan } = await import('../runtime/renderer/modules/changes-text.js');
+const { keptText, noteText, resultText, turnText, undoPlan } = await import('../runtime/renderer/modules/changes-text.js');
 const { createChatFiles } = await import('../runtime/main/engine/backends/chat-files.js');
 const { elements } = await import('../runtime/renderer/modules/elements.js');
 const { Node } = await import('./helpers/fake-page.mjs');
@@ -124,6 +124,7 @@ test('words for the panel', () => {
     assert.equal(undoPlan([file('a', 'added'), file('b', 'deleted'), file('c')]), 'Delete a\nBring back b\nRestore c');
     assert.equal(resultText({ done: ['a'], left: [{ path: 'b', why: 'It changed.' }] }, 'undone'), '1 file undone.\nLeft as it is: b. It changed.');
     assert.equal(resultText({ done: [], left: [] }, 'undone'), 'No file was changed.');
+    assert.deepEqual([keptText(0, 1), keptText(2, 3), keptText(1, 1), keptText(3, 3)], ['You looked at 0 of 1 file.', 'You looked at 2 of 3 files.', 'You looked at the file.', 'You looked at all 3 files.']);
     const at = new Date(2027, 0, 5, 9, 7).getTime();
     assert.equal(turnText({ id: 'r', at, files: 1 }, new Date(2027, 0, 5)), 'Today 09:07, 1 file');
     assert.equal(turnText({ id: 'r', at, files: 3 }, new Date(2027, 0, 6)), '05/01/2027 09:07, 3 files');

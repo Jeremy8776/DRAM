@@ -25,6 +25,10 @@ export interface TurnRecord {
   isCut?: boolean;
   /** The newest last. */
   undos: UndoRecord[];
+  /** Of all turns until this one as a whole. */
+  allUndos?: UndoRecord[];
+  /** The files whose change the user looked at, with the content that the turn left there. */
+  kept?: Record<string, string>;
 }
 
 /** A turn that has begun. On disk, so that it can still be recorded when DRAM closes before it ends. */
@@ -71,4 +75,4 @@ export async function writeTurns(place: string, folder: string, turns: TurnRecor
 }
 
 /** Everything that these turns need to be shown and undone. */
-export const treesOf = (turns: TurnRecord[]) => turns.flatMap(({ before, after, undos }) => [before.tree, after.tree, ...undos.map(({ tree }) => tree)]);
+export const treesOf = (turns: TurnRecord[]) => turns.flatMap(({ before, after, undos, allUndos = [] }) => [before.tree, after.tree, ...[...undos, ...allUndos].map(({ tree }) => tree)]);

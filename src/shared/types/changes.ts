@@ -1,5 +1,8 @@
 /** What a turn changed in the chat's folder, and what can still be undone. */
 
+/** In place of the id of a turn: all turns of the chat as one change. */
+export const ALL_TURNS = '*';
+
 /** Sent once after each turn that was recorded, or that could not be. */
 export interface TurnNews {
   chatId: string;
@@ -29,9 +32,13 @@ export interface TurnSummary {
 }
 
 /**
- * How the file is now: as the turn left it, as it was before the turn, changed after the turn, or out of reach.
+ * How the file is now: as the turn left it, as it was before the turn, with only some parts undone, changed after the
+ * turn, or out of reach.
  */
-export type FileState = 'as-left' | 'undone' | 'later' | 'blocked';
+export type FileState = 'as-left' | 'undone' | 'partly' | 'later' | 'blocked';
+
+/** The same for one run of changed lines. */
+export type PartState = 'as-left' | 'undone' | 'later';
 
 export interface ChangedFile {
   /** Inside the folder, with `/`. */
@@ -45,6 +52,8 @@ export interface ChangedFile {
   why?: string;
   /** Names the later content that the user sees now. Only that content may be overwritten. */
   seen?: string;
+  /** The user looked at this change. */
+  isKept?: boolean;
 }
 
 export interface TurnChanges extends Omit<TurnSummary, 'files'> {
@@ -67,6 +76,8 @@ export interface DiffLine {
   /** The line's number in the old file, and in the new one. */
   before?: number;
   after?: number;
+  /** Which part of the change it is in, counted from 0. Only for a line that was added or removed. */
+  part?: number;
 }
 
 export interface FileLines {
@@ -74,6 +85,10 @@ export interface FileLines {
   isCut: boolean;
   /** The words are the same, and only the ends of the lines are not. */
   isOnlyLineEnds: boolean;
+  /** The state of each part. Only when there is more than one, and each can be undone apart. */
+  parts?: PartState[];
+  /** Names the content that `parts` is about. */
+  seen?: string;
 }
 
 export interface UndoResult {

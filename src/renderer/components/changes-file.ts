@@ -2,6 +2,7 @@
 import type { FileLines } from '../../shared/types/changes.js';
 import { plainError } from '../modules/agent-text.js';
 import { showLines } from './changes-lines.js';
+import type { LineOptions } from './changes-lines.js';
 import { add } from './dialog-utils.js';
 
 /** `onOpen` runs each time it opens, also now when it starts open. */
@@ -20,17 +21,19 @@ export function addFile(parent: HTMLElement, path: string, about: string, isOpen
     };
     toggle.addEventListener('click', () => setOpen(content.hidden));
     setOpen(isOpen);
-    return { head, content };
+    return { head, content, setOpen };
 }
 
-/** Reads the lines when the file is opened for the first time. */
-export function addFileToRead(parent: HTMLElement, path: string, about: string, isOpen: boolean, read: () => Promise<FileLines>, options?: { canNote: boolean }) {
+/** Reads the lines when the file is opened for the first time. Lines that are known already are drawn at once. */
+export function addFileToRead(parent: HTMLElement, path: string, about: string, isOpen: boolean, read: () => FileLines | Promise<FileLines>, options?: LineOptions) {
     let isLoaded = false;
     return addFile(parent, path, about, isOpen, (content) => {
         if (isLoaded) return;
         isLoaded = true;
+        const answer = read();
+        if ('lines' in answer) return showLines(content, path, answer, options);
         content.textContent = 'Reading the lines.';
-        read().then((lines) => showLines(content, path, lines, options), (err) => {
+        answer.then((lines) => showLines(content, path, lines, options), (err) => {
             isLoaded = false;
             content.textContent = plainError(err);
         });

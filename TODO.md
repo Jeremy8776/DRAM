@@ -176,7 +176,11 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] One page in Settings, "One brain", for rules, skills, memory and tools (`settings/tabs/brain.ts`). It takes the place of the old Memory page, which edited the files of one engine. Those files are in the folder for new chats, and Settings, Workspace opens it. The button, `Ctrl+3` and the names in `layout.json` and `shortcuts.json` stay the same.
      - [ ] An engine's own index of memories is still a page of its own ("Memory DB"), and shows only for an engine that has one.
    - [ ] Keys: Jeremy decides first how they may be handled. Nothing is built before that.
-5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (a turn's changes have one, stage 2), comment on canvas, skills suggested from finished work.
+5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (works), comment on canvas (works), skills suggested from finished work (works).
+   - [x] One review view, the Changes panel, for every agent that works in a folder (`changes-turn.ts`, `turn-review.ts`, `parts.ts`). "All turns of this chat" shows them as one change. One part of a file can be undone and put back, while the rest stays, also the user's own lines. "Looked at" folds a file and counts, until a next turn changes it. An agent's questions about single edits are still asked in the chat.
+     - [ ] Jeremy has not tried it in the real window yet, and no live agent has used it.
+     - [ ] The view does not follow the agent while it works. It shows a turn when the turn ends.
+     - [ ] A part cannot be undone when a line in it or right beside it changed later, in a new or deleted file, or in a change that is too long to show. The whole file can.
    - [x] Comment on the canvas (`canvas-notes.ts`, `canvas-picker.ts`, `canvas-spot.ts`). The user presses Comment, points at a place on a page or at a line of code, with the mouse or the arrow keys, and writes a note. It goes into the message box with the place and its words, as a note on a changed line does.
      - [ ] Jeremy has not tried it in the real window yet.
      - [ ] It works for what DRAM shows itself, not for a page from an engine's own web server. The agent gets the words and the path of the place, not a picture of it. A place inside a frame or a shadow root of the page counts as the element around it.
