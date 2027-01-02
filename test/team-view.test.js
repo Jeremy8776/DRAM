@@ -101,5 +101,6 @@ test('the user starts a team, changes its plan and follows the board', { skip: c
     assert.ok(!tidied.buttons.includes('Tidy up...'));
     assert.ok(seen.wide.across > 1, 'a wide panel has columns beside each other');
     for (const [name, { over = [] }] of Object.entries(seen)) assert.deepEqual(over, [], `${name} fits in the panel`);
+    assert.equal(seen.caching.kind, 'no-cache', 'a page that loads again is never an old one');
     assert.deepEqual(seen.problems, []);
 });

@@ -3,7 +3,7 @@
  * Enhanced with organized model list matching main model selector
  */
 import { renderSection, renderEmptyState } from '../../../modules/ui-components.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, renderModelOptions } from '../utils.js';
 
 function getFallbackModelLabel(modelId) {
     const value = String(modelId || '').trim();
@@ -18,7 +18,7 @@ function getFallbackModelLabel(modelId) {
  */
 export function renderFallbacksList(models) {
     // Generate grouped model options matching the main model selector
-    const modelOptionsHtml = renderGroupedModelOptions(models);
+    const modelOptionsHtml = renderModelOptions(models);
 
     const addFallbackContent = `
         <div class="fallback-add-control">
@@ -65,70 +65,6 @@ export function renderFallbacksList(models) {
         infoTooltip: 'When your primary model hits rate limits or fails, DRAM automatically switches to the first available fallback. The fallback chain is tried in order until a successful response is received.'
     })}
     `;
-}
-
-/**
- * Render grouped model options (matching main model selector)
- */
-function renderGroupedModelOptions(models) {
-    if (!models || models.length === 0) {
-        return `
-            <optgroup label="Anthropic">
-                <option value="anthropic/claude-opus-4-5">Claude Opus 4.5</option>
-                <option value="anthropic/claude-opus-4">Claude Opus 4</option>
-                <option value="anthropic/claude-sonnet-4-5">Claude Sonnet 4.5</option>
-                <option value="anthropic/claude-3-7-sonnet-latest">Claude 3.7 Sonnet</option>
-                <option value="anthropic/claude-3-5-sonnet-20241022">Claude 3.5 Sonnet</option>
-                <option value="anthropic/claude-3-5-haiku-latest">Claude 3.5 Haiku</option>
-            </optgroup>
-            <optgroup label="OpenAI">
-                <option value="openai/o1-preview">o1-preview (Reasoning)</option>
-                <option value="openai/gpt-4o">GPT-4o</option>
-                <option value="openai/gpt-4o-mini">GPT-4o Mini</option>
-            </optgroup>
-            <optgroup label="Google">
-                <option value="google/gemini-1.5-pro-latest">Gemini 1.5 Pro</option>
-                <option value="google/gemini-1.5-flash-latest">Gemini 1.5 Flash</option>
-            </optgroup>
-            <optgroup label="Groq">
-                <option value="groq/llama-3.1-70b-versatile">Llama 3.1 70B</option>
-                <option value="groq/llama-3.1-8b-instant">Llama 3.1 8B</option>
-            </optgroup>
-            <optgroup label="Local (Ollama)">
-                <option value="ollama/llama3:latest">Local llama3:latest</option>
-            </optgroup>
-        `;
-    }
-
-    const grouped = {};
-    models.forEach(m => {
-        const p = m.provider || 'unknown';
-        if (!grouped[p]) grouped[p] = [];
-        grouped[p].push(m);
-    });
-
-    const priority = ['anthropic', 'openai', 'google', 'groq', 'ollama'];
-    const providers = Object.keys(grouped).sort((a, b) => {
-        const idxA = priority.indexOf(a);
-        const idxB = priority.indexOf(b);
-        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return a.localeCompare(b);
-    });
-
-    let html = '';
-    providers.forEach(p => {
-        const label = p === 'ollama' ? 'Local (Ollama)' : p.toUpperCase();
-        html += `<optgroup label="${escapeHtml(label)}">`;
-        grouped[p].forEach(m => {
-            const fullId = m.id.includes('/') ? m.id : `${m.provider || p}/${m.id}`;
-            html += `<option value="${escapeHtml(fullId)}">${escapeHtml(m.name || m.id)}</option>`;
-        });
-        html += '</optgroup>';
-    });
-
-    return html;
 }
 
 /**

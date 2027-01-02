@@ -27,7 +27,7 @@ export async function loadUserSettings() {
         if (elements.settingSessionKey) elements.settingSessionKey.value = getSetting('settings.sessionKey') || 'main';
 
         if (elements.settingModel) {
-            elements.settingModel.value = getSetting('settings.model') || 'claude-3-7-sonnet-latest';
+            selectModel(elements.settingModel, getSetting('settings.model'));
             if (elements.currentModel) {
                 elements.currentModel.textContent = elements.settingModel.options[elements.settingModel.selectedIndex]?.text || elements.settingModel.value;
             }
@@ -150,6 +150,18 @@ function resolveSelectValue(selectEl: HTMLSelectElement, desiredValue: string) {
     return match?.value || '';
 }
 
+/** Shows the saved model as it is. A model that the list does not have must not turn into another one. */
+export function selectModel(select: HTMLSelectElement, saved: string | null | undefined): void {
+    const known = resolveSelectValue(select, String(saved || ''));
+    const isThere = Boolean(known) || (!saved && [...select.options].some(({ value }) => !value));
+    if (!isThere) {
+        const own = document.createElement('option');
+        Object.assign(own, { value: saved || '', textContent: saved ? `${saved} (not in the list of the agent)` : 'The agent chooses' });
+        select.prepend(own);
+    }
+    select.value = known || saved || '';
+}
+
 /**
  * Internal function to load and render fallback chain
  */
@@ -205,12 +217,7 @@ export async function refreshModelsUI({ force = false, savedModel }: { force?: b
             }
 
             settingModel.innerHTML = modelOptionsHtml;
-            const resolved = resolveSelectValue(settingModel as HTMLSelectElement, desired as string);
-            if (resolved) {
-                settingModel.value = resolved;
-            } else if (settingModel.options.length > 0) {
-                settingModel.value = settingModel.options[0].value;
-            }
+            selectModel(settingModel as HTMLSelectElement, desired as string);
 
             if (elements.currentModel && !document.getElementById('setting-primary-mode-local')?.checked) {
                 const label = settingModel.options[settingModel.selectedIndex]?.text || settingModel.value;
@@ -283,29 +290,11 @@ export async function syncSettingsPageUI() {
         }
 
         if (settingModel) {
-            const savedModel = getSetting('settings.model') || 'anthropic/claude-3-7-sonnet-latest';
-            settingModel.value = savedModel;
-
-            // Fallback: If the exact value isn't found (e.g. legacy no-prefix value), 
-            // search for an option that ends with the saved value.
-            if (settingModel.value !== savedModel && settingModel.options.length > 0) {
-                for (let i = 0; i < settingModel.options.length; i++) {
-                    const opt = settingModel.options[i];
-                    if (opt.value === savedModel || opt.value.endsWith('/' + savedModel)) {
-                        settingModel.value = opt.value;
-                        break;
-                    }
-                }
-            }
-
-            // Still nothing? Pick the first one
-            if (settingModel.value !== savedModel && settingModel.options.length > 0 && !settingModel.value) {
-                settingModel.value = settingModel.options[0].value;
-            }
+            selectModel(settingModel as HTMLSelectElement, getSetting('settings.model'));
 
             // Sync to renderer state
             const selectedOption = settingModel.options[settingModel.selectedIndex];
-            if (selectedOption && !savedPrimaryModeLocal) {
+            if (selectedOption?.value && !savedPrimaryModeLocal) {
                 state.models.primary.id = selectedOption.value;
                 state.models.primary.name = selectedOption.text;
                 state.currentActiveModelId = selectedOption.value;

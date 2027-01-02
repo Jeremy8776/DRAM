@@ -1,17 +1,6 @@
-/** The models that the engine for new chats lists, or a short list when it does not say. */
+/** The models that the engine for new chats lists. None when it does not say, because DRAM cannot know them. */
 import { providerOf } from '../../shared/model-id.js';
 import { backendRegistry } from '../engine/backends/backend-registry.js';
-
-const FALLBACK_MODELS = [
-    { id: 'claude-3-7-sonnet-latest', name: 'Claude 3.7 Sonnet', provider: 'anthropic' },
-    { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', provider: 'anthropic' },
-    { id: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku', provider: 'anthropic' },
-    { id: 'gpt-4o', name: 'GPT-4o', provider: 'openai' },
-    { id: 'gpt-4o-mini', name: 'GPT-4o Mini', provider: 'openai' },
-    { id: 'gemini-1.5-flash-latest', name: 'Gemini 1.5 Flash', provider: 'google' },
-    { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B', provider: 'groq' },
-    { id: 'ollama/llama3:latest', name: 'Local llama3:latest', provider: 'ollama' }
-];
 
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -75,9 +64,8 @@ export function registerModelHandlers(ipc, internalRequest, getEngineId: () => s
         } catch (err) {
             console.warn('util:getModels: the engine gave no models:', err.message);
         }
-        // Not kept, so that the engine is asked again when it runs.
-        if (models.length === 0) return FALLBACK_MODELS;
-        cache.set(engineId, { models, at: Date.now() });
+        // An empty list is not kept, so that the engine is asked again when it runs.
+        if (models.length > 0) cache.set(engineId, { models, at: Date.now() });
         return models;
     });
 }

@@ -48,11 +48,11 @@ test('util:getModels returns the models of the engine', async () => {
     ]);
 });
 
-test('util:getModels gives a short list while the engine does not answer, and asks it again', async () => {
+test('util:getModels makes no models up while the engine does not answer, and asks it again', async () => {
     const harness = createIpcHarness();
     let answer = { ok: false, error: { message: 'offline' } };
     registerModelHandlers(harness.ipc, async () => answer, () => 'starts-late');
-    assert.ok((await harness.invoke('util:getModels')).some((model) => model.id === 'gpt-4o'));
+    assert.deepEqual(await harness.invoke('util:getModels'), []);
     answer = { ok: true, data: [{ id: 'x/y' }] };
     assert.deepEqual((await harness.invoke('util:getModels')).map(({ id }) => id), ['x/y']);
 });
@@ -284,6 +284,28 @@ test('util:repairPlugin disables diagnostics-otel when optional otel dependency 
     assert.ok(patchCall);
     const patch = JSON.parse(patchCall.params.raw);
     assert.equal(patch?.plugins?.entries?.['diagnostics-otel']?.enabled, false);
+});
+
+test('the list of plugins is asked once for the launch and Settings together, and again after a change', async () => {
+    const harness = createIpcHarness();
+    let asked = 0;
+    let isReady = false;
+    let engineId = 'one';
+    registerPluginHandlers(harness.ipc, async (method) => {
+        if (method !== 'plugins.list') return { ok: true, data: { raw: '{}', hash: 'h' } };
+        asked++;
+        return isReady ? { ok: true, data: { plugins: [] } } : { ok: false, error: { message: 'not yet' } };
+    }, null, () => engineId);
+    await harness.invoke('util:getPlugins');
+    isReady = true;
+    await Promise.all([harness.invoke('util:getPlugins'), harness.invoke('util:getPlugins')]);
+    assert.equal(asked, 2, 'a failure is not kept');
+    await harness.invoke('util:disablePlugin', 'telegram');
+    await harness.invoke('util:getPlugins');
+    assert.equal(asked, 3);
+    engineId = 'two';
+    await harness.invoke('util:getPlugins');
+    assert.equal(asked, 4);
 });
 
 test('util:getPlugins auto-remediates known diagnostics-otel dependency failure', async () => {

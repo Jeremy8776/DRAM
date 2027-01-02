@@ -94,6 +94,8 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
      * Get fallback chain from engine config
      */
     ipc.handle('gateway:getFallbackChain', async () => {
+        // An engine that keeps its own config is no fault.
+        if (!backendRegistry.getCurrentEngine()?.getConfigIo) return { success: true, fallbacks: [] };
         try {
             const { loadConfig } = await ensureConfigIo();
             const cfg = loadConfig();

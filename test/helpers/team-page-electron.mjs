@@ -143,6 +143,7 @@ async function start() {
   await step('done', "wide(340); news({ phase: 'done' }, { state: 'done', why: '', files: 2, endedAt: Date.now() }, { state: 'done' })", ({ columns }) => Object.keys(columns).join() === 'Done');
   await step('brought', 'news({ isBrought: true })', ({ buttons }) => buttons.includes('Tidy up...'));
   await step('tidied', "press('Tidy up...'); setTimeout(() => press('Delete them'), 300)", ({ removed }) => removed.length === 2);
+  result.caching = { kind: await page("fetch('/modules/teams.js').then((answer) => answer.headers.get('cache-control'))") };
   result.problems = problems;
   end(result);
 }

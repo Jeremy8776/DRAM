@@ -3,7 +3,10 @@
  * Manages plugin lifecycle and status via config API.
  */
 import { validateString } from '../ipc-validation.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 // Note: Bundled engine runtime removed - using symbiotic OpenClaw mode
+
+const RUNTIME_LIST_TTL_MS = 60_000;
 
 // Known plugin metadata for UI display
 export const PLUGIN_METADATA = {
@@ -298,7 +301,7 @@ const buildPluginCatalog = (config: any, runtimePlugins: any[], trustRegistry: R
  * @param {import('electron').IpcMain} ipcMain
  * @param {Function} internalRequest - Helper to make internal requests to DramEngine
  */
-export function registerPluginHandlers(ipc, internalRequest, secureStorage: any = null) {
+export function registerPluginHandlers(ipc, internalRequest, secureStorage: any = null, getEngineId: () => string | null = () => backendRegistry.getCurrentEngineId()) {
     const attemptedAutoRepairs = new Set<string>();
     const inMemoryTrustStore: Record<string, string> = {};
     let pluginsListWsUnsupported = false;
@@ -312,7 +315,20 @@ export function registerPluginHandlers(ipc, internalRequest, secureStorage: any 
         return message.includes('unknown method') && message.includes('plugins.list');
     };
 
+    /** The engine starts a whole program for this list, and the launch and Settings both ask for it. */
+    let runtimeList: { engineId: string | null; at: number; answer: Promise<any> } | null = null;
+    const askRuntimePlugins = (): Promise<any> => {
+        const engineId = getEngineId();
+        if (runtimeList && runtimeList.engineId === engineId && Date.now() - runtimeList.at < RUNTIME_LIST_TTL_MS) return runtimeList.answer;
+        const asked = { engineId, at: Date.now(), answer: Promise.resolve(internalRequest('plugins.list', {})) };
+        const forget = () => { if (runtimeList === asked) runtimeList = null; };
+        asked.answer.then((result) => { if (!result?.ok) forget(); }, forget);
+        runtimeList = asked;
+        return asked.answer;
+    };
+
     const patchPluginEntries = async (entries: Record<string, any>, baseHash: string) => {
+        runtimeList = null;
         return internalRequest('config.patch', {
             raw: JSON.stringify({ plugins: { entries } }),
             baseHash: baseHash || 'new'
@@ -353,7 +369,7 @@ export function registerPluginHandlers(ipc, internalRequest, secureStorage: any 
             return null;
         }
         try {
-            const runtimePluginsRes = await internalRequest('plugins.list', {});
+            const runtimePluginsRes = await askRuntimePlugins();
             if (!runtimePluginsRes?.ok) {
                 if (shouldMarkPluginsListUnsupported(runtimePluginsRes?.error || runtimePluginsRes)) {
                     pluginsListWsUnsupported = true;
@@ -413,7 +429,7 @@ export function registerPluginHandlers(ipc, internalRequest, secureStorage: any 
             let runtimePlugins: any[] = [];
             if (!pluginsListWsUnsupported) {
                 try {
-                    const runtimeResult = await internalRequest('plugins.list', {});
+                    const runtimeResult = await askRuntimePlugins();
                     if (runtimeResult?.ok) {
                         runtimePlugins = normalizeRuntimePluginList(runtimeResult.data);
                     } else if (shouldMarkPluginsListUnsupported(runtimeResult?.error || runtimeResult)) {

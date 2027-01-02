@@ -65,7 +65,7 @@ export function serveApp(protocol: Protocol, { rendererDir, otherDirs, themeCss,
         data = await fs.readFile(path.join(rendererDir, 'modules', urlPath)).catch(() => { throw readErr; });
       }
       if (fillPage && !isOther && relativePath === 'index.html') data = fillPage(data.toString('utf8'));
-      return new Response(data, { status: 200, headers: { 'Content-Type': typeOf(resolvedPath), 'X-Content-Type-Options': 'nosniff' } });
+      return new Response(data, { status: 200, headers: { 'Content-Type': typeOf(resolvedPath), 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
     } catch (err) {
       console.error(`[Protocol] Failed to load ${urlPath}:`, err.message);
       return new Response('Not Found', { status: 404 });

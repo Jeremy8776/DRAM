@@ -32,7 +32,7 @@ export function registerSkillsHandlers(ipc, internalRequest, secureStorage = nul
     let skillsCheckLastAttemptAt = 0;
     let skillsCheckInFlight = null;
     const SKILLS_STATUS_CACHE_TTL_MS = 900;
-    const SKILLS_CHECK_CACHE_TTL_MS = 15000;
+    const SKILLS_CHECK_CACHE_TTL_MS = 60_000;
     function invalidateSkillsStatusCache() {
         skillsStatusCachedResult = null;
         skillsStatusCachedAt = 0;
