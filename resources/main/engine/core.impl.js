@@ -11,6 +11,7 @@ import os from 'os';
 import { spawn, exec, execFile, execSync, spawnSync } from 'child_process';
 import { promisify, stripVTControlCharacters } from 'util';
 import { fileURLToPath } from 'url';
+import { allowedOrigins, DRAM_ORIGIN } from './gateway-origin.js';
 import { repairOllamaProvider } from './ollama-config.js';
 
 const execAsync = promisify(exec);
@@ -638,9 +639,7 @@ class DramEngine {
     if (!config.gateway.controlUi || typeof config.gateway.controlUi !== 'object' || Array.isArray(config.gateway.controlUi)) {
       config.gateway.controlUi = {};
     }
-    if (!Array.isArray(config.gateway.controlUi.allowedOrigins) || config.gateway.controlUi.allowedOrigins.length === 0) {
-      config.gateway.controlUi.allowedOrigins = ['*'];
-    }
+    config.gateway.controlUi.allowedOrigins = allowedOrigins(config.gateway);
 
     // Do not force-create models.providers.ollama here.
     // OpenClaw implicit Ollama discovery requires the explicit ollama provider
@@ -1365,7 +1364,7 @@ class DramEngine {
 
       const ws = new WebSocket(url, {
         handshakeTimeout: 5000,
-        origin: 'http://localhost'
+        origin: DRAM_ORIGIN
       });
 
       const timeout = setTimeout(() => {

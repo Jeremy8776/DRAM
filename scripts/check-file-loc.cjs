@@ -40,7 +40,7 @@ if (failLimit < warnLimit) {
 // Old files above the limit, with the lines that they may have. A number here may only go down.
 const OLD_FILES = {
   'resources/renderer/modules/canvas.impl.js': 1964,
-  'resources/main/engine/core.impl.js': 1891,
+  'resources/main/engine/core.impl.js': 1890,
   'resources/renderer/modules/socket.impl.js': 960,
   'resources/renderer/modules/usage-data.impl.js': 847,
 };

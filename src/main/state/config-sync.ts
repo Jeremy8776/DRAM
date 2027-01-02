@@ -8,6 +8,7 @@ import { OWN_PROVIDERS } from '../../shared/local-voices.js';
 import { syncAuthProfiles } from './config-sync-auth.js';
 import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
 import { applyOutboundChoice, configOverridesOutboundChoice, isOutboundBlocked } from './whatsapp-outbound.js';
+import { allowedOrigins } from '../../../resources/main/engine/gateway-origin.js';
 import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
 export function setupConfigSync(stateManager, engineModules) {
@@ -356,7 +357,7 @@ export function setupConfigSync(stateManager, engineModules) {
                     mode: currentConfig.gateway?.mode || 'local',
                     controlUi: {
                         ...currentConfig.gateway?.controlUi,
-                        allowedOrigins: currentConfig.gateway?.controlUi?.allowedOrigins || ['*']
+                        allowedOrigins: allowedOrigins(currentConfig.gateway)
                     }
                 }
             };
