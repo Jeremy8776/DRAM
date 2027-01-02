@@ -77,7 +77,7 @@ export function setupSkills(on: (target: any, event: string, handler: (event: an
     });
     press('btn-skill-folder', () => window.dram.brain.openSkills());
     press('btn-skill-new', () => window.dram.brain.makeSkill());
-    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'workspace') void show(); });
+    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'brain') void show(); });
     // The user comes back from the editor in which they changed a skill.
     on(window, 'focus', () => { if (document.getElementById(BOX)?.offsetParent) void show(); });
 }

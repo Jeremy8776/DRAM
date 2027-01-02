@@ -43,7 +43,7 @@ export function setupRules(on: (target: any, event: string, handler: (event: any
     on(document.getElementById('btn-open-rules'), 'click', () => {
         window.dram.brain.openRules().then(show).catch((err) => { showToast({ message: plainError(err), type: 'error' }); });
     });
-    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'workspace') void show(); });
+    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'brain') void show(); });
     // The user comes back from the editor in which they changed the file.
     on(window, 'focus', () => { if (document.getElementById(BOX)?.offsetParent) void show(); });
 }

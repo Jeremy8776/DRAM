@@ -3,8 +3,9 @@
  * Main settings module - imports specialized handlers from sub-modules
  */
 import { announceActivity } from '../chat-activity.js';
+import { plainError } from '../agent-text.js';
 import { elements } from '../elements.js';
-import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
+import { loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
 import { setupChatImages } from '../../components/settings/chat-images.js';
@@ -65,6 +66,12 @@ const normalizeHealthChecks = (health) => {
     return checks;
 };
 
+/** Its id is from a page that is gone. The user's layout and shortcuts know it by that name. */
+const BRAIN_BUTTON = 'btn-show-memory';
+
+const settingsTab = (tab: string) => document.querySelector<HTMLElement>(`.dashboard-nav-item[data-tab="${tab}"]`);
+const isBrainOpen = () => settingsTab('tab-brain')?.classList.contains('active') === true;
+
 export function setupSettingsListeners(on) {
     const navItems: HTMLElement[] = Array.from((elements.toolNavItems || []) as HTMLElement[]);
     if (elements.btnSettings && !navItems.includes(elements.btnSettings)) {
@@ -79,7 +86,6 @@ export function setupSettingsListeners(on) {
 
     const hideAllViews = () => {
         if (elements.viewChatContainer) elements.viewChatContainer.classList.remove('active');
-        if (elements.viewMemory) elements.viewMemory.classList.remove('active');
         if (elements.viewSettings) elements.viewSettings.classList.remove('active');
         const usageView = document.getElementById('usage-view');
         if (usageView) usageView.classList.remove('active');
@@ -102,15 +108,6 @@ export function setupSettingsListeners(on) {
                 import('../voice-mode.js').then(m => {
                     if (m.isVoiceActive) m.restoreVoiceMode?.();
                 });
-            } else if (id === 'btn-show-memory') {
-                if (elements.viewMemory) elements.viewMemory.classList.add('active');
-                if (elements.inputZone) elements.inputZone.classList.add('hidden');
-                if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.add('hidden');
-
-                await loadMemoryFiles();
-                import('../voice-mode.js').then(m => {
-                    if (m.isVoiceActive) m.minimizeVoiceMode?.();
-                });
             } else if (id === 'btn-show-usage') {
                 const usageView = document.getElementById('usage-view');
                 if (usageView) usageView.classList.add('active');
@@ -121,7 +118,10 @@ export function setupSettingsListeners(on) {
                     if (m.isVoiceActive) m.minimizeVoiceMode?.();
                 });
                 import('../usage-data.js').then(m => m.startUsageRefresh());
-            } else if (id === 'btn-show-settings') {
+            } else if (id === 'btn-show-settings' || id === BRAIN_BUTTON) {
+                // The two buttons lead to one window, each to a page of its own.
+                if (id === BRAIN_BUTTON) settingsTab('tab-brain')?.click();
+                else if (isBrainOpen()) settingsTab('tab-workspace')?.click();
                 if (elements.viewSettings) elements.viewSettings.classList.add('active');
                 if (elements.inputZone) elements.inputZone.classList.add('hidden');
                 if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.add('hidden');
@@ -150,6 +150,7 @@ export function setupSettingsListeners(on) {
             const target = document.getElementById(tabId);
             if (target) target.classList.remove('hidden');
             if (elements.dashboardTitle) elements.dashboardTitle.textContent = item.textContent;
+            if (elements.viewSettings?.classList.contains('active')) setActiveNav(isBrainOpen() ? BRAIN_BUTTON : 'btn-show-settings');
 
             if (tabId === 'tab-fallbacks') {
                 await refreshModelsUI({ force: true });
@@ -210,7 +211,6 @@ export function setupSettingsListeners(on) {
     on(elements.settingWorkspacePath, 'change', async (e) => {
         const nextPath = e.target.value.trim();
         await window.dram.storage.set('settings.workspacePath', nextPath);
-        document.dispatchEvent(new CustomEvent('workspace:path-changed', { detail: { path: nextPath } }));
     });
 
     on(elements.btnBrowseWorkspace, 'click', async () => {
@@ -218,8 +218,11 @@ export function setupSettingsListeners(on) {
         if (!result.canceled && result.filePaths.length > 0) {
             if (elements.settingWorkspacePath) elements.settingWorkspacePath.value = result.filePaths[0];
             await window.dram.storage.set('settings.workspacePath', result.filePaths[0]);
-            document.dispatchEvent(new CustomEvent('workspace:path-changed', { detail: { path: result.filePaths[0] } }));
         }
+    });
+
+    on(document.getElementById('btn-open-workspace'), 'click', () => {
+        window.dram.fs.openWorkspace().catch((err) => showToast({ message: plainError(err), type: 'error' }));
     });
 
     on(elements.settingSessionKey, 'change', async (e) => {

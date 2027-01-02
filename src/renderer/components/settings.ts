@@ -6,6 +6,7 @@ import { renderSkillsTab } from './settings/tabs/skills.js';
 import { renderIntegrationsTab } from './settings/tabs/integrations.js'; // Merged tab
 import { renderFallbacksTab } from './settings/tabs/fallbacks.js';
 import { renderCronTab } from './settings/tabs/cron.js';
+import { renderBrainTab } from './settings/tabs/brain.js';
 import { renderMemoryTabContent } from './settings/tabs/memory.js';
 import { renderHealthTab } from './settings/tabs/health.js';
 import { renderWorkspaceTab } from './settings/tabs/workspace.js';
@@ -40,6 +41,7 @@ export function renderSettingsPage({
         <nav class="dashboard-sidebar">
             <div class="sidebar-label">General</div>
             <div class="dashboard-nav-item active" data-tab="tab-workspace">Workspace</div>
+            <div class="dashboard-nav-item" data-tab="tab-brain">One brain</div>
             <div class="dashboard-nav-item" data-tab="tab-hardware">Interface</div>
             <div class="dashboard-nav-item" data-tab="tab-shortcuts">Shortcuts</div>
             <div class="dashboard-nav-item" data-tab="tab-panels">Panels</div>
@@ -82,6 +84,7 @@ export function renderSettingsPage({
 
                 <div class="settings-content">
                     ${renderWorkspaceTab()}
+                    ${renderBrainTab()}
                     ${renderConnectionsTab(channels, devices)}
                     ${renderModelTab(modelOptionsHtml, localModelOptionsHtml)}
                     ${renderFallbacksTab(models)}

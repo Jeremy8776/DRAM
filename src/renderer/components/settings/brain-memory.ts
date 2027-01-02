@@ -55,7 +55,7 @@ export function setupMemory(on: (target: any, event: string, handler: (event: an
     press('btn-open-memory', 'click', () => window.dram.brain.openMemory());
     press('btn-add-memory', 'click', () => askMemoryLine(() => void show()));
     press(SWITCH, 'change', ({ checked }) => window.dram.brain.letSuggest(checked));
-    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'workspace') void show(); });
+    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'brain') void show(); });
     // The user comes back from the editor in which they changed the file.
     on(window, 'focus', () => { if (document.getElementById(BOX)?.offsetParent) void show(); });
 }

@@ -1,5 +1,5 @@
 /**
- * DRAM Settings & Memory Management
+ * DRAM Settings
  */
 import { DEFAULT_LOCAL_VOICE } from '../../shared/local-voices.js';
 import { elements } from './elements.js';
@@ -8,15 +8,6 @@ import { showCopies } from '../components/settings/copies.js';
 import { renderModelOptions, renderLocalModelOptions } from '../components/settings/utils.js';
 import { refreshMainDisplay } from './rate-limits.js';
 import { isWhatsappOutboundEnabled } from './whatsapp-outbound.js';
-
-
-// Re-export memory functions for backward compatibility
-export {
-    loadMemoryFiles,
-    loadAsset,
-    saveCurrentAsset,
-    reloadMemoryFiles
-} from './settings-memory.js';
 
 /**
  * Load user settings into UI elements

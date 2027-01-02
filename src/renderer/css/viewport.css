@@ -136,8 +136,7 @@
     font-weight: var(--font-weight-medium);
 }
 
-/* Hide input zone when Chat is NOT the focus (i.e. when Memory or Usage are active) */
-.viewport:has(#memory-view.active) .input-zone,
+/* Hide input zone when Chat is NOT the focus (i.e. when Settings or Usage are active) */
 .viewport:has(#usage-view.active) .input-zone,
 .viewport:has(#settings-view.active) .input-zone {
     display: none !important;

@@ -62,7 +62,7 @@ const chats = (): Action[] => {
 const places = (): Action[] => [
     { id: 'show-chat', title: 'Show the chat', group: 'Go to', keys: 'Ctrl+1', run: showChat },
     { id: 'show-usage', title: 'Usage and costs', group: 'Go to', keys: 'Ctrl+2', ...pressing('#btn-show-usage') },
-    { id: 'show-memory', title: 'Memory', group: 'Go to', keys: 'Ctrl+3', ...pressing('#btn-show-memory') },
+    { id: 'show-memory', title: 'One brain', group: 'Go to', keys: 'Ctrl+3', words: 'memory rules skills tools mcp', ...pressing('#btn-show-memory') },
     { id: 'show-settings', title: 'Settings', group: 'Go to', keys: 'Ctrl+,', ...pressing('#btn-show-settings') },
     { id: 'show-agents', title: 'Agents', group: 'Go to', words: 'engine backend add', run: () => showAgents() },
     { id: 'chat-list', title: 'Show or hide the list of chats', group: 'Go to', keys: 'Ctrl+B', ...pressing('#btn-chat-list', showChat) },

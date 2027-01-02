@@ -1,19 +1,19 @@
 /* ═══════════════════════════════════════════
-   PAGE TITLE ROW - Settings, Usage and Memory on Windows
+   PAGE TITLE ROW - Settings and Usage on Windows
    The title of the page shares the top row with the window's own buttons, as the chat tabs do, and the row
    moves the window. Below 800px there is no room for both: each page then keeps an empty row for the buttons.
-   Loaded after the styles of the three pages, which it changes.
+   Loaded after the styles of the two pages, which it changes.
    ═══════════════════════════════════════════ */
 @media (min-width: 800px) {
-    .platform-win32 :is(.settings-view, .usage-viewport, .memory-viewport) {
+    .platform-win32 :is(.settings-view, .usage-viewport) {
         padding-top: 0;
     }
 
-    .platform-win32 :is(.settings-view, .memory-viewport)::before {
+    .platform-win32 .settings-view::before {
         display: none;
     }
 
-    .platform-win32 :is(.settings-header, .usage-toolbar, .editor-header) {
+    .platform-win32 :is(.settings-header, .usage-toolbar) {
         position: sticky;
         top: 0;
         z-index: 5;
@@ -27,13 +27,13 @@
         -webkit-app-region: drag;
     }
 
-    .platform-win32 :is(.usage-actions, .editor-actions) {
+    .platform-win32 .usage-actions {
         flex: none;
         -webkit-app-region: no-drag;
     }
 
     /* The subtitle goes on the line of the title, and is the first to give way. */
-    .platform-win32 :is(.settings-header > div, .usage-toolbar-left, .editor-title-text) {
+    .platform-win32 :is(.settings-header > div, .usage-toolbar-left) {
         display: flex;
         flex-direction: row;
         align-items: baseline;
@@ -42,25 +42,17 @@
         white-space: nowrap;
     }
 
-    .platform-win32 .editor-title-wrapper {
-        min-width: 0;
-    }
-
-    .platform-win32 :is(.settings-header h1, .usage-toolbar-left h1, .editor-title) {
+    .platform-win32 :is(.settings-header h1, .usage-toolbar-left h1) {
         margin: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         font-size: calc(15px * var(--text-scale));
     }
 
-    .platform-win32 :is(.settings-header p, .usage-toolbar-left p, .editor-subtitle) {
+    .platform-win32 :is(.settings-header p, .usage-toolbar-left p) {
         flex-shrink: 9999;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    .platform-win32 .editor-icon {
-        display: none;
     }
 
     /* The scrollbar starts below the window's buttons. */

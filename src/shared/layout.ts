@@ -23,7 +23,7 @@ export const PANEL_WIDTH = { min: 320, max: 1600 };
 /** What can be hidden, and where it is on the page. Settings is not here, because it is the way back. */
 export const LAYOUT_PARTS: { id: string; name: string; selector: string }[] = [
   { id: 'usage', name: 'Usage', selector: '#btn-show-usage' },
-  { id: 'memory', name: 'Memory', selector: '#btn-show-memory' },
+  { id: 'memory', name: 'One brain', selector: '#btn-show-memory' },
   { id: 'chat-list', name: 'List of chats', selector: '#btn-chat-list' },
   { id: 'saved-chats', name: 'Saved chats', selector: '#btn-saved-chats' },
   { id: 'attach', name: 'Attach', selector: '#btn-attach' },

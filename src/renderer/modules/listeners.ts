@@ -8,7 +8,6 @@ import { setupChatListeners } from './listeners/chat-listeners.js';
 import { setupSettingsListeners } from './listeners/settings-listeners.js';
 import { setupUtilListeners } from './listeners/util-listeners.js';
 import { setupScheduleListeners } from './listeners/schedule-listeners.js';
-import { setupMemoryListeners } from './listeners/memory-listeners.js';
 import { setupUiPromptListeners } from './listeners/ui-prompt-listeners.js';
 import { setupOpenClawManagementListeners } from './listeners/api-key-listeners.js';
 import { setupUpdaterListeners, shutdownUpdaterListeners } from './listeners/updater-listeners.js';
@@ -39,7 +38,6 @@ export function setupEventListeners() {
     setupSettingsListeners(on);
     setupUtilListeners(on);
     setupScheduleListeners(on);
-    setupMemoryListeners(on);
 
     // Setup usage page listeners
     import('./usage-data.js').then(m => {

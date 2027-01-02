@@ -3,12 +3,14 @@
 What you set up once, for every agent in DRAM. Each part is a plain file in `.dram` in your home folder. DRAM reads it
 there and gives it to the agent. It writes nothing in the folders of an agent.
 
+All of it is on one page: **Settings, One brain**. The button with the layers at the left, or `Ctrl+3`, opens it.
+
 ## Your rules
 
 How you want every agent to work, in plain words. For example: "Answer in British English" or "Ask me before you add a
 dependency".
 
-1. Open Settings, Workspace, and press **Open the file** at Your rules. DRAM makes `.dram/AGENTS.md` when there is none.
+1. Open Settings, One brain, and press **Open the file** at Your rules. DRAM makes `.dram/AGENTS.md` when there is none.
 2. Write your rules below the note and save.
 3. Open a new chat. It has them.
 
@@ -33,7 +35,7 @@ tell the agent that the project comes first.
 A skill says how to do one kind of work, such as "how we write release notes". It is a folder with a `SKILL.md`, as in the
 open standard [Agent Skills](https://agentskills.io/specification), so a skill from another tool works here too.
 
-1. Open Settings, Workspace, and press **Make one** at Your skills. DRAM writes an example and opens it.
+1. Open Settings, One brain, and press **Make one** at Your skills. DRAM writes an example and opens it.
 2. Change the name, the description and the steps, and save. The name of the folder must be the same as the name.
 3. Open a new chat. The agent hears of the skill, and reads it when a task fits the description.
 
@@ -68,7 +70,7 @@ What every agent should remember about you and your work, such as "I write dates
 
 There are three ways to add a line:
 
-- In Settings, Workspace, press **Add a line** at Your memory. The command **Add a line to your memory** (`Ctrl+K`) does the same.
+- In Settings, One brain, press **Add a line** at Your memory. The command **Add a line to your memory** (`Ctrl+K`) does the same.
 - An agent proposes one. DRAM shows the whole line below the reply, and it is kept only when you press **Add**.
 - Open the file and write.
 

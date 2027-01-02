@@ -112,7 +112,7 @@ export class Skills {
     const { lines, leftOut } = this.list(await this.find());
     return {
       text: lines.length ? `The user has these skills for every agent. A skill says how to do one kind of work. When a task fits a description, read the file of that skill before you begin, and follow it. A file that a skill names is in the folder of that skill.\n\n${lines.join('\n')}` : '',
-      remark: leftOut ? `Your list of skills is too long, so ${leftOut} of them ${leftOut === 1 ? 'is' : 'are'} left out. Turn off some that you do not need, in Settings under Workspace.` : null
+      remark: leftOut ? `Your list of skills is too long, so ${leftOut} of them ${leftOut === 1 ? 'is' : 'are'} left out. Turn off some that you do not need, in Settings under One brain.` : null
     };
   }
 

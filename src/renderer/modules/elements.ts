@@ -34,17 +34,6 @@ export function refreshElements() {
     elements.viewChatContainer = document.getElementById('chat-view');
     elements.toolNavItems = document.querySelectorAll('.tool-nav .nav-item');
     elements.btnSettings = document.getElementById('btn-show-settings');
-    // Memory Editor View (DAM Style)
-    elements.viewMemory = document.getElementById('memory-view');
-    elements.memoryAssetList = document.getElementById('memory-asset-list');
-    elements.editorMemory = document.getElementById('editor-memory');
-    elements.btnSaveMemory = document.getElementById('btn-save-memory');
-    elements.btnReloadMemory = document.getElementById('btn-reload-memory');
-    elements.editorFileIcon = document.getElementById('editor-file-icon');
-    elements.editorFileName = document.getElementById('editor-file-name');
-    elements.editorFileDesc = document.getElementById('editor-file-desc');
-    elements.displayWorkspacePath = document.getElementById('display-workspace-path');
-
     // Dashboard UI
     elements.viewSettings = document.getElementById('settings-view');
     elements.btnCloseSettings = document.getElementById('btn-close-settings');
@@ -110,11 +99,6 @@ export function refreshElements() {
     elements.btnClearLogs = document.getElementById('btn-clear-logs');
     elements.logOutput = document.getElementById('log-output');
     elements.logStatus = document.getElementById('log-status');
-
-    // Memory Tab
-    elements.memorySearchInput = document.getElementById('memory-search-input');
-    elements.btnSearchMemory = document.getElementById('btn-search-memory');
-    elements.memoryResults = document.getElementById('memory-results');
 
     // Health Tab
     elements.healthDiagnosticsContainer = document.getElementById('health-diagnostics-container');

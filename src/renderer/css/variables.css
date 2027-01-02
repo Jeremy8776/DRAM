@@ -133,7 +133,7 @@
     --layout-pane-width: 224px;
 }
 
-/* The pages (Settings, Usage, Memory) in a narrow window */
+/* The pages (Settings, Usage) in a narrow window */
 @media (max-width: 860px) {
     :root {
         --layout-page-header-y: var(--space-5);

@@ -184,7 +184,7 @@ export function setupToolServers(on: (target: any, event: string, handler: (even
         tests.clear();
         window.dram.tools.openFile().catch(showError);
     });
-    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'workspace') void showToolServers(); });
+    on(document, 'settingsTabChanged', (event) => { if (event.detail?.tab === 'brain') void showToolServers(); });
     // The user comes back from the editor in which they changed the file.
     on(window, 'focus', () => { if (document.getElementById('tool-server-list')?.offsetParent) void showToolServers(); });
 }

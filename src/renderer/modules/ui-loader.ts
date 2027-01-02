@@ -86,10 +86,7 @@ export async function loadUiComponents() {
     // Inject sidebar immediately (no async)
     if (sidebarContainer) sidebarContainer.innerHTML = renderSidebar();
 
-    // Inject usage view into viewport (after memory-view)
-    const memoryView = document.getElementById('memory-view');
-    const settingsView = document.getElementById('settings-view');
-    const usageAnchor = settingsView || memoryView;
+    const usageAnchor = document.getElementById('settings-view');
     if (usageAnchor && !document.getElementById('usage-view')) {
         usageAnchor.insertAdjacentHTML('afterend', renderUsageView());
     }

@@ -332,6 +332,7 @@ const dramApi = {
         read: (filePath) => safeInvoke('fs:read', filePath),
         write: (filePath, content) => safeInvoke('fs:write', filePath, content),
         list: (dirPath) => safeInvoke('fs:list', dirPath),
+        openWorkspace: () => safeInvoke('fs:openWorkspace'),
         initWorkspace: (workspacePath) => safeInvoke('fs:initWorkspace', workspacePath)
     },
     canvas: {

@@ -32,7 +32,7 @@ export function renderSidebar() {
                 <path d="M12 20V10M18 20V4M6 20v-4"></path>
             </svg>
         </button>
-        <button class="nav-item" id="btn-show-memory" title="Memory (Soul/Agents)">
+        <button class="nav-item" id="btn-show-memory" title="One brain: your rules, skills, memory and tools">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
             </svg>

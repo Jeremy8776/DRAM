@@ -1,7 +1,7 @@
 /**
  * DRAM IPC - File System Handlers
  */
-import { app } from 'electron';
+import { app, shell } from 'electron';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import { validateString } from '../ipc-validation.js';
@@ -62,6 +62,15 @@ export function registerFsHandlers(ipc, secureStorage, _windowManager, _debugLog
             console.error('fs:write error:', err);
             throw err;
         }
+    });
+
+    /** Shows the user's folder for new chats in the computer's own file window. The interface does not name it. */
+    ipc.handle('fs:openWorkspace', async () => {
+        const folder = await secureStorage.get('settings.workspacePath');
+        if (typeof folder !== 'string' || !path.isAbsolute(folder)) throw new Error('Choose a folder first.');
+        if (!(await fsPromises.stat(folder).catch(() => null))?.isDirectory()) throw new Error(`The folder ${folder} is not there.`);
+        const problem = await shell.openPath(folder);
+        if (problem) throw new Error(problem);
     });
 
     /**

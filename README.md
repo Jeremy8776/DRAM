@@ -124,10 +124,10 @@ DRAM does not replace [OpenClaw][openclaw-repo]. It runs as a desktop layer that
 | Fresh Chat | Canvas (Code) | Canvas (Render) |
 | --- | --- | --- |
 | [<img src="docs/screenshots/Fresh-chat.png" alt="Fresh Chat" width="100%">](docs/screenshots/Fresh-chat.png) | [<img src="docs/screenshots/Canvas-code.png" alt="Canvas Code" width="100%">](docs/screenshots/Canvas-code.png) | [<img src="docs/screenshots/Canvas-render.png" alt="Canvas Render" width="100%">](docs/screenshots/Canvas-render.png) |
-| Voice (Fullscreen) | Settings | Memory |
-| [<img src="docs/screenshots/Voice-fullscreen.png" alt="Voice Fullscreen" width="100%">](docs/screenshots/Voice-fullscreen.png) | [<img src="docs/screenshots/Settings.png" alt="Settings" width="100%">](docs/screenshots/Settings.png) | [<img src="docs/screenshots/Memory.png" alt="Memory" width="100%">](docs/screenshots/Memory.png) |
-| Usage | Gateway Info | Fallback Hover |
-| [<img src="docs/screenshots/Usage.png" alt="Usage" width="100%">](docs/screenshots/Usage.png) | [<img src="docs/screenshots/Gateway-info.png" alt="Gateway Info" width="100%">](docs/screenshots/Gateway-info.png) | [<img src="docs/screenshots/Fallback-hover.png" alt="Fallback Hover" width="100%">](docs/screenshots/Fallback-hover.png) |
+| Voice (Fullscreen) | Settings | Usage |
+| [<img src="docs/screenshots/Voice-fullscreen.png" alt="Voice Fullscreen" width="100%">](docs/screenshots/Voice-fullscreen.png) | [<img src="docs/screenshots/Settings.png" alt="Settings" width="100%">](docs/screenshots/Settings.png) | [<img src="docs/screenshots/Usage.png" alt="Usage" width="100%">](docs/screenshots/Usage.png) |
+| Gateway Info | Fallback Hover |  |
+| [<img src="docs/screenshots/Gateway-info.png" alt="Gateway Info" width="100%">](docs/screenshots/Gateway-info.png) | [<img src="docs/screenshots/Fallback-hover.png" alt="Fallback Hover" width="100%">](docs/screenshots/Fallback-hover.png) |  |
 
 Click any image to open full size.
 
@@ -208,7 +208,7 @@ agent that it runs over ACP. The shape is the `mcpServers` list that many tools 
 - DRAM shows each entry and asks before its first use, and again after any change to it.
 - Do not write a key in the file. Write `${secret:NAME}` in `env` or `headers`. DRAM asks for the value once and keeps it
   encrypted.
-- Settings, under Workspace, shows the list and its secrets. There you can add, change, turn off or remove a server,
+- Settings, under One brain, shows the list and its secrets. There you can add, change, turn off or remove a server,
   replace or delete a secret, and take back your approval of a server. "Test" shows the tools of a server. DRAM writes it to the same file, and leaves the
   rest of the file as it is.
 - A saved change counts for the next chat that opens. An open chat keeps the servers it has.
