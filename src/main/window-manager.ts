@@ -27,6 +27,8 @@ export class WindowManager {
   /** The size of everything on the page, from the user's layout. */
   zoom = 1;
   private placeKept: Promise<unknown> = Promise.resolve();
+  /** A minimised window does not say that it was maximised. */
+  private wasMaximized = false;
 
   constructor(secureStorage) {
     this.secureStorage = secureStorage;
@@ -137,6 +139,9 @@ export class WindowManager {
       }
     });
 
+    this.wasMaximized = false;
+    win.on('maximize', () => { this.wasMaximized = true; });
+    win.on('unmaximize', () => { this.wasMaximized = false; });
     if (isMaximized) win.maximize();
     win.show();
     win.focus();
@@ -182,7 +187,7 @@ export class WindowManager {
   keepPlace(): Promise<unknown> {
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) {
-      const place = { ...win.getNormalBounds(), isMaximized: win.isMaximized() };
+      const place = { ...win.getNormalBounds(), isMaximized: win.isMinimized() ? this.wasMaximized : win.isMaximized() };
       this.placeKept = this.secureStorage.set(PLACE, place).catch((err) => console.warn('[WindowManager] Failed to save the place of the window:', err.message));
     }
     return this.placeKept;

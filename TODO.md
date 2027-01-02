@@ -276,7 +276,7 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 
 ## P1 - Reliability and UX
 
-- [x] The window opens at 1496 by 819 the first time, and after that where the user left it, maximised or not (`window-place.ts`, 02/01/2027). A window on a screen that is gone comes back to the first screen.
+- [x] The window opens at 1480 by 811 the first time, and after that where the user left it, maximised or not (`window-place.ts`, 02/01/2027). A window on a screen that is gone comes back to the first screen.
 - [x] Attachments: a large image is made smaller in steps until it fits, and DRAM says the old and the new size, or why it left a file out.
 - [ ] Reconnect behavior of the engine with its own gateway: try it with the running engine. A chat keeps its messages and its state, and a message that is too large is refused before it is sent, so it is not tried again.
 - [ ] Update channel hardening:
