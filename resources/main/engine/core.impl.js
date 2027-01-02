@@ -383,7 +383,7 @@ class DramEngine {
       restartGatewayForRuntimeSecrets: this.restartGatewayForRuntimeSecrets.bind(this)
     };
 
-    console.log(`[DramEngine] Generated gateway token (masked): ${this.embeddedGatewayToken.substring(0, 4)}****`);
+    console.log('[DramEngine] Generated gateway token');
   }
 
   _clearReconnectTimer() {
@@ -675,7 +675,7 @@ class DramEngine {
       if (!token) return;
       if (token !== this.embeddedGatewayToken) {
         this.embeddedGatewayToken = token;
-        console.log(`[DramEngine] Synced gateway token from config (masked): ${token.substring(0, 4)}****`);
+        console.log('[DramEngine] Synced gateway token from config');
       }
     } catch (err) {
       console.warn('[DramEngine] Failed to sync gateway token from config:', err.message);
@@ -1115,9 +1115,9 @@ class DramEngine {
       : '';
     config = repairOllamaProvider(this._ensureGatewayDefaults(config));
     if (existingToken) {
-      console.log(`[DramEngine] Adopted existing gateway token from config (masked): ${existingToken.substring(0, 4)}****`);
+      console.log('[DramEngine] Adopted existing gateway token from config');
     } else {
-      console.log(`[DramEngine] Wrote generated gateway token to config (masked): ${this.embeddedGatewayToken.substring(0, 4)}****`);
+      console.log('[DramEngine] Wrote generated gateway token to config');
     }
 
     // Write a separate tokens.json for older engine versions that use it for scope mapping

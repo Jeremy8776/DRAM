@@ -7,7 +7,6 @@ import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updat
 import { expectHistory, historyFailed, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
-import { showToast } from '../../../components/dialog-toast.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
 import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
@@ -16,6 +15,7 @@ import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/ch
 import { chatsToTell, whoReadsNoImages } from '../../../modules/pairs.js';
 import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
 import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
+import { tellNotSent } from '../../../modules/not-sent.js';
 import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
 import { stopCheck } from '../../../modules/checks.js';
 import { forgetMessages } from '../../../modules/chats.js';
@@ -441,8 +441,10 @@ function markConnectedFromLiveTraffic(chatId) {
  */
 export async function connect() {
     if (state.connecting || state.connected) return;
-    state.connecting = true;
     state.isConnectionWanted = true;
+    // Nobody to connect to. It happens as soon as the user chooses an agent.
+    if (!engineIdOf(state.currentSessionId)) return;
+    state.connecting = true;
     armConnectTimeout();
 
     // Immediate UI feedback across all indicators
@@ -772,17 +774,7 @@ export async function sendMessage() {
     let hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
 
     if (!text && !hasAttachments) return;
-    if (!state.connected) {
-        // The window opens before a slow engine has started. What the user wrote stays in the message box.
-        showToast({
-            id: 'not-connected',
-            type: 'warning',
-            message: state.connecting
-                ? 'The agent is still starting. Your message is not sent yet. Send it again in a moment.'
-                : 'The agent is not connected. Your message is not sent.'
-        });
-        return;
-    }
+    if (!state.connected) return tellNotSent();
     // The user may open another chat while this message is prepared.
     const { sessionKey } = state;
     const chatIds = chatsToTell(sessionKey);

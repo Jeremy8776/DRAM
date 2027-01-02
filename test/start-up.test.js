@@ -21,7 +21,8 @@ const { startFallbacks } = await import('../runtime/renderer/modules/start-fallb
 const { renderPluginsGrid } = await import('../runtime/renderer/components/settings/tabs/plugins.js');
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { elements } = await import('../runtime/renderer/modules/elements.js');
-const { sendMessage } = await import('../runtime/renderer/modules/socket.js');
+const { connect, sendMessage } = await import('../runtime/renderer/modules/socket.js');
+const { setEngines } = await import('../runtime/renderer/modules/chat-engines.js');
 
 test('an engine that never answers does not hold the window back', async () => {
     byId = { 'settings-view': Object.assign(new Node(), { insertAdjacentHTML() { } }) };
@@ -84,4 +85,25 @@ test('a message that is sent too early stays in the box, and DRAM says so', asyn
     await tick();
     assert.deepEqual([elements.messageInput.value, sent], ['hello', []]);
     assert.match(JSON.stringify(toasts.children.map(({ innerHTML }) => innerHTML)), /still starting/);
+});
+
+test('without an agent DRAM connects to nobody, and says what to do', async () => {
+    const toasts = new Node();
+    byId = { 'dram-toast-stack': toasts };
+    const asked = [];
+    Object.assign(window.dram.socket, { send: (each) => asked.push(each), connect: (id) => asked.push(['connect', id]) });
+    elements.messageInput = { value: 'hello' };
+    Object.assign(state, { connected: false, connecting: false, isConnectionWanted: false, attachments: [] });
+    setEngines([{ id: 'a', name: 'A', pages: [] }], null);
+    await connect();
+    await sendMessage();
+    await tick();
+    assert.deepEqual([asked, state.connecting, elements.messageInput.value], [[], false, 'hello']);
+    assert.match(JSON.stringify(toasts.children.map(({ innerHTML }) => innerHTML)), /Choose an agent first/);
+    assert.equal(state.isConnectionWanted, true, 'so that a choice connects at once');
+
+    setEngines([{ id: 'a', name: 'A', pages: [] }], 'a');
+    await connect();
+    assert.equal(asked.length, 1);
+    Object.assign(state, { connecting: false });
 });

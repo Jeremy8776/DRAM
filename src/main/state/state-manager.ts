@@ -14,6 +14,8 @@ export class StateManager extends EventEmitter {
         this.windowManager = windowManager;
         this.state = {};
         this.initialized = false;
+        /** True when nothing was saved before this start. */
+        this.isNew = false;
     }
 
     /**
@@ -26,6 +28,7 @@ export class StateManager extends EventEmitter {
             // Load all settings from secure storage
             const allSettings = await this.secureStorage.getDataSnapshot();
             this.state = { ...allSettings };
+            this.isNew = Object.keys(this.state).length === 0;
 
             this.initialized = true;
             console.log('[StateManager] Initialized with', Object.keys(this.state).length, 'keys');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { validateApiKey, validateUrl } from '../runtime/main/ipc-validation.js';
@@ -140,4 +141,10 @@ test('config sync keeps API keys out of config payload and in runtime env', asyn
     assert.equal(process.env.GROQ_API_KEY, 'groq-secret');
     assert.equal(process.env.ELEVENLABS_API_KEY, 'eleven-secret');
     assert.equal(process.env.XI_API_KEY, 'eleven-secret');
+});
+
+test('no part of the gateway token is in the log', () => {
+    const logs = readFileSync(new URL('../resources/main/engine/core.impl.js', import.meta.url), 'utf8').split('\n').filter((line) => /console\.|debugLog\(/.test(line));
+    assert.ok(logs.some((line) => /gateway token/.test(line)));
+    assert.deepEqual(logs.filter((line) => /\$\{[^}]*token|,\s*(this\.|\w+\.)*\w*token\b/i.test(line)), []);
 });

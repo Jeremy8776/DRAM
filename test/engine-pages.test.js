@@ -50,4 +50,8 @@ test('the menu follows the engine for new chats, and leaves a page that disappea
     handlers['dram:chat:changed']();
     assert.deepEqual([shown(), clicks], [[false, false, false], 1]);
     assert.match(note.textContent, /None/);
+    setEngines(engines, null);
+    handlers['dram:chat:changed']();
+    assert.deepEqual(shown(), [false, false, false], 'no agent is chosen, so nobody answers them');
+    assert.match(note.textContent, /until you choose an agent/);
 });

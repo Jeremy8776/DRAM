@@ -45,7 +45,7 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
 
             // "Launching" means ensuring initialize() is called, so no external terminal is needed.
             const engine = backendRegistry.getCurrentEngine();
-            if (!engine) throw new Error('No active gateway engine selected');
+            if (!engine) throw new Error('Choose an agent first.');
             await backendRegistry.startEngine(engine);
 
             debugLog('Main: Engine started.');

@@ -5,8 +5,10 @@ import test from 'node:test';
 
 import { BackendRegistry } from '../runtime/main/engine/backends/backend-registry.js';
 import { OpenClawBackend } from '../runtime/main/engine/backends/openclaw-backend.js';
+import { engineAtLaunch } from '../runtime/main/engine/backends/first-engine.js';
 import { streamLines } from '../runtime/main/engine/backends/stream-lines.js';
 import { registerGatewaySwitcherHandlers } from '../runtime/main/ipc/gateway-switcher.js';
+import { StateManager } from '../runtime/main/state/state-manager.js';
 
 const noop = () => { };
 
@@ -55,6 +57,34 @@ test('selecting an engine does not start it', () => {
     assert.equal(registry.getCurrentEngineId(), 'a');
     assert.deepEqual(a.calls, []);
     assert.throws(() => registry.selectEngine('missing'), /Unknown gateway engine/);
+});
+
+test('before the user chooses there is no engine: requests are refused, nothing starts and nothing is stopped', async () => {
+    const a = fakeEngine('a');
+    const registry = new BackendRegistry();
+    registry.registerEngine(a);
+    registry.useChats({ engineOf: (id) => (id === 'mine' ? 'a' : null), enginesInUse: () => [], settle: () => assert.fail('the chat got an engine that nobody chose') });
+    for (const request of [{ method: 'models.list' }, { method: 'chat.send', params: { sessionKey: 'new' } }]) await assert.rejects(registry.executeRequest(request, noop), /Choose an agent first/);
+    assert.deepEqual([a.calls, registry.getUsedEngines(), registry.getCurrentEngineId()], [[], [], null]);
+    await registry.executeRequest({ method: 'chat.history', params: { sessionKey: 'mine' } }, (ok) => assert.equal(ok, true));
+
+    await registry.switchEngine('a');
+    assert.deepEqual([a.calls, registry.getCurrentEngineId()], [['initialize'], 'a'], 'the one that DRAM used to start needs a real start too');
+});
+
+test('a new user has no engine until there is a choice, and someone who used DRAM before keeps theirs', () => {
+    const at = (saved, isNewUser) => engineAtLaunch({ saved, hasEngine: (id) => id === 'a' || id === 'old', isNewUser, before: 'old' });
+    assert.deepEqual([at(undefined, true), at('gone', true), at('a', true)], [null, null, 'a']);
+    assert.deepEqual([at(undefined, false), at('gone', false), at('a', false)], ['old', 'old', 'a']);
+});
+
+test('only a start without any saved setting is a first start', async () => {
+    const isNew = async (saved) => {
+        const state = new StateManager({ getDataSnapshot: async () => saved }, null);
+        await state.initialize();
+        return state.isNew;
+    };
+    assert.deepEqual([await isNew({}), await isNew({ settings: { theme: 'x' } })], [true, false]);
 });
 
 test('getEngines returns resolved availability and survives an engine whose check throws', async () => {

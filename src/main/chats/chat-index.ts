@@ -141,8 +141,8 @@ export class ChatIndex extends EventEmitter {
  * Fills a new index with the chats that engines already know, from before DRAM kept a list.
  * `main` is the first chat, and every engine has one of its own. Only the selected engine's is taken over.
  */
-export function importChats(index: ChatIndex, agentSessions: Record<string, Record<string, string>>, currentEngineId: string): void {
-  const mine = agentSessions[currentEngineId]?.main;
+export function importChats(index: ChatIndex, agentSessions: Record<string, Record<string, string>>, currentEngineId: string | null): void {
+  const mine = currentEngineId === null ? undefined : agentSessions[currentEngineId]?.main;
   index.add({ id: 'main', ...(mine ? { title: 'Original Chat', engineId: currentEngineId, started: true } : { title: 'New chat' }) });
   for (const [engineId, sessions] of Object.entries(agentSessions)) {
     for (const id of Object.keys(sessions || {})) {

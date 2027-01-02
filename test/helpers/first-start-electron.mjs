@@ -21,7 +21,7 @@ const PAGE = `<!doctype html><title>DRAM</title><link rel="stylesheet" href="/st
 <script type="module">
 const asked = window.asked = [];
 const engines = window.engines = [{ id: 'one', name: 'One', isAvailable: true }, { id: 'two', name: 'Two <b>x</b>', isAvailable: true }, { id: 'three', name: 'Three', isAvailable: false }];
-let current = 'three';
+let current = null;
 let folder = 'C:/Documents/DRAM';
 window.fails = true;
 window.dram = {

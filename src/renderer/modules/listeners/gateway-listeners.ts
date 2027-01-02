@@ -59,6 +59,7 @@ export function setupGatewayListeners(on) {
     const btnLaunch = document.getElementById('btn-launch-gateway');
     on(btnLaunch, 'click', async () => {
         if (!await getOnboardingComplete()) return openFirstStart();
+        if (!engineIdOf(state.currentSessionId)) return openFirstStart(false);
 
         if (state.gatewayRunning && !state.connected) {
             updateConnectionUI('connecting');

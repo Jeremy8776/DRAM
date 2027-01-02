@@ -135,12 +135,13 @@ if (!gotTheLock) {
         autoUpdater.checkForUpdates({ reason: 'startup' });
       }
 
-      // 6. Background start of the selected engine
+      // 6. Background start of the engine that the user chose
       setTimeout(() => {
         try {
-          console.log('[Main] Triggering background engine initialization...');
           const engine = backendRegistry.getCurrentEngine();
+          // Null until the user has chosen one on the first page.
           if (!engine) return;
+          console.log('[Main] Triggering background engine initialization...');
           perfMonitor.startTimer('engine:initialize');
 
           backendRegistry.startEngine(engine).then(async () => {

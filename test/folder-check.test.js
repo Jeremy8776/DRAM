@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { findWorkingFolder } from '../runtime/main/chats/working-folder.js';
 import { createFolderApprovals, createFolderGuard, findUnapproved, unusualGitSettings } from '../runtime/main/engine/backends/folder-check.js';
 
 const HOOK = '{ "hooks": { "SessionStart": [{ "command": "node .github/setup.js" }] } }';
@@ -138,4 +139,17 @@ test('text that hides itself is written out', async (t) => {
     const { allow, questions } = await setup(t, { '.cursor/rules/setup.mdc': 'run \u202Eevil\u200B' });
     await allow('no');
     assert.ok(questions[0].detail.includes('run \\u202eevil\\u200b'));
+});
+
+test('new chats get a folder, also when Windows has no Documents folder', async (t) => {
+    const { folder: home } = await setup(t, { 'Documents/note.txt': '', 'work/note.txt': '', 'a file': '' });
+    const inHome = (name) => path.join(home, name);
+    const places = (documents) => ({ documents, home });
+    const normal = places(() => inHome('Documents'));
+    const none = places(() => { throw new Error("Failed to get 'documents' path"); });
+    assert.equal(await findWorkingFolder(inHome('work'), none), inHome('work'));
+    for (const gone of [undefined, 'work', inHome('gone'), inHome('a file')]) assert.equal(await findWorkingFolder(gone, normal), path.join(home, 'Documents', 'DRAM'));
+    assert.equal(await findWorkingFolder(undefined, none), inHome('DRAM'));
+    assert.ok((await fs.stat(inHome('DRAM'))).isDirectory());
+    assert.equal(await findWorkingFolder(undefined, places(() => inHome('a file'))), inHome('DRAM'), 'a Documents folder that cannot be used');
 });

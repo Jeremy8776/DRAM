@@ -20,6 +20,7 @@ import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
 import { ImageRoom } from '../../chats/image-room.js';
+import { findWorkingFolder } from '../../chats/working-folder.js';
 import { createCheckResults } from '../../checks/check-results.js';
 import { readSavedChecks } from '../../checks/check-words.js';
 import { DoneChecks } from '../../checks/done-check.js';
@@ -47,6 +48,7 @@ import { AgentLibrary } from './agent-library.js';
 import { AgentMemory } from './agent-memory.js';
 import { backendRegistry, capabilitiesOf, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
+import { engineAtLaunch, WAITS_KEY } from './first-engine.js';
 import { createImageFiles } from './image-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
 import { HttpRestBackend } from './http-rest-backend.js';
@@ -55,7 +57,8 @@ import { OpenClawBackend } from './openclaw-backend.js';
 import { OpenClawManager } from './openclaw-manager.js';
 import { createSavedSessions } from './saved-sessions.js';
 
-const DEFAULT_ENGINE_ID = 'openclaw';
+/** What DRAM started before it asked the user. */
+const ENGINE_BEFORE = 'openclaw';
 /** Kept out of `settings.` and `gateway.`, because a change there rewrites an engine's config file. */
 const ADDED_AGENTS_KEY = 'addedAgents';
 /** The user's choice to have copies made, so that a turn can be undone. On until it is turned off. */
@@ -65,17 +68,8 @@ const CHECKS_KEY = 'doneChecks';
 /** Old copies are removed when DRAM has started and has time. */
 const CLEAN_UP_AFTER_MS = 60_000;
 
-/** The workspace from Settings, or `Documents/DRAM`. */
-async function getWorkingFolder(stateManager): Promise<string> {
-  const chosen = stateManager.get('settings.workspacePath');
-  if (typeof chosen === 'string' && path.isAbsolute(chosen)) {
-    const stat = await fs.stat(chosen).catch(() => null);
-    if (stat?.isDirectory()) return chosen;
-  }
-  const fallback = path.join(app.getPath('documents'), 'DRAM');
-  await fs.mkdir(fallback, { recursive: true });
-  return fallback;
-}
+/** The workspace from Settings, or a folder of DRAM's own. */
+const getWorkingFolder = (stateManager): Promise<string> => findWorkingFolder(stateManager.get('settings.workspacePath'), { documents: () => app.getPath('documents'), home: os.homedir() });
 
 /** The chat's own folder. A chat without one gets the workspace, and keeps it from then on. */
 async function getChatFolder(index: ChatIndex, chatId: string, stateManager): Promise<string> {
@@ -248,10 +242,15 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   });
   modelServers.register();
 
-  const saved = stateManager.get(ENGINE_SETTING_KEY);
-  const engineId = typeof saved === 'string' && backendRegistry.hasEngine(saved) ? saved : DEFAULT_ENGINE_ID;
-  backendRegistry.selectEngine(engineId);
-  debugLog(`[Backends] Active engine: ${engineId}`);
+  if (stateManager.isNew) void stateManager.set(WAITS_KEY, true);
+  const engineId = engineAtLaunch({
+    saved: stateManager.get(ENGINE_SETTING_KEY),
+    hasEngine: (id) => backendRegistry.hasEngine(id),
+    isNewUser: stateManager.isNew || stateManager.get(WAITS_KEY) === true,
+    before: ENGINE_BEFORE
+  });
+  if (engineId) backendRegistry.selectEngine(engineId);
+  debugLog(`[Backends] Active engine: ${engineId ?? 'none, because the user has not chosen one'}`);
 
   if (index.isNew) importChats(index, stateManager.get('agentSessions') || {}, engineId);
   if (index.problem) debugLog(`[Backends] ${index.problem}`);

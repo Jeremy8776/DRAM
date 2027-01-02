@@ -5,6 +5,7 @@
  *
  * Invariants:
  * - Selecting an engine does not start it. Switching does.
+ * - There is no current engine until the user has chosen one. Then only a chat with an engine of its own gets an answer.
  * - A failed switch leaves the previous engine active and running.
  * - An engine is stopped only when no open chat uses it.
  * - Switches run one at a time, so a quick second switch cannot leave an engine running unowned.
@@ -253,7 +254,7 @@ export class BackendRegistry extends EventEmitter {
   engineFor(chatId?: unknown): GatewayEngine {
     const own = typeof chatId === 'string' ? this.chats.engineOf(chatId) : null;
     if (own === null) {
-      if (!this.currentEngine) throw new Error('No active gateway engine selected.');
+      if (!this.currentEngine) throw new Error('Choose an agent first.');
       return this.currentEngine;
     }
     const engine = this.engines.get(own);
