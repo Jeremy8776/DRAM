@@ -37,11 +37,14 @@ import { followChatOnScreen } from './modules/listeners/gateway-listeners.js';
 import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
 import { initTheme } from './modules/theme.js';
+import { registerOwnActions } from './modules/own-actions.js';
+import { initYours } from './modules/yours.js';
 
 // Initialize security layer immediately
 setupSecureLogging();
 // Early, so that the way back from a theme does not wait for anything else.
 initTheme();
+registerOwnActions();
 
 // Loading screen helpers
 const loadingScreen = {
@@ -115,6 +118,7 @@ async function init() {
     }
 
     setupEventListeners();
+    await initYours();
 
     // Apply platform class for OS-specific styling
     const platform = window.dram.platform || 'unknown';

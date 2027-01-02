@@ -9,6 +9,10 @@ import { showThemeBar } from '../components/theme-bar.js';
 
 let shown = '';
 let note: string | null = null;
+let last: ThemeOverview | null = null;
+
+/** What main said last, or null before its first answer. */
+export const themesNow = (): ThemeOverview | null => last;
 
 function showSheet(version: string): void {
     if (version === shown) return;
@@ -25,6 +29,7 @@ function showSheet(version: string): void {
 }
 
 export function showLook(overview: ThemeOverview): void {
+    last = overview;
     showSheet(overview.version);
     showThemeBar(overview);
     // Told once, when it happens. Settings keeps showing it.

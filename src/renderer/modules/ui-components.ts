@@ -15,7 +15,7 @@ export function renderSwitch({ id, label, description, checked = false, classNam
                 ${description ? `<span class="label-description">${description}</span>` : ''}
             </div>
             <label class="switch">
-                <input type="checkbox" id="${id}" ${checked ? 'checked' : ''}>
+                <input type="checkbox" id="${id}" aria-label="${escapeHtml(label)}" ${checked ? 'checked' : ''}>
                 <span class="slider"></span>
             </label>
         </div>
@@ -56,7 +56,7 @@ export function renderSelect({ id, label, description, options = [], value = '',
                 ${description ? `<span class="label-description">${description}</span>` : ''}
             </div>
             <div class="select-wrapper">
-                <select id="${id}">
+                <select id="${id}" aria-label="${escapeHtml(label)}">
                     ${optionsHtml}
                 </select>
             </div>

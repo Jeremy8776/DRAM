@@ -202,6 +202,18 @@ const dramApi = {
             return () => ipcRenderer.removeListener('themes:changed', handler);
         }
     },
+    yours: {
+        get: () => safeInvoke('yours:get'),
+        save: (name, part, drop) => safeInvoke('yours:save', name, part, drop),
+        reset: (name) => safeInvoke('yours:reset', name),
+        openFile: (name) => safeInvoke('yours:openFile', name),
+        restart: (isSafe) => safeInvoke('yours:restart', isSafe),
+        onChanged: (callback) => {
+            const handler = (event, name, state) => callback(name, state);
+            ipcRenderer.on('yours:changed', handler);
+            return () => ipcRenderer.removeListener('yours:changed', handler);
+        }
+    },
     modelServers: {
         list: () => safeInvoke('modelServers:list'),
         look: (form) => safeInvoke('modelServers:look', form),

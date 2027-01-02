@@ -8,10 +8,10 @@
  * - A value that looks like a key never goes to the interface. A key from the form is kept encrypted, and the
  *   file gets only a name for it, unless the user chose plain text.
  */
-import { createHash, randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import fs from 'fs/promises';
-import path from 'path';
 import type { ToolServerForm, ToolValue } from '../../shared/types/tools.js';
+import { layOut, writeWhole } from '../json-file.js';
 import { KeyedQueue } from '../keyed-queue.js';
 import { isObject, readEntries, readServer } from './tool-server-list.js';
 import { isPlainKey } from './tool-servers.js';
@@ -30,29 +30,6 @@ export interface ToolServerFileDeps {
 type Entries = Record<string, unknown>;
 
 const printOf = (entry: unknown) => createHash('sha256').update(JSON.stringify(entry)).digest('hex');
-
-/** Written in the way the file was: its indent, its line ends and its first bytes. */
-function layOut(before: string, value: unknown): string {
-  const indent = before.match(/^[\uFEFF\s]*\{\r?\n([ \t]+)/)?.[1] ?? '  ';
-  const text = `${JSON.stringify(value, null, indent)}\n`;
-  return (before.startsWith('\uFEFF') ? '\uFEFF' : '') + (before.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
-}
-
-/** Beside the real file first, so that a crash cannot leave half a list. A link stays a link. */
-async function write(file: string, text: string): Promise<void> {
-  const real = await fs.realpath(file).catch(() => file);
-  const draft = `${real}.${randomUUID()}.tmp`;
-  try {
-    await fs.mkdir(path.dirname(real), { recursive: true });
-    const mode = await fs.stat(real).then((stat) => stat.mode & 0o777, () => 0o600);
-    await fs.writeFile(draft, text, { mode });
-    await fs.rename(draft, real);
-  } catch (err) {
-    throw new Error(`DRAM could not write ${file} (${err.code ?? err.message}). Nothing changed.`);
-  } finally {
-    await fs.rm(draft, { force: true });
-  }
-}
 
 const require = (entries: Entries, name: string): unknown => {
   if (!Object.hasOwn(entries, name)) throw new Error(`"${name}" is not in the file any more.`);
@@ -196,7 +173,7 @@ export class ToolServerFile {
   private edit(change: (entries: Entries, text: string) => Promise<Entries>): Promise<void> {
     return this.queue.run('file', async () => {
       const { text, file, entries } = await this.read();
-      await write(this.deps.file, layOut(text, { ...file, mcpServers: await change(entries, text) }));
+      await writeWhole(this.deps.file, layOut(text, { ...file, mcpServers: await change(entries, text) }));
     });
   }
 }

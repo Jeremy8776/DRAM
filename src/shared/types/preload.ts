@@ -9,6 +9,7 @@ import type { SocketStatus } from './socket.js';
 import type { ThemeOverview } from './themes.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
+import type { Yours, YoursName } from './yours.js';
 
 export type Unsubscribe = () => void;
 
@@ -181,6 +182,19 @@ export interface ThemesApi {
   onChanged(callback: (overview: ThemeOverview) => void): Unsubscribe;
 }
 
+/** The user's own files for shortcuts and layout. */
+export interface YoursApi {
+  get(): Promise<Yours>;
+  /** Changes only the names in `part`, and takes those in `drop` out of the file. */
+  save(name: YoursName, part: Record<string, unknown>, drop?: string[]): Promise<void>;
+  /** Gives where the old file is now, or null when there was none. */
+  reset(name: YoursName): Promise<string | null>;
+  openFile(name: YoursName): Promise<void>;
+  /** Starts DRAM again, in safe mode or not. */
+  restart(isSafe: boolean): Promise<void>;
+  onChanged(callback: <Name extends YoursName>(name: Name, state: Yours[Name]) => void): Unsubscribe;
+}
+
 /** Plain model servers. A key goes in with `look`, and nothing gives it back. */
 export interface ModelServersApi {
   list(): Promise<ModelServerList>;
@@ -224,6 +238,7 @@ export interface DramBridgeApi {
   worktrees: WorktreesApi;
   tools: ToolsApi;
   themes: ThemesApi;
+  yours: YoursApi;
   modelServers: ModelServersApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;

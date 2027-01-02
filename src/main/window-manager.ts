@@ -22,6 +22,8 @@ export class WindowManager {
   mainWindow: BrowserWindow | null;
   /** What the system draws itself: the window before the page is there, and its buttons. */
   look = { background: '#000000', muted: '#8e8e93' };
+  /** The size of everything on the page, from the user's layout. */
+  zoom = 1;
 
   constructor(secureStorage) {
     this.secureStorage = secureStorage;
@@ -71,8 +73,22 @@ export class WindowManager {
     for (const win of this.windows) {
       if (win.isDestroyed()) continue;
       win.setBackgroundColor(background);
-      win.setTitleBarOverlay?.({ color: TITLE_BAR, symbolColor: muted, height: TITLE_BAR_HEIGHT });
+      win.setTitleBarOverlay?.(this.titleBar());
     }
+  }
+
+  setZoom(zoom: number) {
+    this.zoom = zoom;
+    for (const win of this.windows) {
+      if (win.isDestroyed()) continue;
+      win.webContents.setZoomFactor(zoom);
+      win.setTitleBarOverlay?.(this.titleBar());
+    }
+  }
+
+  /** As high as the top row of the page, which grows with the zoom. */
+  private titleBar() {
+    return { color: TITLE_BAR, symbolColor: this.look.muted, height: Math.round(TITLE_BAR_HEIGHT * this.zoom) };
   }
 
   /**
@@ -109,14 +125,12 @@ export class WindowManager {
       backgroundColor: this.look.background,
       show: true,
       titleBarStyle: 'hidden',
-      titleBarOverlay: {
-        color: TITLE_BAR,
-        symbolColor: this.look.muted,
-        height: TITLE_BAR_HEIGHT
-      },
+      titleBarOverlay: this.titleBar(),
       autoHideMenuBar: true,
-      webPreferences: this.getSecureWebPreferences()
+      webPreferences: { ...this.getSecureWebPreferences(), zoomFactor: this.zoom }
     });
+    // The browser keeps the last zoom of a page by itself, and would bring it back.
+    win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(this.zoom));
 
     this.windows.add(win);
 

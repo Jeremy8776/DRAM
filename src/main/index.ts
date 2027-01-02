@@ -32,6 +32,7 @@ process.on('unhandledRejection', (reason: any, promise) => {
 import { WindowManager } from './window-manager.js';
 import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
 import { startThemes } from './themes/start-themes.js';
+import { SAFE_MODE, startYours } from './yours/start-yours.js';
 import { TrayManager } from './tray.js';
 import { SecureStorage } from './secure-storage.js';
 import { AutoUpdater } from './auto-updater.js';
@@ -284,9 +285,11 @@ if (!gotTheLock) {
       await stateManager.initialize();
 
       // Before the first window, which already has the colours of the theme.
-      look = await startThemes({ stateManager, windowManager, readsFolder: !process.argv.includes('--safe-mode'), debugLog });
+      const readsFile = !process.argv.includes(SAFE_MODE);
+      look = await startThemes({ stateManager, windowManager, readsFolder: readsFile, debugLog });
+      const yours = await startYours({ stateManager, windowManager, readsFile, debugLog });
 
-      registerIpcHandlers(ipcMain, stateManager, windowManager, look, () => autoUpdater || null);
+      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours }, () => autoUpdater || null);
       Menu.setApplicationMenu(null);
 
       await windowManager.createMainWindow();
