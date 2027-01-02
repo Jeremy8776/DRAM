@@ -1,7 +1,7 @@
 /** A chat that DRAM keeps: who it is with, where it works, and what was said. */
 import type { ReplyChanges } from './changes.js';
 import type { ChatOrigin } from './handover.js';
-import type { MessagePart } from './message-parts.js';
+import type { MessagePart, Notice } from './message-parts.js';
 import type { ChatWorktree } from './worktrees.js';
 
 export interface ChatRecord {
@@ -41,13 +41,15 @@ export interface StartedComparison {
 }
 
 export interface ChatMessage {
-  /** `note` is DRAM's own remark. */
-  role: 'user' | 'assistant' | 'note';
+  /** `note` is DRAM's own remark. `notice` is what the agent's program said beside the conversation. */
+  role: 'user' | 'assistant' | 'note' | 'notice';
   content: string;
   /** An error that was shown in place of an answer. */
   failed?: boolean;
   /** What the agent did, in order. Left out when the reply is only text, and in chats saved before 01/2027. */
   parts?: MessagePart[];
+  /** Only for a `notice`, whose `content` is the title. */
+  notice?: SavedNotice;
   /** What its turn changed in the chat's folder. */
   changes?: ReplyChanges;
   /** DRAM made this message of the user: the failure of a check, or what a new agent is told at a hand-over. */
@@ -60,6 +62,11 @@ export interface ChatMessage {
   imageFiles?: string[];
   /** What the turn of this reply used. Left out when nobody knows, as in chats saved before 01/2027. */
   usage?: ReplyUsage;
+}
+
+/** With how many times it came. */
+export interface SavedNotice extends Notice {
+  count: number;
 }
 
 /** Null is what the agent did not report. */

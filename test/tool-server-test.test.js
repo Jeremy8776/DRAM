@@ -85,6 +85,60 @@ test('a web server without tools, with an error, or with something else', async 
     await assert.rejects(testToolServer({ ...other.server, target: 'http://127.0.0.1:1/' }, deps, never), /could not reach web/);
 });
 
+/** Over SSE: the answers come on the connection that stays open. `endpoint` is what the server says first. */
+async function startEvents(t, answers, { endpoint = '/messages?session=1', after } = {}) {
+    const seen = [];
+    let stream;
+    const server = http.createServer(async (request, response) => {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const message = body ? JSON.parse(body) : {};
+        seen.push({ method: request.method, url: request.url, call: message.method, key: request.headers.authorization });
+        if (request.method === 'GET') {
+            stream = response;
+            response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+            response.write(`: hi\r\nevent: endpoint\r\ndata: ${endpoint}\r\n\r\n`);
+            return;
+        }
+        response.writeHead(202).end('Accepted');
+        if (after === message.method) return void stream.end();
+        if (message.id === undefined) return;
+        const answer = answers[message.method](message.params);
+        if (!answer) return;
+        stream.write('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\n\n');
+        stream.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: message.id, ...answer })}\n\n`);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return { seen, server: { name: 'old', transport: 'sse', target: `http://127.0.0.1:${server.address().port}/sse`, args: [], values: { Authorization: `Bearer ${KEY}` } } };
+}
+
+test('a server over SSE is asked on one address, and answers on the other', async (t) => {
+    const { server, seen } = await startEvents(t, {
+        initialize: hello, 'tools/list': ({ cursor }) => ({ result: cursor ? { tools: [{ name: 'b' }] } : { tools: [{ name: 'a' }], nextCursor: 'more' } })
+    });
+    assert.deepEqual(await testToolServer(server, deps, never), ['a', 'b']);
+    assert.deepEqual(seen.map(({ method, url, call }) => call ?? `${method} ${url}`), ['GET /sse', 'initialize', 'notifications/initialized', 'tools/list', 'tools/list']);
+    assert.ok(seen.slice(1).every(({ url }) => url === '/messages?session=1') && seen.every(({ key }) => key === `Bearer ${KEY}`));
+});
+
+test('a server over SSE that fails says why, and its key goes nowhere else', async (t) => {
+    const other = await startWeb(t, {});
+    const away = await startEvents(t, {}, { endpoint: other.server.target });
+    await assert.rejects(testToolServer(away.server, deps, never), /on to another address/);
+    assert.equal(other.seen.length, 0, 'the key did not go there');
+    const wrong = await startEvents(t, { initialize: () => ({ error: { message: `no Bearer ${KEY}` } }) });
+    await assert.rejects(testToolServer(wrong.server, deps, never), (err) => err.message === 'old: no (secret)');
+    const gone = await startEvents(t, {}, { after: 'initialize' });
+    await assert.rejects(testToolServer(gone.server, deps, never), /old closed the connection before it answered/);
+    const plain = await startWeb(t, {}, { onRequest: (_request, response) => { response.writeHead(200, { 'Content-Type': 'text/html' }).end('hi'); return true; } });
+    await assert.rejects(testToolServer({ ...plain.server, transport: 'sse' }, deps, never), /did not answer like a tool server over SSE/);
+    const silent = await startEvents(t, { initialize: () => null });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Error('stopped')), 100);
+    await assert.rejects(testToolServer(silent.server, deps, stop.signal), /^Error: stopped$/);
+});
+
 test('a test asks first, and approves nothing', async (t) => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'dram-tool-test-'));
     t.after(() => fs.rm(folder, { recursive: true, force: true }));
@@ -112,13 +166,13 @@ test('a test asks first, and approves nothing', async (t) => {
     assert.deepEqual(await tests.run('mine'), ['report']);
     assert.deepEqual(askedFor, [null, null], 'no chat is part of a test');
     const list = (await servers.describe()).servers;
-    assert.deepEqual(list.map(({ name, state, can }) => [name, state, can.includes('test')]), [['mine', 'new', true], ['old', 'new', false], ['gone', 'unusable', false], ['off', 'off', false]]);
+    assert.deepEqual(list.map(({ name, state, can }) => [name, state, can.includes('test')]), [['mine', 'new', true], ['old', 'new', true], ['gone', 'unusable', false], ['off', 'off', false]]);
 
     await servers.choose({ id: 'one', agentName: 'A', isNew: true, accepts: {} }, async () => 'use', never);
     asked.length = 0;
     await tests.run('mine');
     assert.equal(asked.length, 0, 'an approved server needs no question');
-    for (const [name, reason] of [['old', /over SSE/], ['off', /turned off/], ['gone', /could not find the program/], ['none', /not in the list/]]) await assert.rejects(tests.run(name), reason);
+    for (const [name, reason] of [['off', /turned off/], ['gone', /could not find the program/], ['none', /not in the list/]]) await assert.rejects(tests.run(name), reason);
 });
 
 test('a test that is stopped gives nothing, and there is one for each server', async () => {

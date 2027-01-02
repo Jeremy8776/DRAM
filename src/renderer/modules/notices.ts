@@ -3,10 +3,12 @@
  *
  * Invariants:
  * - It is plain text, and it says who sent it. It must not pass for a remark of DRAM, or for a reply.
- * - It is news of the moment: it is not saved, and it does not change the state of the chat.
+ * - It is saved with the chat, but it is no part of the conversation: no agent is told, and it does not change the state
+ *   of the chat.
  * - The same notice again only counts up, so that it cannot push the conversation away.
  */
 import type { Notice } from '../../shared/types/message-parts.js';
+import { rememberChat } from './chats.js';
 import { addMessageTo, drawNotice } from './renderer.js';
 import { state } from './state.js';
 
@@ -20,6 +22,7 @@ export function addNotice(chatId: string, notice: Notice): void {
     if (known) {
         known.meta.count++;
         drawNotice(known);
+        rememberChat(chatId);
     } else {
         addMessageTo(chatId, 'notice', notice.title, { meta: { notice, count: 1 } });
     }

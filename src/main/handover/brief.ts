@@ -94,7 +94,7 @@ function quoted(label: string, text: string, room: number, keep: 'start' | 'end'
 
 const isRequest = ({ role, byDram }: ChatMessage) => role === 'user' && byDram !== 'check';
 const withImages = ({ images }: ChatMessage) => (images ? `, with ${count(images, 'image')}` : '');
-const isSaid = ({ role, content, failed }: ChatMessage) => role !== 'note' && !failed && content.trim() !== '';
+const isSaid = ({ role, content, failed }: ChatMessage) => (role === 'user' || role === 'assistant') && !failed && content.trim() !== '';
 
 // ---- Parts -----------------------------------------------------------------
 

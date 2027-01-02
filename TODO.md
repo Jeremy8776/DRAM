@@ -53,14 +53,16 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Try notices, summaries, written plans and subagents with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used them, and few agents send them yet.
    - [ ] Work that goes on after a turn can be stopped only for a subagent whose agent allows it, with the Stop button in its row. There is no button for the rest. Only an agent that shows its subagents may ask for permission after a turn.
    - [ ] The rows are above or below the words of a reply, not between them. The drawer has the exact order.
-   - [ ] Notices are not saved with the chat. A subagent's model, options, context and cost are not shown, and its tools that run when DRAM closes show as not finished.
+   - [x] Notices are saved with the chat, with how often each one came. No other agent is told about them at a hand-over.
+   - [ ] A subagent's model, options, context and cost are not shown, and its tools that run when DRAM closes show as not finished.
    - [x] Keep tool calls, file changes, thoughts and plans as typed records in each message (`src/shared/message-parts.ts`, used by main and the interface). They are saved with the chat, rebuilt when an agent replays one, and cut when they are very long. A button under each reply opens them in the drawer (`work-drawer.ts`).
    - [ ] An engine whose history has words only loses the record of a reply that had no words, or other words than DRAM showed (`chat-history.ts`).
    - [x] One list of tool servers (MCP) for every agent: `~/.dram/mcp.json` (`src/main/brain/`, `acp-opening.ts`, example in `README.md`). Each entry is shown and approved before its first use and after any change. `${secret:NAME}` is filled from encrypted storage when a chat opens. An open chat keeps its servers, and a mistake in the file keeps the last good list.
    - [x] Settings shows the list of tool servers and its secrets (`settings/tool-servers.ts`, `ipc/tools.ts`): open the file, take back an approval, and replace or delete a secret. The interface never gets a secret's value.
    - [x] A server is added, changed, turned off and removed in Settings too (`tool-server-file.ts`, `tool-server-dialog.ts`). DRAM writes it to the same file and leaves the rest of it alone. A key typed there is encrypted, and the file gets only its name. Saving approves nothing.
    - [x] A tool server can be tested in Settings (`tool-server-test.ts`). DRAM starts it, or calls its address, shows the names of its tools, and ends. It asks first when the server is not approved, and the test approves nothing.
-   - [ ] A server over SSE, the older way, has no test. Try the test with a real tool server, one from `npx` and one on the web.
+   - [x] A server over SSE, the older way, can be tested too (`tool-server-sse.ts`). It may send messages only to its own address, because a key can go along.
+   - [ ] Try the test with a real tool server, one from `npx` and one on the web.
    - [ ] Try the tool servers in Settings in the real window.
    - [x] Tried with a live agent and a real tool server on 01/01/2027, on Windows: DRAM asked before the first use of `mcp-server-time`, Hermes called its tool, and the answer was right.
    - [ ] Try the list with a web server and a saved secret, and on macOS and Linux.

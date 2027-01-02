@@ -11,7 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { hasWork, readParts, restParts } from '../../../shared/message-parts.js';
 import type { ReplyChanges } from '../../../shared/types/changes.js';
-import type { ChatMessage, ReplyUsage } from '../../../shared/types/chat.js';
+import type { ChatMessage, ReplyUsage, SavedNotice } from '../../../shared/types/chat.js';
 import type { TranscriptMessage } from './acp-translate.js';
 import { fileKeyOf, isImageName } from './image-files.js';
 
@@ -21,7 +21,7 @@ export interface ChatStore<M extends ChatMessage = TranscriptMessage> {
   save(sessionKey: string, messages: M[]): Promise<void>;
 }
 
-const ROLES = ['user', 'assistant', 'note'];
+const ROLES = ['user', 'assistant', 'note', 'notice'];
 const isMessage = (value: any) => ROLES.includes(value?.role) && typeof value.content === 'string';
 function readChanges(value: any): ReplyChanges | null {
   if (typeof value?.id !== 'string' || !Number.isInteger(value.files)) return null;
@@ -34,8 +34,14 @@ function readUsage(value: any): ReplyUsage | null {
   return [inputTokens, outputTokens, cost].every(isAmount) ? { inputTokens, outputTokens, cost } : null;
 }
 
+/** A file that was changed by hand must not stop the chat. */
+function readNotice(value: any, title: string): SavedNotice {
+  const text = (field: unknown) => (typeof field === 'string' ? field : '');
+  return { from: text(value?.from), severity: text(value?.severity), title, description: text(value?.description), count: Number.isInteger(value?.count) && value.count > 0 ? value.count : 1 };
+}
+
 /** Only what belongs in the file. */
-function keep({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage }: ChatMessage): ChatMessage {
+function keep({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage, notice }: ChatMessage): ChatMessage {
   const known = readParts(parts);
   const changed = readChanges(changes);
   const names = Array.isArray(imageFiles) ? imageFiles.filter(isImageName) : [];
@@ -44,7 +50,7 @@ function keep({ role, content, failed, parts, changes, byDram, asked, images, im
     role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}),
     ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(typeof asked === 'string' ? { asked } : {}),
     ...(Number.isInteger(images) && images! > 0 ? { images } : {}),
-    ...(names.length > 0 ? { imageFiles: names } : {}), ...(used ? { usage: used } : {})
+    ...(names.length > 0 ? { imageFiles: names } : {}), ...(used ? { usage: used } : {}), ...(role === 'notice' ? { notice: readNotice(notice, content) } : {})
   };
 }
 

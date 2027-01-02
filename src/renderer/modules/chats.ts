@@ -40,9 +40,9 @@ function toSession({ id, title, engineId, folder, started, from, worktree, pair,
     };
 }
 
-const fromSaved = ({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage }: ChatMessage) => ({
+const fromSaved = ({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage, notice }: ChatMessage) => ({
     id: crypto.randomUUID(), role, content: imageFiles?.length && content === IMAGE_MARK ? '' : content, parts, changes, usage, streaming: false,
-    meta: { failed, byDram, asked, savedImages: images, imageFiles }
+    meta: role === 'notice' ? { notice, count: notice?.count } : { failed, byDram, asked, savedImages: images, imageFiles }
 });
 
 async function open(chat: ChatRecord) {
@@ -147,7 +147,8 @@ export function saveTabs(): void {
 }
 
 const toSaved = ({ role, content, meta, parts, changes, usage }: any): ChatMessage => ({
-    role: role === 'user' || role === 'assistant' ? role : 'note',
+    role: role === 'user' || role === 'assistant' || role === 'notice' ? role : 'note',
+    ...(role === 'notice' ? { notice: { ...meta.notice, count: meta.count } } : {}),
     content: String(content || '') || (countImages(meta) ? IMAGE_MARK : ''),
     ...(countImages(meta) ? { images: countImages(meta) } : {}),
     ...(meta?.imageFiles?.length ? { imageFiles: meta.imageFiles } : {}),
@@ -159,8 +160,7 @@ const toSaved = ({ role, content, meta, parts, changes, usage }: any): ChatMessa
     ...(usage ? { usage } : {})
 });
 
-/** A notice is about the moment in which it came, so it is not kept. */
-const savedMessages = (session: any): ChatMessage[] => session.messages.filter(({ role }) => role !== 'notice').map(toSaved);
+const savedMessages = (session: any): ChatMessage[] => session.messages.map(toSaved);
 
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 

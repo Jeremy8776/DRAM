@@ -1,9 +1,14 @@
 /** What an agent's program tells the user beside the conversation: the line in the chat, and what it must not change. */
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { register } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { Node } from './helpers/fake-page.mjs';
+import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
+import { makeBrief } from '../runtime/main/handover/brief.js';
 import { noticeFrames } from '../runtime/main/engine/backends/acp-notice.js';
 
 register('./helpers/app-paths.mjs', import.meta.url);
@@ -59,13 +64,24 @@ test('the same notice counts up, until something else is said', () => {
     assert.equal(lines().length, 4);
 });
 
-test('a notice is not saved, and even an error does not make the chat fail', async () => {
+test('a notice is saved with how often it came, no agent is told, and even an error does not make the chat fail', async (t) => {
     addMessageTo('a', 'user', 'Hi');
     addMessageTo('a', 'note', 'A remark of DRAM');
     tell('Broken', { severity: 'error' });
+    tell('Broken', { severity: 'error' });
     assert.equal(hasFailed(messages()), false);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.deepEqual(saved.at(-1).map(({ role }) => role), ['user', 'note']);
+    const broken = { role: 'notice', content: 'Broken', notice: { from: 'Fake', severity: 'error', title: 'Broken', description: '', count: 2 } };
+    assert.deepEqual(saved.at(-1).slice(1), [{ role: 'note', content: 'A remark of DRAM' }, broken]);
+
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'dram-notices-'));
+    t.after(() => fs.rm(folder, { recursive: true, force: true }));
+    const files = createChatFiles(folder);
+    await files.save('a', [...saved.at(-1), { role: 'notice', content: 'By hand', notice: { from: 7, count: 'many' } }]);
+    const back = await files.load('a');
+    assert.deepEqual(back.slice(2), [broken, { role: 'notice', content: 'By hand', notice: { from: '', severity: '', title: 'By hand', description: '', count: 1 } }]);
+    const { text } = makeBrief('continue', { messages: back.map((each) => ({ ...each, chatId: 'a' })), files: [], isReported: false, check: {}, leftOut: [] });
+    assert.ok(text.includes('> Hi') && !/Broken|By hand|remark of DRAM/.test(text));
 });
 
 test('a notice for another chat waits there, and one for a chat that is not open goes nowhere', () => {

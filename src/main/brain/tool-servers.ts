@@ -184,10 +184,8 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     const { name, transport, command, url } = server;
     const place = transport === 'local' ? oneLine(command) : new URL(url).origin;
     const target = await targetOf(server);
-    const can: ToolServerAction[] = ['change', 'turn', 'remove'];
-    if (!target) return { name, place, can, state: 'unusable', why: 'DRAM could not find this program.' };
-    // The older way needs a second connection that stays open. DRAM leaves that to the agents.
-    if (transport !== 'sse') can.unshift('test');
+    const can: ToolServerAction[] = ['test', 'change', 'turn', 'remove'];
+    if (!target) return { name, place, can: can.slice(1), state: 'unusable', why: 'DRAM could not find this program.' };
     const approved = saved('toolApprovals', name);
     return { name, place, can, state: approved === null ? 'new' : approved === hashOf(server, target) ? 'approved' : 'changed' };
   }
@@ -281,7 +279,6 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     async readyForTest(name, ask, signal) {
       const server = (await read()).servers.find((each) => each.name === name);
       if (!server) throw new Error(`"${name}" is not in the list any more, or it is turned off.`);
-      if (server.transport === 'sse') throw new Error('DRAM cannot test a server over SSE.');
       const target = await targetOf(server);
       if (!target) throw new Error(`DRAM could not find the program "${visible(server.command)}".`);
       if (saved('toolApprovals', name) !== hashOf(server, target) && await ask(toolTestQuestion(server, target)) !== USE) return null;
