@@ -11,17 +11,17 @@
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import type { ToolOverview, ToolServerSummary } from '../../shared/types/tools.js';
+import type { ToolOverview, ToolServerAction, ToolServerSummary } from '../../shared/types/tools.js';
 import { KeyedQueue } from '../keyed-queue.js';
+import { looksSecret } from '../../shared/secret-words.js';
 import { redactSensitiveText } from '../redact.js';
 import { shorten, visible } from '../engine/backends/acp-permission.js';
 import type { PermissionQuestion } from '../engine/backends/acp-permission.js';
-import { EMPTY_LIST, fillSecrets, parseToolServers, secretsIn } from './tool-server-list.js';
+import { EMPTY_LIST, fillSecrets, isServerName, parseToolServers, secretsIn } from './tool-server-list.js';
 import type { LeftOut, ToolServer, ToolServerList } from './tool-server-list.js';
 
 const USE = 'use';
 const MAX_CHATS = 200;
-const SECRET_NAME = /key|token|secret|passw|credential|auth|cookie/i;
 const ADDRESS_WITH_PASSWORD = /:\/\/[^/\s]*:[^/\s]*@/;
 /** Shorter values could be part of any word, so they are not taken out of messages. */
 const MIN_HIDDEN = 6;
@@ -77,15 +77,20 @@ interface FileState extends ToolServerList {
 /** One line of text with nothing hidden in it, so that a value cannot look like a line of DRAM's own. */
 const oneLine = (text: string) => visible(text).replace(/[\n\t]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
-/** A value as the user may see it. People also write keys in the file itself. */
+/** People also write keys in the file itself. Such a value is never shown. */
+export const isPlainKey = (name: string, value: string): boolean => secretsIn(value).length === 0
+  && (looksSecret(name) || ADDRESS_WITH_PASSWORD.test(value) || redactSensitiveText(value) !== value);
+
+/** A value as the user may see it. */
 function shownValue(name: string, value: string): string {
-  const isSecret = secretsIn(value).length === 0
-    && (SECRET_NAME.test(name) || ADDRESS_WITH_PASSWORD.test(value) || redactSensitiveText(value) !== value);
-  return isSecret ? `(not shown here. It is in the file as plain text. Write \${secret:NAME} there, and DRAM keeps it encrypted)` : oneLine(value);
+  return isPlainKey(name, value) ? `(not shown here. It is in the file as plain text. Write \${secret:NAME} there, and DRAM keeps it encrypted)` : oneLine(value);
 }
 
 /** What a chat was told about: turning off a server counts, because it is then gone from `servers`. */
 const printOf = ({ servers, leftOut }: ToolServerList) => JSON.stringify({ servers, leftOut });
+
+/** A name that is not shown as it is written cannot be used to find its entry. */
+const actionsFor = (name: string, isRight: boolean): ToolServerAction[] => (isServerName(name) ? [...(isRight ? ['change' as const] : []), 'turn', 'remove'] : []);
 
 function hashOf({ name, transport, args, values }: ToolServer, target: string): string {
   const sorted = Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1));
@@ -155,9 +160,10 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
     const { name, transport, command, url } = server;
     const place = transport === 'local' ? oneLine(command) : new URL(url).origin;
     const target = await targetOf(server);
-    if (!target) return { name, place, state: 'unusable', why: 'DRAM could not find this program.' };
+    const can: ToolServerAction[] = ['change', 'turn', 'remove'];
+    if (!target) return { name, place, can, state: 'unusable', why: 'DRAM could not find this program.' };
     const approved = saved('toolApprovals', name);
-    return { name, place, state: approved === null ? 'new' : approved === hashOf(server, target) ? 'approved' : 'changed' };
+    return { name, place, can, state: approved === null ? 'new' : approved === hashOf(server, target) ? 'approved' : 'changed' };
   }
 
   /** Gives the reason as text when the server cannot be used. */
@@ -236,8 +242,8 @@ export function createToolServers({ file, stateManager, findProgram, secrets }: 
         mistake,
         servers: [
           ...await Promise.all(all.map(summaryOf)),
-          ...leftOut.map(({ name, why }) => ({ name: oneLine(name).slice(0, 64), state: 'unusable' as const, why })),
-          ...off.map(({ name }) => ({ name: oneLine(name).slice(0, 64), state: 'off' as const }))
+          ...leftOut.map(({ name, why }) => ({ name: oneLine(name).slice(0, 64), state: 'unusable' as const, why, can: actionsFor(name, false) })),
+          ...off.map(({ name, isRight }) => ({ name: oneLine(name).slice(0, 64), state: 'off' as const, can: actionsFor(name, isRight) }))
         ],
         usedSecrets
       };

@@ -28,8 +28,8 @@ export interface LeftOut {
 export interface ToolServerList {
   servers: ToolServer[];
   leftOut: LeftOut[];
-  /** The user turned these off in the file. */
-  off: { name: string; secrets: string[] }[];
+  /** The user turned these off. `isRight` is false when one could not be used as it is now. */
+  off: { name: string; secrets: string[]; isRight: boolean }[];
 }
 
 export const EMPTY_LIST: ToolServerList = { servers: [], leftOut: [], off: [] };
@@ -41,9 +41,10 @@ const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]{1,200}$/;
 const TRANSPORTS: Record<string, ToolTransport> = { stdio: 'local', http: 'http', 'streamable-http': 'http', sse: 'sse' };
 const SECRET = /\$\{secret:([A-Za-z][A-Za-z0-9_]{0,63})\}/g;
 
+export const isServerName = (name: string): boolean => NAME.test(name);
 export const isSecretName = (name: string): boolean => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name);
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The names of the secrets that a value asks for. */
 export const secretsIn = (text: string): string[] => [...text.matchAll(SECRET)].map(([, name]) => name);
@@ -64,7 +65,8 @@ function readValues(values: unknown, field: string, isName: RegExp): Record<stri
   return values as Record<string, string>;
 }
 
-function readServer(name: string, entry: unknown): ToolServer {
+/** Throws with what is wrong with the entry. */
+export function readServer(name: string, entry: unknown): ToolServer {
   if (!NAME.test(name)) throw new Error('its name must start with a letter or digit, and have 64 characters at most.');
   if (!isObject(entry)) throw new Error('its entry must be between { and }.');
   const transport = entry.type === undefined ? (entry.url === undefined ? 'local' : 'http') : TRANSPORTS[String(entry.type)];
@@ -86,8 +88,8 @@ function readServer(name: string, entry: unknown): ToolServer {
   return { name, transport, command: '', args: [], url, values: readValues(entry.headers, 'headers', HEADER_NAME) };
 }
 
-/** Throws when the file as a whole cannot be read. */
-export function parseToolServers(text: string): ToolServerList {
+/** The whole file and its list, as written. Throws when they cannot be read. */
+export function readEntries(text: string): { file: Record<string, unknown>; entries: Record<string, unknown> } {
   let file: unknown;
   try {
     file = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -97,12 +99,25 @@ export function parseToolServers(text: string): ToolServerList {
     throw new Error(`is not valid JSON${line ? `. Look at line ${line}` : ''}`);
   }
   const entries = isObject(file) ? file.mcpServers ?? {} : null;
-  if (!isObject(entries)) throw new Error('has no "mcpServers" list between { and }');
+  if (!isObject(file) || !isObject(entries)) throw new Error('has no "mcpServers" list between { and }');
+  return { file, entries };
+}
 
+function isRight(name: string, entry: unknown): boolean {
+  try {
+    readServer(name, entry);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Throws when the file as a whole cannot be read. */
+export function parseToolServers(text: string): ToolServerList {
   const list: ToolServerList = { servers: [], leftOut: [], off: [] };
-  for (const [name, entry] of Object.entries(entries)) {
+  for (const [name, entry] of Object.entries(readEntries(text).entries)) {
     if (isObject(entry) && entry.disabled === true) {
-      list.off.push({ name, secrets: secretsIn(JSON.stringify(entry)) });
+      list.off.push({ name, secrets: secretsIn(JSON.stringify(entry)), isRight: isRight(name, entry) });
       continue;
     }
     try {

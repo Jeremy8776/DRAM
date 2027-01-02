@@ -142,6 +142,30 @@
     gap: 12px;
 }
 
+.agents-form[hidden] {
+    display: none;
+}
+
+.agents-field > .agents-link {
+    align-self: flex-start;
+}
+
+/* One variable or header: its name, its value and a button, with the choice to encrypt it below. */
+.tool-value {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content;
+    gap: 6px 8px;
+    align-items: center;
+}
+
+.tool-value .handover-kind {
+    grid-column: 1 / -1;
+}
+
+.tool-value .mono-input:read-only {
+    color: var(--text-secondary);
+}
+
 .agents-field textarea.mono-input {
     height: 88px;
     padding-block: 8px;

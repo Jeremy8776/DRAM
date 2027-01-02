@@ -8,8 +8,9 @@
  */
 import type { ModelServerLook, ModelServerSummary } from '../../shared/types/model-servers.js';
 import { plainError } from '../modules/agent-text.js';
-import { closeDialog, setActiveDialog } from './dialog-state.js';
-import { add, createDialogOverlay, ensureDialogAnimations } from './dialog-utils.js';
+import { closeDialog } from './dialog-state.js';
+import { add } from './dialog-utils.js';
+import { addField, addInput, addOption, createFormDialog } from './form-dialog.js';
 
 const ABOUT = 'For a server with the OpenAI chat API, such as Ollama, LM Studio, llama.cpp or vLLM. DRAM asks it only for its list of models. No prompt is sent.';
 
@@ -24,20 +25,6 @@ export function lookNotes({ address, isKeyExposed, isMoved }: Pick<ModelServerLo
 /** The model to show first: the one in use, or else a clear choice for the user to make. */
 export const firstModel = ({ model, models }: Pick<ModelServerLook, 'model' | 'models'>): string => model ?? (models.length === 1 ? models[0] : '');
 
-function addField<Field extends HTMLElement>(form: HTMLElement, tag: string, label: string, note: string): Field {
-    const box = add(form, 'label', 'agents-field');
-    add(box, 'span', 'agents-heading', label);
-    const field = add(box, tag, 'mono-input') as Field;
-    if (note) add(box, 'span', 'agents-note', note);
-    return field;
-}
-
-function addInput(form: HTMLElement, label: string, note: string, value: string, placeholder: string): HTMLInputElement {
-    const field = addField<HTMLInputElement>(form, 'input', label, note);
-    Object.assign(field, { type: 'text', autocomplete: 'off', spellcheck: false, value, placeholder });
-    return field;
-}
-
 function addKeptKey(form: HTMLElement): HTMLInputElement {
     const row = add(form, 'label', 'handover-kind');
     const keeps = add(row, 'input', '') as HTMLInputElement;
@@ -50,17 +37,7 @@ function addKeptKey(form: HTMLElement): HTMLInputElement {
 
 /** `server` is null for a new one. `onSaved` gets the id and the name. */
 export function showModelServerDialog(server: ModelServerSummary | null, canKeepKeys: boolean, onSaved: (id: string, name: string) => Promise<void>): void {
-    closeDialog();
-    const title = server ? `Change ${server.name}` : 'Add a model server';
-    const overlay = createDialogOverlay();
-    const box = add(overlay, 'div', 'dialog-box dialog-choice');
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', title);
-    add(box, 'h3', 'dialog-choice-title', title);
-    add(box, 'p', 'dialog-choice-message', ABOUT);
-
-    const form = add(box, 'form', 'agents-form') as HTMLFormElement;
+    const { box, form, open } = createFormDialog(server ? `Change ${server.name}` : 'Add a model server', ABOUT);
     const address = addInput(form, 'Address', '', server?.address ?? '', 'http://localhost:1234');
     const name = addInput(form, 'Name', 'Optional. What DRAM calls it.', server?.name ?? '', 'My models');
     const key = addInput(form, 'Key', canKeepKeys ? 'Only if the server asks for one. DRAM keeps it encrypted on this computer, and sends it only to this address.' : 'This computer cannot encrypt now, so DRAM keeps no keys.', '', '');
@@ -68,22 +45,11 @@ export function showModelServerDialog(server: ModelServerSummary | null, canKeep
     key.disabled = !canKeepKeys;
     const keeps = server?.hasKey ? addKeptKey(form) : null;
     const found = add(form, 'div', 'agents-form');
-    const status = add(form, 'p', 'agents-status');
-    status.setAttribute('role', 'status');
-    const buttons = add(form, 'div', 'dialog-choice-buttons');
-    const cancel = add(buttons, 'button', 'dialog-choice-button no', 'Cancel') as HTMLButtonElement;
-    cancel.type = 'button';
-    cancel.addEventListener('click', closeDialog);
-    const next = add(buttons, 'button', 'dialog-choice-button yes', 'Find models') as HTMLButtonElement;
-    next.type = 'submit';
+    const { next, say } = open('Find models', address, () => { key.value = ''; });
 
     let model: HTMLSelectElement | null = null;
     /** Goes up with each change, so an answer about an older form is dropped. */
     let version = 0;
-    const say = (text: string, tone: '' | 'bad' = '') => {
-        status.textContent = text;
-        status.dataset.tone = tone;
-    };
     const startAgain = () => {
         version++;
         model = null;
@@ -103,8 +69,8 @@ export function showModelServerDialog(server: ModelServerSummary | null, canKeep
         for (const note of lookNotes(look)) add(found, 'p', 'agents-warning', note);
         model = addField<HTMLSelectElement>(found, 'select', 'Model', `${look.address} has ${look.models.length === 1 ? 'one model' : `${look.models.length} models`}. Pick one that can chat.`);
         const first = firstModel(look);
-        if (!first) (add(model, 'option', '', 'Choose a model') as HTMLOptionElement).value = '';
-        for (const id of look.models) (add(model, 'option', '', id) as HTMLOptionElement).value = id;
+        if (!first) addOption(model, '', 'Choose a model');
+        for (const id of look.models) addOption(model, id, id);
         model.value = first;
         model.required = true;
         next.textContent = 'Save';
@@ -142,16 +108,4 @@ export function showModelServerDialog(server: ModelServerSummary | null, canKeep
         event.preventDefault();
         void (model ? save(model.value) : look());
     });
-
-    const opener = document.activeElement as HTMLElement | null;
-    overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) closeDialog(); });
-    const handleEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDialog(); };
-    document.addEventListener('keydown', handleEscape);
-    ensureDialogAnimations();
-    setActiveDialog({ overlay, handleEscape, onClose: () => {
-        key.value = '';
-        if (opener?.isConnected) opener.focus();
-    } });
-    document.body.appendChild(overlay);
-    address.focus();
 }

@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
+import { ToolServerFile } from '../../brain/tool-server-file.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
@@ -125,8 +126,9 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const moving: ChatDeps['moving'] = new Set();
   const getFolder = (chatId: string) => getChatFolder(index, chatId, stateManager);
   const folderGuard = createFolderGuard(createFolderApprovals(stateManager, (file) => worktrees.originOf(file)));
+  const toolFile = path.join(os.homedir(), '.dram', 'mcp.json');
   const toolServers = createToolServers({
-    file: path.join(os.homedir(), '.dram', 'mcp.json'),
+    file: toolFile,
     stateManager,
     findProgram: (command) => findProgram(command, env),
     secrets: {
@@ -244,15 +246,18 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
   const comparisons = new Comparisons({ ...chats, worktrees, checks: doneChecks });
   const { secureStorage } = stateManager;
+  const secrets = {
+    names: () => secureStorage.secretNames().filter(isSecretName),
+    canKeep: () => secureStorage.isEncryptionAvailable(),
+    set: (name: string, value: string) => secureStorage.setSecret(name, value),
+    replace: async (name: string) => await askSecret(stateManager, windowManager, name, `Secret ${name}`) !== null,
+    forget: (name: string) => secureStorage.deleteSecret(name)
+  };
   const tools: ToolDeps = {
     open: (file) => shell.openPath(file),
     servers: toolServers,
-    secrets: {
-      names: () => secureStorage.secretNames().filter(isSecretName),
-      canKeep: () => secureStorage.isEncryptionAvailable(),
-      replace: async (name) => await askSecret(stateManager, windowManager, name, `Secret ${name}`) !== null,
-      forget: (name) => secureStorage.deleteSecret(name)
-    }
+    list: new ToolServerFile({ file: toolFile, askAgain: (name) => toolServers.askAgain(name), secrets }),
+    secrets
   };
   return { chats, library, modelServers, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

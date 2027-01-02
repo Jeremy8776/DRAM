@@ -6,7 +6,7 @@ import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
-import type { ToolOverview } from './tools.js';
+import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 
 export type Unsubscribe = () => void;
@@ -152,6 +152,12 @@ export interface ToolsApi {
   openFile(): Promise<void>;
   /** Takes the approval of a server back. */
   askAgain(name: string): Promise<void>;
+  /** What a server's entry says now, for the form that changes it. */
+  form(name: string): Promise<ToolServerForm>;
+  /** Writes a new or changed server to the file. It is not approved by this. */
+  save(form: ToolServerForm): Promise<void>;
+  turn(name: string, isOn: boolean): Promise<void>;
+  remove(name: string): Promise<void>;
   /** Main asks for the value. False when the user gave none. */
   replaceSecret(name: string): Promise<boolean>;
   forgetSecret(name: string): Promise<void>;

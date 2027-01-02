@@ -179,6 +179,10 @@ const dramApi = {
         list: () => safeInvoke('tools:list'),
         openFile: () => safeInvoke('tools:openFile'),
         askAgain: (name) => safeInvoke('tools:askAgain', name),
+        form: (name) => safeInvoke('tools:form', name),
+        save: (form) => safeInvoke('tools:save', form),
+        turn: (name, isOn) => safeInvoke('tools:turn', name, isOn),
+        remove: (name) => safeInvoke('tools:remove', name),
         replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
         forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
     },
