@@ -455,14 +455,14 @@ export async function connect() {
     // Show terminal feedback in hero console
     const heroStatus = document.getElementById('hero-status');
     if (heroStatus) {
-        heroStatus.textContent = 'Initializing Handshake...';
+        heroStatus.textContent = 'Connecting...';
     }
 
     // console.log(`Connecting to ${url}...`);
 
     // Update Popover Status
     const popoverStatus = document.getElementById('popover-status');
-    if (popoverStatus) popoverStatus.textContent = 'Initializing...';
+    if (popoverStatus) popoverStatus.textContent = 'Connecting...';
 
     window.dram.socket.connect(state.sessionKey);
 }

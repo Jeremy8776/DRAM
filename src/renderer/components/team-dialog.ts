@@ -62,7 +62,8 @@ export async function showTeamDialog(chatId: string): Promise<void> {
 
     const group = add(form, 'fieldset', 'team-group');
     add(group, 'legend', 'agents-heading', 'Who may get a task');
-    const workers = agents.map(({ id, name }) => addTick(group, name, true, id));
+    // Another agent may need a sign-in, or cost money, so the user adds it.
+    const workers = agents.map(({ id, name }) => addTick(group, name, id === lead.value, id));
     if (agents.length === 1) add(group, 'p', 'agents-note', 'One agent can do several tasks at the same time, each in its own chat and copy.');
     const more = add(form, 'fieldset', 'team-group');
     add(more, 'legend', 'agents-heading', 'How it goes');

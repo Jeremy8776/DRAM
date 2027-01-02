@@ -49,7 +49,7 @@ function draw(status: string, text: string, { isLive = true } = {}): void {
     const statusEl = document.getElementById('thinking-status-text');
     const contentEl = document.getElementById('thinking-content');
     drawer.querySelector('.status-dot')?.classList.toggle('pulse', isLive);
-    if (statusEl) statusEl.textContent = `LOGIC: ${status.toUpperCase()}`;
+    if (statusEl) statusEl.textContent = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
     if (!contentEl) return;
     contentEl.textContent = text;
     setTimeout(() => { contentEl.scrollTop = isLive ? contentEl.scrollHeight : 0; }, 10);

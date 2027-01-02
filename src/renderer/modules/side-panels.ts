@@ -34,6 +34,9 @@ export function registerSidePanels(owner: string, list: () => SidePanel[]): void
     })));
 }
 
+/** True when the user has another panel than this one open. */
+export const isOtherPanelOpen = (id: string): boolean => allPanels().some((panel) => panel.id !== id && panel.isOpen());
+
 /** Call when the panel with this id opens. */
 export function closeOtherPanels(id: string): void {
     for (const panel of allPanels()) if (panel.id !== id && panel.isOpen()) panel.close(true);

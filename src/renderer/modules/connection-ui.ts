@@ -28,7 +28,7 @@ export function updateConnectionUI(status, errorMsg = null) {
     switch (status) {
         case 'offline':
             if (indicator) indicator.className = 'indicator offline';
-            if (heroStatus) heroStatus.textContent = 'Not Connected';
+            if (heroStatus) heroStatus.textContent = 'Not connected';
             if (popoverStatus) popoverStatus.textContent = 'Offline';
             if (gatewayStatus) gatewayStatus.textContent = 'Offline';
             if (btnLaunch) btnLaunch.textContent = 'Start the agent';
@@ -55,7 +55,7 @@ export function updateConnectionUI(status, errorMsg = null) {
             state.gatewayRunning = true;
             state.lastError = null;
             if (indicator) indicator.className = 'indicator connected';
-            if (heroStatus) heroStatus.textContent = 'Secure Link Active';
+            if (heroStatus) heroStatus.textContent = 'Connected';
             if (popoverStatus) popoverStatus.textContent = 'Connected';
             if (gatewayStatus) gatewayStatus.textContent = 'Running';
             if (popoverError) popoverError.textContent = '';
@@ -64,7 +64,7 @@ export function updateConnectionUI(status, errorMsg = null) {
         case 'disconnected':
             state.connected = false;
             if (indicator) indicator.className = 'indicator offline';
-            if (heroStatus) heroStatus.textContent = 'Link Offline';
+            if (heroStatus) heroStatus.textContent = 'Not connected';
             if (popoverStatus) popoverStatus.textContent = 'Disconnected';
             // Gateway might still be running
             if (gatewayStatus) gatewayStatus.textContent = state.gatewayRunning ? 'Running' : 'Offline';
@@ -75,7 +75,7 @@ export function updateConnectionUI(status, errorMsg = null) {
             state.connected = false;
             state.lastError = errorMsg;
             if (indicator) indicator.className = 'indicator error';
-            if (heroStatus) heroStatus.textContent = 'Connection Error';
+            if (heroStatus) heroStatus.textContent = 'Could not connect';
             if (popoverStatus) popoverStatus.textContent = 'Error';
             if (popoverError && errorMsg) popoverError.textContent = errorMsg;
             if (gatewayStatus) gatewayStatus.textContent = state.gatewayRunning ? 'Running' : 'Failed';

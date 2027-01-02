@@ -17,7 +17,7 @@ import { rememberChat } from './chats.js';
 import { drawTold, makeBranchButton } from './branches.js';
 import { readPictures } from './saved-images.js';
 import { engineOf } from './chat-engines.js';
-import { goToEnd, keepEnd } from './list-end.js';
+import { goToEnd, isAtEnd, keepEnd } from './list-end.js';
 import { isShown, listOf, shownPanes } from './panes.js';
 import { closeWork, openWork } from './work-drawer.js';
 import { workLabel } from './work-text.js';
@@ -121,9 +121,9 @@ export function updateMessageElement(msg) {
 
         const textToShow = shownText(msg);
 
-        if (contentEl) contentEl.innerHTML = renderMarkdown(textToShow.trim(), renderCodeBlock);
-        const list = div.parentElement;
-        list.scrollTop = list.scrollHeight;
+        keepEnd(div.parentElement, () => {
+            if (contentEl) contentEl.innerHTML = renderMarkdown(textToShow.trim(), renderCodeBlock);
+        });
     }
 }
 
@@ -154,7 +154,7 @@ export function updateChangesButton(msg) {
 /** Says under a reply how much was done for it, opens the record, and shows the parts that have a row of their own. */
 export function updateRecord(msg) {
     const div = hasLasting(msg.parts) && findOnScreen(msg);
-    if (div && drawRows(div, msg) && msg.streaming) goToEnd(div.parentElement);
+    if (div) keepEnd(div.parentElement, () => drawRows(div, msg));
     addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
     change(msg, (message) => {
         void drawMemoryRows(message, msg);
@@ -191,9 +191,11 @@ export function addMessageTo(sessionId, role, content, { streaming = false, scro
     rememberChat(sessionId);
     announceActivity();
     if (isShown(sessionId)) {
-        renderMessage(msg);
         const list = listOf(sessionId);
-        if (scroll && list) list.scrollTop = list.scrollHeight;
+        // What the user sends is where they want to be. Everything else leaves a reader in peace.
+        const isWanted = scroll && list && (role === 'user' || isAtEnd(list));
+        renderMessage(msg);
+        if (isWanted) goToEnd(list);
     }
     return msg;
 }
@@ -232,9 +234,8 @@ export function showTypingIndicator(modelName = 'DRAM', chatId = state.currentSe
         });
     }
 
-    list.appendChild(div);
+    keepEnd(list, () => list.appendChild(div));
     typingIndicators.set(list, div);
-    list.scrollTop = list.scrollHeight;
 }
 
 function cancelGeneration() {

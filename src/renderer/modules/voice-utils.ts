@@ -20,7 +20,7 @@ export function stripMarkdownForTTS(text) {
         // Remove headers
         .replace(/^#{1,6}\s+/gm, '')           // # Header
         // Remove code blocks
-        .replace(/```[\s\S]*?```/g, 'code block')
+        .replace(/(`{3,})[\s\S]*?\1/g, 'code block')
         .replace(/`([^`]+)`/g, '$1')           // `inline code`
         // Remove links but keep text
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')  // [text](url)

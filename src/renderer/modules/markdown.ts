@@ -44,8 +44,13 @@ function renderInline(html: string): string {
         .replace(/_(.+?)_/g, '<em>$1</em>');
 }
 
+/** As many backticks close a block as opened it, so that a block can hold another one. */
+const BLOCK = /(?<!`)(`{3,})(?!`)([a-zA-Z0-9_+.-]*)[^\n]*\n([\s\S]*?)\1`*/g;
+/** The reply is not at its end yet, or its writer forgot to close it. */
+const OPEN_BLOCK = /(^|\n)[ \t]*`{3,}([a-zA-Z0-9_+.-]*)[^`\n]*\n([\s\S]*)$/;
+
 /** `renderCodeBlock` must return safe HTML. */
-export function renderMarkdown(text: string, renderCodeBlock: (language: string, code: string) => string): string {
+export function renderMarkdown(text: string, renderCodeBlock: (language: string, code: string, isOpen?: boolean) => string): string {
     if (!text) return '';
 
     const kept: string[] = [];
@@ -61,7 +66,8 @@ export function renderMarkdown(text: string, renderCodeBlock: (language: string,
 
     // Code first, so that SVG or links inside it are shown as they were written.
     let html = String(text).replace(MARKS, '')
-        .replace(/```([a-zA-Z0-9_+.-]*)[^\n]*\n([\s\S]*?)```/g, (_, language, code) => keepWide(renderCodeBlock(language, code)))
+        .replace(BLOCK, (_, _marks, language, code) => keepWide(renderCodeBlock(language, code)))
+        .replace(OPEN_BLOCK, (_, before, language, code) => before + keepWide(renderCodeBlock(language, code, true)))
         .replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${escapeHtml(code)}</code>`))
         .replace(/<svg[\s>][\s\S]*?<\/svg>/gi, (svg) => keepWide(renderSvg(restoreNothing(svg))))
         .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, address) => keep(renderLink(label, restoreNothing(address))));

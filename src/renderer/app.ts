@@ -25,6 +25,8 @@ import { initChatList } from './components/chat-list.js';
 import { initWidthHandles } from './components/width-handle.js';
 import { initChangesPanel } from './components/changes-panel.js';
 import { initTreePanel } from './components/tree-panel.js';
+import { initChatStart } from './components/chat-start.js';
+import { addEndButton } from './components/end-button.js';
 import { initTeamPanel } from './components/team-panel.js';
 import { initPanelPlace, reopenOwnPanel } from './components/panel-place.js';
 import { initChanges } from './modules/changes.js';
@@ -229,6 +231,8 @@ async function init() {
     initCheckRow();
     initCompareHeads();
     watchSizes(allLists());
+    allLists().forEach(addEndButton);
+    initChatStart();
     initSessionInfo(() => {
       refreshMainDisplay();
       renderAgentOptions();

@@ -83,13 +83,13 @@
                         <header id="pane-head-left" class="pane-head"></header>
                         <div class="scroll-canvas" id="message-container">
                             <div class="hero-text" id="hero-welcome">
-                                <h1 class="logo"><img src="dram://app/logo.svg" alt="DRAM" height="120"
+                                <h1 class="logo"><img src="dram://app/logo.svg" alt="DRAM" height="72"
                                         style="display:block;margin:0 auto;"></h1>
-                                <p>DIGITAL RESOURCE ALLOCATION MODULE</p>
                                 <div class="hero-console" id="hero-console">
-                                    <span id="hero-status">Not Connected</span>
+                                    <span id="hero-status">Not connected</span>
                                 </div>
-
+                                <!-- Who listens, and what can be done from here (components/chat-start.ts) -->
+                                <div id="hero-start" class="hero-start"></div>
                             </div>
                         </div>
                         <div id="check-row-left" class="check-row-place"></div>
@@ -110,7 +110,7 @@
                                 <div class="thinking-drawer-header">
                                     <div class="thinking-drawer-title">
                                         <span class="status-dot pulse"></span>
-                                        <span id="thinking-status-text">LOGIC: ANALYZING</span>
+                                        <span id="thinking-status-text">Thinking</span>
                                     </div>
                                     <div class="thinking-drawer-actions">
                                         <button id="btn-toggle-thinking" class="toggle-thinking-btn" title="Toggle full logic view">
@@ -135,7 +135,7 @@
                             <div class="command-container">
                                 <!-- Who gets the message while two agents are compared (components/compare-heads.ts) -->
                                 <label id="tell-both" class="tell-both" hidden><input type="checkbox"><span></span></label>
-                                <textarea id="message-input" placeholder="Ask DRAM Engine..."></textarea>
+                                <textarea id="message-input" placeholder="Write a message" aria-label="Message"></textarea>
                                 <div id="voice-inline-ui" class="voice-inline-ui hidden">
                                     <canvas id="voice-waveform-inline"></canvas>
                                     <div id="voice-transcript-inline" class="voice-transcript-inline"></div>

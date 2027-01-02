@@ -116,3 +116,32 @@ test('tries that failed come back as one failure, and not at all when an answer 
     assert.deepEqual(roles([user, failed('one'), failed('two')]), [['user', null], ['assistant', 'two']]);
     assert.deepEqual(roles([user, failed('one'), { role: 'assistant', content: [{ type: 'text', text: 'hello' }] }]), [['user', null], ['assistant', null]]);
 });
+
+test('a block ends where as many backticks stand as at its start, and an open one is code already', () => {
+    assert.equal(render('````md\n```js\nx\n```\n````\nend'), '<pre>```js\nx\n```</pre>end');
+    assert.equal(render('Before\n```js\nlet a = "<b>";'), 'Before<pre>let a = "<b>";</pre>');
+    const open = renderMarkdown('```js\nlet a;', renderCodeBlock);
+    assert.ok(open.includes('let a;') && !open.includes('<button'), 'nobody copies half of it');
+});
+
+test('the same code keeps its buttons when the reply is drawn again', () => {
+    const idOf = (html) => /data-code-id="([^"]+)"/.exec(html)[1];
+    assert.equal(idOf(renderCodeBlock('js', 'let same;')), idOf(renderCodeBlock('js', 'let same;')));
+    assert.notEqual(idOf(renderCodeBlock('js', 'let same;')), idOf(renderCodeBlock('js', 'let other;')));
+});
+
+test('the plan of a team is a list of its tasks, also while it is written', () => {
+    const plan = renderCodeBlock('team', '[{ "id": "a", "title": "Doors <b>\\"x\\"</b>" }, { "title": "Roof" }]');
+    assert.ok(plan.includes('<li>Doors &lt;b&gt;&quot;x&quot;&lt;/b&gt;</li><li>Roof</li>'), plan);
+    assert.ok(renderCodeBlock('team', '[{ "title": "Doors" }, { "tit', true).includes('Writing the plan</span></div><ol class="team-block-list"><li>Doors</li></ol>'));
+});
+
+test('an empty chat offers only what its agent can do', async () => {
+    const { startsFor, startText } = await import('../runtime/renderer/modules/chat-start-text.js');
+    const ids = (engine) => startsFor(engine).map(({ id }) => id);
+    assert.deepEqual(ids(null), ['agent', 'saved', 'commands']);
+    assert.deepEqual(ids({ name: 'ONE', usesFolder: true }), ['team', 'saved', 'commands']);
+    assert.deepEqual(ids({ name: 'TWO', usesFolder: false }), ['agent', 'saved', 'commands']);
+    assert.equal(startText({ name: 'ONE', usesFolder: true }, 'C:\\work\\shop', false), 'ONE works in shop');
+    assert.equal(startText(null, '', true), 'The agent of this chat is not there any more');
+});

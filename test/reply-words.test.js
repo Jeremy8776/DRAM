@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { chatWith } from './helpers/acp-page.mjs';
 import { createChatFiles } from '../runtime/main/engine/backends/chat-files.js';
-import { extractCanvasPayloadFromMessage } from '../runtime/renderer/modules/chat-canvas.js';
+import { pageIn } from '../runtime/renderer/modules/chat-canvas.js';
 import { splitProposals } from '../runtime/shared/reply-proposals.js';
 
 const SKILL = '---\nname: write-notes\ndescription: Writes notes.\n---\n1. Look at the changes.\n';
@@ -27,11 +27,10 @@ test('a skill that an agent proposes can still be read when the reply is finishe
     assert.deepEqual(splitProposals(shown()[0].content).skills.map(({ name, text }) => [name, text]), [['write-notes', SKILL]]);
 });
 
-test('the canvas gets the longest code of a reply, and never a proposal', () => {
-    assert.deepEqual(extractCanvasPayloadFromMessage(CODE), { type: 'code', content: 'let a;', language: 'javascript' });
-    assert.equal(extractCanvasPayloadFromMessage(`Done.\n\n${PROPOSAL}`), null);
-    assert.equal(extractCanvasPayloadFromMessage(`${CODE}\n\n${PROPOSAL}`).content, 'let a;');
-    assert.equal(extractCanvasPayloadFromMessage('Done.'), null);
+test('only a page opens the canvas by itself, and never other code or a proposal', () => {
+    assert.equal(pageIn('Here:\n\n```html\n<p>Hi</p>\n```'), '<p>Hi</p>');
+    assert.equal(pageIn('<html><p>Hi</p></html>'), '<html><p>Hi</p></html>');
+    for (const text of [CODE, `Done.\n\n${PROPOSAL}`, 'Done.', '````team\n[]\n````']) assert.equal(pageIn(text), null);
 });
 
 test('a chat that an older DRAM cut gets its words back from the record of the work', async (t) => {

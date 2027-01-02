@@ -194,6 +194,8 @@ test('a key from an older DRAM moves out of what the interface can read', async 
     await storage.set('modelServers.old.apiKey', KEY);
     const later = await launch(folder);
     while ((await later.seen()).includes(KEY)) await new Promise((resolve) => setTimeout(resolve, 5));
+    // The next start reads the file, which is written a moment after.
+    while ((await fs.readFile(path.join(folder, 'storage', 'settings.json'), 'utf8')).includes('modelServers.old.apiKey')) await new Promise((resolve) => setTimeout(resolve, 5));
     const last = await launch(folder);
     assert.ok(!(await last.seen()).includes(KEY));
     assert.equal((await last.list()).servers[0].hasKey, true);

@@ -103,14 +103,14 @@ export function handleUsageRpcResponse(data) {
         log.debug(' Response payload:', data.payload);
         pending.resolve(data.payload);
     } else {
-        const errorMessage = String(data.error?.message || '').toLowerCase();
-        const isDisconnect = errorMessage.includes('disconnected') || errorMessage.includes('not connected');
-        if (isDisconnect) {
-            log.debug(' Ignoring disconnected usage response:', data.id, data.error?.message);
+        const isDisconnect = /disconnected|not connected/i.test(data.error?.message || '');
+        const isUnsupported = data.error?.code === 'UNSUPPORTED'; // The agent keeps no account of its use. That is no fault.
+        if (isDisconnect || isUnsupported) {
+            log.debug(' No usage here:', data.id, data.error?.message);
         } else {
             log.error(' Request failed:', data.error);
         }
-        pending.reject(new Error(data.error?.message || `${pending.method} request failed`));
+        pending.reject(Object.assign(new Error(data.error?.message || `${pending.method} request failed`), { isUnsupported }));
     }
 }
 
@@ -156,8 +156,8 @@ export async function fetchUsageData(days = currentTimeRange) {
 
         return usageStats;
     } catch (err) {
-        if (isDisconnectedError(err)) {
-            log.debug(' Usage fetch skipped: gateway disconnected');
+        if (err?.isUnsupported || isDisconnectedError(err)) {
+            log.debug(' Usage fetch skipped:', err.message);
             return null;
         }
         log.error(' Failed to fetch usage data:', err);

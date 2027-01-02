@@ -40,7 +40,7 @@ test('the user starts a team, changes its plan and follows the board', { skip: c
     assert.equal(noGoal.dialog.status, 'Write the goal first.');
 
     const [, request] = draft.asked.find(([name]) => name === 'start');
-    assert.deepEqual([request.goal, request.folder, request.leadId, request.workers, request.limit, request.isPlanned], ['A shop', '/w', 'one', ['one', 'two'], 3, true]);
+    assert.deepEqual([request.goal, request.folder, request.leadId, request.workers, request.limit, request.isPlanned], ['A shop', '/w', 'one', ['one'], 3, true], 'only the agent of the chat is chosen at first');
     assert.deepEqual(draft.titles, ['Doors <b>x</b>', 'Roof']);
     assert.deepEqual(more.titles, ['Doors, changed', 'Roof', ''], 'a new task takes nothing away that was typed');
     const [, , tasks] = started.asked.find(([name]) => name === 'run');
