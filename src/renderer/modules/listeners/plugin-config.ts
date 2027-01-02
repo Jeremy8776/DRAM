@@ -45,7 +45,7 @@ export async function promptPluginConfig(pluginId) {
         const actionButtons = buildActionButtons(req);
 
         overlay.innerHTML = `
-            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); padding: 22px 24px; border-radius: 6px; box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);">
+            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); padding: 22px 24px; border-radius: calc(6px * var(--corner-scale)); box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);">
                 <h3 style="margin-top: 0; margin-bottom: 16px;">Configure ${escapeHtml(pluginId)}</h3>
                 ${contentHtml}
                 <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
@@ -155,14 +155,14 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     status.style.color = 'var(--color-error)';
                     qrBtn.disabled = false;
                     qrBtn.textContent = 'Try Again';
-                    container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';
+                    container.innerHTML = '<span style="color: #666; font-size: calc(11px * var(--text-scale));">Error</span>';
                 }
             } catch (e) {
                 status.textContent = 'Failed to generate QR';
                 status.style.color = 'var(--color-error)';
                 qrBtn.disabled = false;
                 qrBtn.textContent = 'Try Again';
-                container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';
+                container.innerHTML = '<span style="color: #666; font-size: calc(11px * var(--text-scale));">Error</span>';
                 console.error('WhatsApp Link Error', e);
             }
         });

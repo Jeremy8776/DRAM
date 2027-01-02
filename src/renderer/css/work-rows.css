@@ -13,10 +13,10 @@
 }
 
 .work-row {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     color: var(--text-secondary);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--corner-scale));
 }
 
 .work-row-head {
@@ -80,7 +80,7 @@ button.work-row-head:hover {
 
 .work-row-text :is(h1, h2, h3, h4, h5, h6) {
     margin: 0;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale));
     font-weight: var(--font-weight-medium);
 }
 
@@ -92,7 +92,7 @@ button.work-row-head:hover {
 .plan-line .changes-number {
     flex-basis: 34px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
 }
 
 .plan-text {
@@ -148,7 +148,7 @@ button.work-row-head:hover {
 .agent-piece-work {
     margin: 0;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     color: var(--text-secondary);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -168,5 +168,5 @@ button.work-row-head:hover {
     overflow-x: auto;
     font-family: var(--font-mono);
     background: var(--bg-elevated);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
 }

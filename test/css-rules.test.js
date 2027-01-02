@@ -42,3 +42,13 @@ test('the words of the user start at the left, and nothing stands above the top 
     const [, popover] = /\.connection-popover \{([^}]*)\}/.exec(sheet('sidebar'));
     assert.ok(!/top:\s*-/.test(popover), popover);
 });
+
+test('a theme can change the size of every text and corner', () => {
+    // A length of 99 pixels or more makes a shape fully round, and that is no corner.
+    const size = /(?:font-size|radius|--text-\w+|--radius[\w-]*)["']?:\s*([^;"]*)/g;
+    const isFixed = (value) => /[\d.](?:px|r?em|pt|vw)\b/.test(value.replace(/calc\((?:[\d.]+(?:px|rem)|clamp\([^)]*\)) \* var\(--(?:text|corner)-scale\)\)/g, '').replace(/\b(?:99|\d{3,})px/g, ''));
+    const found = [...sheets, ...pages, { name: 'panel.css', text: readFileSync('src/main/panels/panel.css', 'utf8') }].filter(({ name }) => name !== 'setup-engine.html')
+        .flatMap(({ name, text }) => [...text.matchAll(size)].filter(([, value]) => isFixed(value)).map(([all]) => `${name}: ${all}`));
+    assert.deepEqual(found, []);
+    for (const scale of ['text', 'corner']) assert.ok(sheets.some(({ text }) => text.includes(`* var(--${scale}-scale)`)));
+});

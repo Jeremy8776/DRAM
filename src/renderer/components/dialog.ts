@@ -44,7 +44,7 @@ export function showConfirmDialog({
             <div class="dialog-box" style="
                 background: var(--bg-elevated);
                 border: 1px solid ${config.border};
-                border-radius: 6px;
+                border-radius: calc(6px * var(--corner-scale));
                 padding: 22px 24px;
                 max-width: 420px;
                 width: 90%;
@@ -60,20 +60,20 @@ export function showConfirmDialog({
                     <div class="dialog-icon" style="
                         width: 28px;
                         height: 28px;
-                        border-radius: 4px;
+                        border-radius: calc(4px * var(--corner-scale));
                         background: color-mix(in srgb, ${config.color} 10%, transparent);
                         border: 1px solid color-mix(in srgb, ${config.color} 28%, transparent);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 12px;
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 700;
                         color: ${config.color};
                         letter-spacing: 0.05em;
                     ">${config.icon}</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 16px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
                         color: var(--text-primary);
                         letter-spacing: 0.02em;
@@ -85,14 +85,14 @@ export function showConfirmDialog({
                 ">
                     <p style="
                         margin: 0 0 8px 0;
-                        font-size: 14px;
+                        font-size: calc(14px * var(--text-scale));
                         line-height: 1.6;
                         color: var(--text-primary);
                         overflow-wrap: anywhere;
                     ">${escapeHtml(message)}</p>
                     ${detail ? `<p style="
                         margin: 0;
-                        font-size: 12px;
+                        font-size: calc(12px * var(--text-scale));
                         line-height: 1.5;
                         color: var(--text-secondary);
                         white-space: pre-wrap;
@@ -112,8 +112,8 @@ export function showConfirmDialog({
                         border: 1px solid var(--border);
                         background: transparent;
                         color: var(--text-secondary);
-                        border-radius: 4px;
-                        font-size: 12px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
@@ -123,8 +123,8 @@ export function showConfirmDialog({
                         border: 1px solid color-mix(in srgb, ${config.color} 60%, transparent);
                         background: color-mix(in srgb, ${config.color} 22%, var(--bg-elevated));
                         color: var(--text-primary);
-                        border-radius: 4px;
-                        font-size: 12px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;

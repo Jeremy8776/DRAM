@@ -7,7 +7,7 @@
     aspect-ratio: 1 / 1;
     background: var(--bg-base);
     border: 1px solid var(--border);
-    border-radius: 18px;
+    border-radius: calc(18px * var(--corner-scale));
     padding: 14px;
     display: flex;
     flex-direction: column;
@@ -67,7 +67,7 @@
 
 .voice-toast-waveform-wrap {
     flex: 1;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
     border: none;
     background: var(--bg-base);
     display: flex;
@@ -93,7 +93,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--corner-scale));
     transition: all 0.2s ease;
 }
 
@@ -331,7 +331,7 @@
     border: 1px solid var(--accent);
     color: var(--accent);
     padding: 10px 14px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
     display: inline-flex;
     align-items: center;
     gap: 8px;

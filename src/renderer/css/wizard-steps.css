@@ -87,7 +87,7 @@
     color: var(--accent);
     background: var(--accent-glow);
     padding: 1px 4px;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
     margin-left: var(--space-1);
     vertical-align: middle;
 }
@@ -116,7 +116,7 @@
     background: var(--bg-base);
     border: 1px solid var(--border);
     padding: var(--space-4);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
 }
 
 .wizard-qr-wrap {
@@ -131,7 +131,7 @@
     width: 200px;
     height: 200px;
     background: #fff;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -140,7 +140,7 @@
 }
 
 .wizard-qr-status {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     font-weight: 500;
     min-height: 16px;
     color: var(--accent);
@@ -157,7 +157,7 @@
 .migration-summary {
     background: var(--bg-surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--corner-scale));
     padding: var(--space-5);
     text-align: left;
     display: flex;
@@ -227,7 +227,7 @@
 .wizard-setup-status {
     background: var(--bg-surface);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     padding: var(--space-6);
     margin-top: var(--space-4);
     display: flex;
@@ -246,7 +246,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale));
     transition: all 0.5s ease;
 }
 

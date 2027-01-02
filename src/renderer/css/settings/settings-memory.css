@@ -19,14 +19,14 @@
 }
 
 .stat-value {
-    font-size: 1.5rem;
+    font-size: calc(1.5rem * var(--text-scale));
     font-weight: 600;
     color: var(--accent);
     font-family: var(--font-mono);
 }
 
 .stat-label {
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -63,7 +63,7 @@
 }
 
 .memory-result-content {
-    font-size: 0.85rem;
+    font-size: calc(0.85rem * var(--text-scale));
     color: var(--text-primary);
     line-height: 1.5;
     margin-bottom: var(--space-2);
@@ -72,7 +72,7 @@
 .memory-result-meta {
     display: flex;
     justify-content: space-between;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     color: var(--text-secondary);
 }
 
@@ -98,14 +98,14 @@
 }
 
 .status-label {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-tertiary);
     text-transform: uppercase;
     letter-spacing: 0.2em;
 }
 
 .status-value {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale));
     font-weight: 600;
     color: var(--text-primary);
     font-family: var(--font-mono);

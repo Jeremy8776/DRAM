@@ -23,7 +23,7 @@ export function showNoteDialog({
             <div class="dialog-box" style="
                 background: var(--bg-elevated);
                 border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-                border-radius: 6px;
+                border-radius: calc(6px * var(--corner-scale));
                 padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
@@ -39,20 +39,20 @@ export function showNoteDialog({
                     <div class="dialog-icon" style="
                         width: 28px;
                         height: 28px;
-                        border-radius: 4px;
+                        border-radius: calc(4px * var(--corner-scale));
                         background: color-mix(in srgb, var(--accent) 10%, transparent);
                         border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 12px;
+                        font-size: calc(12px * var(--text-scale));
                         color: var(--accent);
                         font-weight: 700;
                         letter-spacing: 0.08em;
                     ">INFO</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 16px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
                         color: var(--text-primary);
                         letter-spacing: 0.02em;
@@ -62,7 +62,7 @@ export function showNoteDialog({
                 <div class="dialog-body" style="margin-bottom: 18px;">
                     <p style="
                         margin: 0;
-                        font-size: 13px;
+                        font-size: calc(13px * var(--text-scale));
                         line-height: 1.6;
                         color: var(--text-primary);
                         white-space: pre-wrap;
@@ -79,8 +79,8 @@ export function showNoteDialog({
                         border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
                         background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
                         color: var(--text-primary);
-                        border-radius: 4px;
-                        font-size: 12px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;
@@ -149,7 +149,7 @@ export function showTextPrompt({
             <div class="dialog-box" style="
                 background: var(--bg-elevated);
                 border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-                border-radius: 6px;
+                border-radius: calc(6px * var(--corner-scale));
                 padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
@@ -165,20 +165,20 @@ export function showTextPrompt({
                     <div class="dialog-icon" style="
                         width: 28px;
                         height: 28px;
-                        border-radius: 4px;
+                        border-radius: calc(4px * var(--corner-scale));
                         background: var(--accent-subtle);
                         border: 1px solid var(--accent-border);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 12px;
+                        font-size: calc(12px * var(--text-scale));
                         color: var(--accent-text);
                         font-weight: 700;
                         letter-spacing: 0.08em;
                     ">ASK</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 16px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
                         color: var(--text-primary);
                         letter-spacing: 0.02em;
@@ -188,7 +188,7 @@ export function showTextPrompt({
                 <div class="dialog-body" style="margin-bottom: 20px;">
                     <p style="
                         margin: 0 0 12px 0;
-                        font-size: 13px;
+                        font-size: calc(13px * var(--text-scale));
                         line-height: 1.6;
                         color: var(--text-primary);
                         white-space: pre-wrap;
@@ -209,8 +209,8 @@ export function showTextPrompt({
                         border: 1px solid var(--border);
                         background: transparent;
                         color: var(--text-secondary);
-                        border-radius: 4px;
-                        font-size: 12px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
@@ -220,8 +220,8 @@ export function showTextPrompt({
                         border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
                         background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
                         color: var(--text-primary);
-                        border-radius: 4px;
-                        font-size: 12px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;

@@ -50,7 +50,7 @@
         margin: 0;
         overflow: hidden;
         text-overflow: ellipsis;
-        font-size: 15px;
+        font-size: calc(15px * var(--text-scale));
     }
 
     .platform-win32 :is(.settings-header p, .usage-toolbar-left p, .editor-subtitle) {

@@ -34,10 +34,10 @@ const nothing = (title: string, description: string) =>
 const renderTask = (job: ScheduledTask) => `
     <div class="premium-card cron-item" data-job-id="${escapeHtml(job.id)}">
         <div class="cron-info" style="flex: 1;">
-            <div class="cron-name" style="font-weight: 600; font-size: 13px; color: var(--text-primary);">${escapeHtml(job.name)}</div>
+            <div class="cron-name" style="font-weight: 600; font-size: calc(13px * var(--text-scale)); color: var(--text-primary);">${escapeHtml(job.name)}</div>
             <div class="cron-meta" style="display: flex; gap: 12px; margin-top: 4px;">
-                <span class="cron-schedule" style="font-family: var(--font-mono); font-size: 10px; color: var(--accent); background: var(--accent-subtle); padding: 1px 6px; border-radius: 3px;">${escapeHtml(scheduleText(job.schedule))}</span>
-                ${job.lastRun ? `<span class="cron-last-run" style="font-size: 10px; color: var(--text-tertiary);">Last: ${escapeHtml(dateText(job.lastRun))}</span>` : ''}
+                <span class="cron-schedule" style="font-family: var(--font-mono); font-size: calc(10px * var(--text-scale)); color: var(--accent); background: var(--accent-subtle); padding: 1px 6px; border-radius: calc(3px * var(--corner-scale));">${escapeHtml(scheduleText(job.schedule))}</span>
+                ${job.lastRun ? `<span class="cron-last-run" style="font-size: calc(10px * var(--text-scale)); color: var(--text-tertiary);">Last: ${escapeHtml(dateText(job.lastRun))}</span>` : ''}
             </div>
         </div>
         <div class="cron-controls">

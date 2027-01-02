@@ -39,11 +39,11 @@
     --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
 
     /* System Typography */
-    --radius: 12px;
+    --radius: calc(12px * var(--corner-scale));
     /* Buttons and fields */
-    --radius-control: 6px;
-    --radius-row: 14px;
-    --radius-panel: 18px;
+    --radius-control: calc(6px * var(--corner-scale));
+    --radius-row: calc(14px * var(--corner-scale));
+    --radius-panel: calc(18px * var(--corner-scale));
     --font-sans: var(--theme-font, 'Inter Variable'),
         -apple-system,
         BlinkMacSystemFont,
@@ -62,21 +62,21 @@
        ═══════════════════════════════════════════ */
 
     /* Size Scale (raw values) */
-    --text-2xl: 32px;
+    --text-2xl: calc(32px * var(--text-scale));
     /* Hero text, large displays */
-    --text-xl: 24px;
+    --text-xl: calc(24px * var(--text-scale));
     /* Page titles */
-    --text-lg: 18px;
+    --text-lg: calc(18px * var(--text-scale));
     /* Section headings */
-    --text-md: 16px;
+    --text-md: calc(16px * var(--text-scale));
     /* Subheadings */
-    --text-base: 14px;
+    --text-base: calc(14px * var(--text-scale));
     /* Body text, default */
-    --text-sm: 12px;
+    --text-sm: calc(12px * var(--text-scale));
     /* Secondary text, captions */
-    --text-xs: 11px;
+    --text-xs: calc(11px * var(--text-scale));
     /* Labels, hints (minimum readable) */
-    --text-2xs: 10px;
+    --text-2xs: calc(10px * var(--text-scale));
     /* Micro labels */
 
     /* Semantic Aliases (use these in components) */

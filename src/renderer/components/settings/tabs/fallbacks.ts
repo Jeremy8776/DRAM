@@ -42,7 +42,7 @@ export function renderFallbacksList(models) {
     `;
 
     return `
-        <div class="fallback-status" id="fallback-status" style="margin: 16px 0 12px; font-size: 11px; color: var(--text-tertiary);">
+        <div class="fallback-status" id="fallback-status" style="margin: 16px 0 12px; font-size: calc(11px * var(--text-scale)); color: var(--text-tertiary);">
             Loading fallback configuration...
         </div>
         

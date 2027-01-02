@@ -1,6 +1,7 @@
 /**
- * Turns a theme into the one style sheet that gives DRAM its colours (`theme.css`). `variables.css` makes every other
- * shade from these, and no other sheet holds a colour of its own.
+ * Turns a theme into the one style sheet that gives DRAM its colours and scales (`theme.css`). `variables.css` makes every other
+ * shade from these, and no other sheet holds a colour of its own. Every size of a text and of a corner is a length times
+ * the scale from here.
  *
  * Pure. It takes only a theme that `readTheme` made, whose values are checked.
  */
@@ -31,7 +32,7 @@ const BY_SCHEME: Record<ThemeScheme, Record<string, string>> = {
   light: { '--shadow': 'rgba(0, 0, 0, 0.25)', '--backdrop': 'rgba(20, 18, 28, 0.38)', '--logo-filter': 'invert(1) hue-rotate(180deg)' }
 };
 
-export function themeCss({ scheme, colors, fonts }: Theme): string {
+export function themeCss({ scheme, colors, fonts, sizes }: Theme): string {
   const values: Record<string, string> = {
     'color-scheme': scheme,
     ...Object.fromEntries(Object.entries(VARIABLES).map(([color, variable]) => [variable, colors[color]])),
@@ -39,6 +40,8 @@ export function themeCss({ scheme, colors, fonts }: Theme): string {
     '--on-warning': wordsOn(colors.warning),
     '--on-error': wordsOn(colors.error),
     ...BY_SCHEME[scheme],
+    '--text-scale': String(sizes.text),
+    '--corner-scale': String(sizes.corners),
     ...(fonts.text ? { '--theme-font': `'${fonts.text}'` } : {}),
     ...(fonts.code ? { '--theme-code-font': `'${fonts.code}'` } : {})
   };

@@ -95,7 +95,7 @@
 .pane-name {
     margin: 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale));
     font-weight: var(--font-weight-medium);
     color: var(--text-primary);
     text-overflow: ellipsis;
@@ -105,7 +105,7 @@
 .pane-status,
 .pane-facts {
     margin: 0;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     line-height: 1.5;
     color: var(--text-secondary);
 }
@@ -140,7 +140,7 @@
     gap: 8px;
     align-items: center;
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     color: var(--text-secondary);
     cursor: pointer;
     border-bottom: 1px solid var(--border-subtle);

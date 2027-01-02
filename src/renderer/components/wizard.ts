@@ -155,7 +155,7 @@ export function renderWizard(
             <div class="wizard-input-group">
                 <div class="label-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                     <label class="mono-label" style="margin: 0;">SECURE TOKEN</label>
-                    <span class="security-badge-sm" style="color: var(--success); font-size: 10px; font-weight: 600; display: flex; align-items: center; gap: 4px;">
+                    <span class="security-badge-sm" style="color: var(--success); font-size: calc(10px * var(--text-scale)); font-weight: 600; display: flex; align-items: center; gap: 4px;">
                         ${getIcon('CHECK')}
                         ENCRYPTED VAULT
                     </span>
@@ -164,8 +164,8 @@ export function renderWizard(
                     <div class="input-icon-left" style="position: absolute; left: 12px; color: var(--success);">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                     </div>
-                    <input type="password" id="wizard-gateway-token" class="mono-input" readonly value="${escapeHtml(wizardState.gatewayToken || 'Generating...')}" style="padding-left: 36px; padding-right: 50px; font-family: var(--font-mono); letter-spacing: 1px; font-size: 12px; height: 42px;">
-                    <button type="button" id="btn-toggle-token" class="toggle-visibility-btn" style="position: absolute; right: 0; top: 0; bottom: 0; padding: 0 12px; background: none; border: none; color: var(--text-tertiary); cursor: pointer; font-size: 11px; font-weight: 500;">SHOW</button>
+                    <input type="password" id="wizard-gateway-token" class="mono-input" readonly value="${escapeHtml(wizardState.gatewayToken || 'Generating...')}" style="padding-left: 36px; padding-right: 50px; font-family: var(--font-mono); letter-spacing: 1px; font-size: calc(12px * var(--text-scale)); height: 42px;">
+                    <button type="button" id="btn-toggle-token" class="toggle-visibility-btn" style="position: absolute; right: 0; top: 0; bottom: 0; padding: 0 12px; background: none; border: none; color: var(--text-tertiary); cursor: pointer; font-size: calc(11px * var(--text-scale)); font-weight: 500;">SHOW</button>
                 </div>
                 <div class="muted sm" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
                     <div style="width: 4px; height: 4px; background: var(--text-tertiary); border-radius: 50%;"></div>

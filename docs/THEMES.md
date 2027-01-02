@@ -1,6 +1,6 @@
 # Themes
 
-A theme is one plain file with colours and fonts. DRAM's own themes are such files too.
+A theme is one plain file with colours, fonts and sizes. DRAM's own themes are such files too.
 
 ## Make your own
 
@@ -19,7 +19,8 @@ To add one from someone else, put the file in that folder.
   "author": "Ann",
   "scheme": "dark",
   "colors": { "accent": "#00aaff", "background": "#04121a" },
-  "fonts": { "text": "Georgia", "code": "Cascadia Code" }
+  "fonts": { "text": "Georgia", "code": "Cascadia Code" },
+  "sizes": { "text": 1.1, "corners": 0 }
 }
 ```
 
@@ -37,6 +38,12 @@ Write a colour as `#rrggbb`. A font is the name of one font on your computer.
 | `line` | Borders and thin shades. Usually white on dark, and black on light |
 | `accent` | Buttons, marks and the focus ring |
 | `success`, `warning`, `error`, `info` | What went well, needs you, went wrong, or is worth knowing |
+
+Both sizes are a number, and 1 is DRAM's own:
+
+- `text` makes all text smaller or larger, from 0.85 to 1.25. To make everything larger, use `zoom` in the
+  [layout](SHORTCUTS-AND-LAYOUT.md).
+- `corners` makes corners rounder, up to 2, or square with 0. What is fully round, such as a switch, stays round.
 
 DRAM makes all other shades from these, and chooses black or white for the words on an accent button.
 

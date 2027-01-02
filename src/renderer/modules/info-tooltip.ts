@@ -54,12 +54,12 @@ function showTooltip(icon) {
         position: fixed;
         background: var(--bg-surface);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: calc(6px * var(--corner-scale));
         padding: 10px 14px;
         width: max-content;
         max-width: 280px;
         font-family: var(--font-sans, system-ui, sans-serif);
-        font-size: 12px;
+        font-size: calc(12px * var(--text-scale));
         font-weight: 400;
         color: var(--text-secondary);
         line-height: 1.5;

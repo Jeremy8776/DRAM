@@ -27,10 +27,10 @@ export function renderHealthDiagnostics(checks) {
         return `
                 <div class="premium-card health-card ${escapeHtml(statusClass)}">
                     <div class="health-header" style="display: flex; justify-content: space-between; width: 100%;">
-                        <div class="health-name" style="font-weight: 600; font-size: 13px;">${escapeHtml(check.name)}</div>
-                        <div class="health-status-badge ${escapeHtml(statusClass)}" style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: var(--bg-surface); border: 1px solid var(--border);">${escapeHtml(safeStatus)}</div>
+                        <div class="health-name" style="font-weight: 600; font-size: calc(13px * var(--text-scale));">${escapeHtml(check.name)}</div>
+                        <div class="health-status-badge ${escapeHtml(statusClass)}" style="font-size: calc(10px * var(--text-scale)); padding: 2px 6px; border-radius: calc(4px * var(--corner-scale)); background: var(--bg-surface); border: 1px solid var(--border);">${escapeHtml(safeStatus)}</div>
                     </div>
-                    <div class="health-message" style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">${escapeHtml(check.message || '')}</div>
+                    <div class="health-message" style="font-size: calc(11px * var(--text-scale)); color: var(--text-secondary); margin-top: 4px;">${escapeHtml(check.message || '')}</div>
                 </div>
             `;
     }).join('')}

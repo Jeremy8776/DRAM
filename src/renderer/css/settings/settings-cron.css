@@ -31,19 +31,19 @@
 .cron-name {
     font-weight: 500;
     color: var(--text-primary);
-    font-size: 0.9rem;
+    font-size: calc(0.9rem * var(--text-scale));
 }
 
 .cron-schedule {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     color: var(--accent);
     margin-top: 2px;
 }
 
 .cron-command {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     color: var(--text-secondary);
     margin-top: 2px;
     white-space: nowrap;
@@ -52,7 +52,7 @@
 }
 
 .cron-meta {
-    font-size: 0.7rem;
+    font-size: calc(0.7rem * var(--text-scale));
     color: var(--text-secondary);
     text-align: right;
     flex-shrink: 0;

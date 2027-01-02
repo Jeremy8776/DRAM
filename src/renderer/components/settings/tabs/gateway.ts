@@ -58,7 +58,7 @@ export function renderGatewayTab() {
                 <button class="tactile-btn sm secondary" id="btn-restore-backup">Restore...</button>
             </div>
         </div>
-        <div id="backups-list" class="backups-list" style="margin-top: 12px; font-size: 12px; color: var(--text-tertiary);">
+        <div id="backups-list" class="backups-list" style="margin-top: 12px; font-size: calc(12px * var(--text-scale)); color: var(--text-tertiary);">
             <!-- Backups will be listed here -->
         </div>
     `;

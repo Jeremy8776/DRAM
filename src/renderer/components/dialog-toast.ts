@@ -82,7 +82,7 @@ export function showToast({
         background: var(--bg-elevated);
         border: 1px solid color-mix(in srgb, ${config.color} 38%, var(--border));
         border-left: 2px solid ${config.color};
-        border-radius: 5px;
+        border-radius: calc(5px * var(--corner-scale));
         padding: 10px 12px;
         display: flex;
         align-items: center;
@@ -98,18 +98,18 @@ export function showToast({
         <span style="
             width: 22px;
             height: 22px;
-            border-radius: 4px;
+            border-radius: calc(4px * var(--corner-scale));
             background: ${config.bg};
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 10px;
+            font-size: calc(10px * var(--text-scale));
             font-weight: 700;
             color: ${config.color};
             flex-shrink: 0;
         ">${config.icon}</span>
         <span style="
-            font-size: 12px;
+            font-size: calc(12px * var(--text-scale));
             color: var(--text-primary);
             flex: 1;
         ">${escapeHtml(message)}</span>
@@ -117,9 +117,9 @@ export function showToast({
             border: 1px solid color-mix(in srgb, ${config.color} 45%, var(--border));
             background: ${config.bg};
             color: ${config.color};
-            border-radius: 4px;
+            border-radius: calc(4px * var(--corner-scale));
             padding: 4px 8px;
-            font-size: 11px;
+            font-size: calc(11px * var(--text-scale));
             font-weight: 600;
             letter-spacing: 0.01em;
             cursor: pointer;

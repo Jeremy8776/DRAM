@@ -60,7 +60,7 @@
 
 .loading-subtitle {
     font-family: var(--font-mono);
-    font-size: clamp(10px, 1.5vw, 14px);
+    font-size: calc(clamp(10px, 1.5vw, 14px) * var(--text-scale));
     letter-spacing: 0.3em;
     color: var(--text-tertiary);
     text-transform: uppercase;
@@ -91,7 +91,7 @@
     width: min(320px, 60vw);
     height: 2px;
     background: var(--border);
-    border-radius: 1px;
+    border-radius: calc(1px * var(--corner-scale));
     overflow: hidden;
 }
 
@@ -99,7 +99,7 @@
     height: 100%;
     width: 0%;
     background: var(--accent);
-    border-radius: 1px;
+    border-radius: calc(1px * var(--corner-scale));
     transition: width 0.3s ease;
     box-shadow: 0 0 8px var(--accent-glow);
 }

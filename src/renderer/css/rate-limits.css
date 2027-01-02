@@ -5,7 +5,7 @@
 
 .rate-reset-info {
     color: var(--text-secondary);
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     margin-left: 2px;
 }
 
@@ -99,7 +99,7 @@
     width: 100%;
     height: 2px;
     background: var(--bg-elevated);
-    border-radius: 1px;
+    border-radius: calc(1px * var(--corner-scale));
     overflow: hidden;
 }
 

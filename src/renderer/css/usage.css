@@ -44,7 +44,7 @@
 }
 
 .usage-toolbar-left h1 {
-    font-size: 20px;
+    font-size: calc(20px * var(--text-scale));
     font-weight: 500;
     letter-spacing: var(--tracking-title);
     color: var(--text-primary);
@@ -136,7 +136,7 @@
 .usage-chart-container {
     background: var(--bg-elevated);
     border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     padding: 4px;
     margin-bottom: var(--space-6);
 }
@@ -146,7 +146,7 @@
     height: 280px;
     display: block;
     border: none;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--corner-scale));
     background: color-mix(in srgb, var(--line) 1%, transparent);
 }
 
@@ -161,7 +161,7 @@
 .usage-card {
     background: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     padding: var(--space-5);
     transition: border-color 0.2s ease, background 0.2s ease;
 }
@@ -186,7 +186,7 @@
     justify-content: center;
     background: var(--bg-hover);
     border: 1px solid var(--border-subtle);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     font-family: var(--font-mono);
     font-weight: 600;
     font-size: var(--text-xs);
@@ -202,7 +202,7 @@
 }
 
 .usage-value {
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale));
     font-weight: 600;
     color: var(--text-primary);
     font-family: var(--font-mono);
@@ -240,7 +240,7 @@
 }
 
 .usage-breakdown-note {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     color: color-mix(in srgb, var(--text-primary) 55%, transparent);
     margin-bottom: var(--space-3);
 }
@@ -248,7 +248,7 @@
 .provider-usage-card {
     background: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     padding: var(--space-5);
     transition: all 0.2s ease;
 }
@@ -273,9 +273,9 @@
 }
 
 .provider-status {
-    font-size: 9px;
+    font-size: calc(9px * var(--text-scale));
     padding: 1px 6px;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
     text-transform: uppercase;
     letter-spacing: var(--tracking-label);
     font-weight: 700;
@@ -298,7 +298,7 @@
 }
 
 .stat-label {
-    font-size: 9px;
+    font-size: calc(9px * var(--text-scale));
     color: var(--text-tertiary);
     text-transform: uppercase;
     letter-spacing: var(--tracking-label);
@@ -320,7 +320,7 @@
 .rate-limit-label {
     display: flex;
     justify-content: space-between;
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     margin-bottom: var(--space-2);
     font-family: var(--font-mono);
 }
@@ -328,7 +328,7 @@
 .rate-limit-track {
     height: 4px;
     background: color-mix(in srgb, var(--line) 5%, transparent);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
     overflow: hidden;
 }
 
@@ -340,7 +340,7 @@
 }
 
 .usage-local-note {
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     color: color-mix(in srgb, var(--text-primary) 60%, transparent);
     margin-top: var(--space-2);
 }
@@ -349,7 +349,7 @@
 .pricing-table {
     background: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     overflow-x: auto;
 }
 

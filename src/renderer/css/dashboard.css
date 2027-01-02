@@ -19,7 +19,7 @@ input[type=range]::-webkit-slider-runnable-track {
     height: 4px;
     cursor: pointer;
     background: var(--bg-elevated);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
     border: 1px solid var(--border);
 }
 
@@ -104,7 +104,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .sidebar-label {
     padding: var(--space-4) var(--layout-pane-nav-x) var(--space-2);
-    font-size: 9px;
+    font-size: calc(9px * var(--text-scale));
     font-weight: 600;
     color: color-mix(in srgb, var(--text-primary) 50%, transparent);
     text-transform: uppercase;
@@ -196,7 +196,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 }
 
 .settings-header h1 {
-    font-size: 18px;
+    font-size: calc(18px * var(--text-scale));
     font-weight: 500;
     letter-spacing: 0.015em;
     color: var(--text-primary);
@@ -244,7 +244,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .settings-section h2 {
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     text-transform: uppercase;
     letter-spacing: 0.11em;
     color: var(--text-primary);
@@ -273,7 +273,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 .settings-section .section-subtitle {
     margin: 0 0 var(--space-3);
     max-width: 74ch;
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     color: color-mix(in srgb, var(--text-primary) 62%, transparent);
     line-height: 1.5;
     letter-spacing: 0.01em;
@@ -372,7 +372,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 }
 
 .sidebar-footer-label {
-    font-size: 9px;
+    font-size: calc(9px * var(--text-scale));
     font-weight: 700;
     color: var(--text-tertiary);
     text-transform: uppercase;
@@ -418,7 +418,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
     background: var(--bg-base);
     border: 1px solid var(--border);
     padding: var(--space-2);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
 }
 
 .health-row {
@@ -432,7 +432,7 @@ input[type=range]:focus::-webkit-slider-runnable-track {
 
 .health-indicator {
     width: 12px;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale));
     margin-right: var(--space-4);
 }
 

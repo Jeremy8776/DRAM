@@ -280,7 +280,7 @@
 }
 
 .openclaw-summary .summary-icon {
-    font-size: 24px;
+    font-size: calc(24px * var(--text-scale));
     color: var(--accent);
 }
 

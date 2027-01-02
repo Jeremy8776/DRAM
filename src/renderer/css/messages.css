@@ -36,7 +36,7 @@
 }
 
 .hero-text h1 {
-    font-size: 64px;
+    font-size: calc(64px * var(--text-scale));
     font-weight: 200;
     letter-spacing: 0.05em;
     margin-bottom: var(--space-4);
@@ -76,7 +76,7 @@
     background: var(--bg-base);
     /* Recessed look */
     padding: var(--space-1) var(--space-4);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
     border: 1px solid var(--border-subtle);
     display: inline-flex;
     justify-content: center;
@@ -114,14 +114,14 @@
 
 /* DRAM's own remark about the chat */
 .message.note .message-content {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     color: var(--text-secondary);
 }
 
 /* What the agent's program says beside the conversation (modules/notices.ts). Plain text, and never bright. */
 .message.notice .message-content {
     padding-left: 10px;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     color: var(--text-secondary);
     border-left: 2px solid var(--border);
 }
@@ -200,7 +200,7 @@
 
 .message-image-missing {
     margin: 0 0 var(--space-3);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     color: var(--text-secondary);
 }
 
@@ -240,7 +240,7 @@
     color: var(--success);
     background: color-mix(in srgb, var(--color-success) 10%, transparent);
     padding: 2px 6px;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--corner-scale));
     letter-spacing: 0.05em;
 }
 
@@ -306,7 +306,7 @@
 
 .typing-status {
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale));
 }
 
 .typing-status.fallback-active {
@@ -343,7 +343,7 @@
     padding: 4px 8px;
     background: transparent;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     cursor: pointer;

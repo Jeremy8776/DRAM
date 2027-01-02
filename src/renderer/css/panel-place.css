@@ -56,7 +56,7 @@
 .panel-status {
     margin: 0;
     padding: var(--space-2) var(--chat-gutter);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     line-height: 1.5;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -81,7 +81,7 @@
 
 .panel-powers {
     padding-left: 20px;
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale));
     line-height: 1.6;
     color: var(--text-primary);
 }

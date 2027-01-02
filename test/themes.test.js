@@ -37,7 +37,8 @@ test('a file is never more than names and checked values', () => {
         [{ colors: { accent: 'red' } }, /colour "accent"/], [{ colors: { accent: '#12345' } }, /"accent"/], [{ colors: { accent: '#fff;} body{display:none' } }, /"accent"/],
         [{ colors: { accent: 'url(https://a.example)' } }, /"accent"/], [{ colors: { accnt: '#fff' } }, /"accnt".*It knows background/],
         [{ colors: { constructor: '#fff' } }, /"constructor"/], [{ colors: ['#fff'] }, /"colors" must be/], [{ colors: null, fonts: 'x' }, /must be/],
-        [{ fonts: { text: "a', serif; } body { x: '" } }, /The font "text"/], [{ fonts: { title: 'Arial' } }, /"title"/]
+        [{ fonts: { text: "a', serif; } body { x: '" } }, /The font "text"/], [{ fonts: { title: 'Arial' } }, /"title"/],
+        [{ sizes: { text: 3 } }, /The size "text" must be a number from 0\.85 to 1\.25/], [{ sizes: { corners: '0; }' } }, /The size "corners"/], [{ sizes: { space: 1 } }, /"space"/]
     ];
     for (const [theme, why] of wrong) assert.throws(() => read(theme), why, JSON.stringify(theme));
     assert.throws(() => readTheme('{"name":"X","colors":{"__proto__":"#fff"}}', bases), /"__proto__"/);
@@ -59,6 +60,8 @@ test('contrast is counted as WCAG does, and a theme that cannot be read is refus
 
 test('the sheet has every colour, and nothing that a file could slip in', () => {
     const css = themeCss(read({ scheme: 'light', fonts: { code: 'Fira Code' } }));
+    assert.match(css, /--text-scale: 1;\s+--corner-scale: 1;/, 'DRAM’s own sizes');
+    assert.match(themeCss(read({ sizes: { corners: 0 } })), /--text-scale: 1;\s+--corner-scale: 0;/);
     assert.match(css, /color-scheme: light;/);
     assert.match(css, /--theme-code-font: 'Fira Code';/);
     assert.ok(!css.includes('--theme-font'), 'DRAM’s own font stays');

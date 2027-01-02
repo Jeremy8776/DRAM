@@ -13,7 +13,7 @@
 .plugin-card {
     background: var(--bg-base);
     border: 1px solid color-mix(in srgb, var(--line) 12%, transparent);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
@@ -58,7 +58,7 @@
 
 .plugin-name {
     font-weight: var(--font-weight-semibold);
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     color: var(--text-primary);
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -67,12 +67,12 @@
 .plugin-version {
     margin-top: 2px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-tertiary);
 }
 
 .plugin-description {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-secondary);
     line-height: 1.45;
     max-width: 72ch;
@@ -95,7 +95,7 @@
 
 .plugin-controls .tactile-btn {
     min-height: 24px;
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     padding: 4px 8px;
     white-space: nowrap;
 }
@@ -116,7 +116,7 @@
 }
 
 .plugin-status {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     font-weight: var(--font-weight-bold);
     letter-spacing: 0.08em;
     padding: 2px 7px;
@@ -152,7 +152,7 @@
 }
 
 .plugin-trust-status {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     font-weight: var(--font-weight-medium);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -188,7 +188,7 @@
 .skill-subtitle {
     margin-top: 2px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     letter-spacing: 0.07em;
     text-transform: uppercase;
     color: var(--text-tertiary);
@@ -203,7 +203,7 @@
     margin-top: var(--space-1);
     border: 1px solid color-mix(in srgb, var(--line) 10%, transparent);
     background: color-mix(in srgb, var(--line) 2%, transparent);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     padding: var(--space-2);
     display: flex;
     flex-direction: column;
@@ -211,7 +211,7 @@
 }
 
 .skill-requirements-note {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-secondary);
     line-height: 1.4;
 }
@@ -244,12 +244,12 @@
     gap: var(--space-2);
     border: 1px solid color-mix(in srgb, var(--line) 10%, transparent);
     background: color-mix(in srgb, var(--line) 2%, transparent);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     padding: 6px 8px;
 }
 
 .skill-advanced-text {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-secondary);
     line-height: 1.35;
     flex: 1;
@@ -266,7 +266,7 @@
 }
 
 .skill-footer-right .tactile-btn {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     padding: 2px 6px;
     min-height: 22px;
 }
@@ -281,7 +281,7 @@
     background: none;
     border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
     padding: 4px 10px;
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     cursor: pointer;
 }
 

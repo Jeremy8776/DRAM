@@ -14,6 +14,8 @@ export interface Theme {
   colors: Record<ThemeColor, string>;
   /** Names of fonts on this computer. Null for DRAM's own. */
   fonts: { text: string | null; code: string | null };
+  /** How large the text is and how round the corners are. 1 is DRAM's own. */
+  sizes: { text: number; corners: number };
 }
 
 export interface ThemeSummary {

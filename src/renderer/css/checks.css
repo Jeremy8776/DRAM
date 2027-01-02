@@ -16,12 +16,12 @@
     gap: 6px;
     padding: 8px 12px;
     margin-bottom: var(--space-2);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     line-height: 1.5;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-left-width: 2px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
 }
 
 .check-row[data-phase='running'],
