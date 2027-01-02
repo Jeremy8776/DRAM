@@ -129,7 +129,7 @@ test('a list that is still too long ends at a whole skill, and the user hears ho
 
 test('an agent hears of the skills with the rules, and a model that cannot read files does not', async (t) => {
     const { skills } = await place(t, { 'own/door/SKILL.md': skillText('door') });
-    const brief = createBrief({ read: async () => ({ text: 'Be brief.', mistake: null }) }, skills);
+    const brief = createBrief({ rules: { read: async () => ({ text: 'Be brief.', mistake: null }) }, skills, memory: { tell: async () => ({ text: '', remark: null }) } });
     const { chat } = setup(t, { brief });
     const { prompt } = JSON.parse(textOf(await chat('told')));
     assert.match(prompt[1], /Be brief\.\n\nThe user has these skills[\s\S]*- door: Does door\. \(door/);

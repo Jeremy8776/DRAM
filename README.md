@@ -183,9 +183,9 @@ Behavior:
 - DRAM writes config in compatible [OpenClaw][openclaw-repo] format.
 - CLI and desktop remain aligned.
 
-### Your rules and skills
+### Your rules, skills and memory
 
-Write how you want every agent to work once, in `~/.dram/AGENTS.md`, and put your skills in `~/.dram/skills`. See [One brain](docs/ONE-BRAIN.md).
+Write how you want every agent to work once, in `~/.dram/AGENTS.md`, put your skills in `~/.dram/skills`, and keep what every agent should remember in `~/.dram/MEMORY.md`. See [One brain](docs/ONE-BRAIN.md).
 
 ### Tool servers (MCP)
 

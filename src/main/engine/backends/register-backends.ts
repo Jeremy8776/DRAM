@@ -8,6 +8,7 @@ import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import { createBrief } from '../../brain/chat-brief.js';
+import { Memory } from '../../brain/memory.js';
 import { Rules } from '../../brain/rules.js';
 import { Skills } from '../../brain/skills.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
@@ -146,7 +147,8 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     places: [{ id: 'dram', folder: path.join(os.homedir(), '.dram', 'skills') }, { id: 'agents', folder: path.join(os.homedir(), '.agents', 'skills') }],
     settings: stateManager
   });
-  const brief = createBrief(rules, skills);
+  const memory = new Memory(path.join(os.homedir(), '.dram', 'MEMORY.md'), stateManager);
+  const brief = createBrief({ rules, skills, memory });
   const turnRecorder = new TurnRecorder({
     place: path.join(app.getPath('userData'), 'turn-copies'),
     data: app.getPath('userData'),
@@ -279,6 +281,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const brain: BrainDeps = {
     rules,
     skills,
+    memory,
     without: (part) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine)[part] !== 'shared').map(({ name }) => name),
     open: (file) => shell.openPath(file)
   };

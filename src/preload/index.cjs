@@ -182,7 +182,12 @@ const dramApi = {
         makeSkill: () => safeInvoke('brain:makeSkill'),
         openSkills: () => safeInvoke('brain:openSkills'),
         openSkill: (id) => safeInvoke('brain:openSkill', id),
-        turnSkill: (id, isOn) => safeInvoke('brain:turnSkill', id, isOn)
+        turnSkill: (id, isOn) => safeInvoke('brain:turnSkill', id, isOn),
+        memory: () => safeInvoke('brain:memory'),
+        openMemory: () => safeInvoke('brain:openMemory'),
+        remember: (line) => safeInvoke('brain:remember', line),
+        remembers: (lines) => safeInvoke('brain:remembers', lines),
+        letSuggest: (isOn) => safeInvoke('brain:letSuggest', isOn)
     },
     tools: {
         list: () => safeInvoke('tools:list'),

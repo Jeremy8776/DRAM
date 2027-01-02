@@ -1,6 +1,6 @@
 /**
  * Settles, with the user, what an agent gets before it opens a chat: the folder, the tool servers, and the user's
- * rules and skills.
+ * rules, skills and memory.
  *
  * Invariants:
  * - Withdrawing an opening answers every question in it with "no", and the chat does not open.

@@ -9,7 +9,7 @@ import type { SocketStatus } from './socket.js';
 import type { OwnCommandOverview } from './own-commands.js';
 import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
-import type { RulesOverview, SkillOverview } from './brain.js';
+import type { MemoryOverview, RulesOverview, SkillOverview } from './brain.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 import type { Yours, YoursName } from './yours.js';
@@ -161,6 +161,15 @@ export interface BrainApi {
   openSkills(): Promise<void>;
   openSkill(id: string): Promise<void>;
   turnSkill(id: string, isOn: boolean): Promise<void>;
+  memory(): Promise<MemoryOverview>;
+  /** Opens the memory in the user's own editor. Makes the file first when there is none. */
+  openMemory(): Promise<void>;
+  /** Adds one line. Only ever called for a line that the user typed, or saw in full and chose to add. */
+  remember(line: string): Promise<void>;
+  /** For each line, whether it is in the memory already. */
+  remembers(lines: string[]): Promise<boolean[]>;
+  /** Whether new chats tell agents how to propose a line. */
+  letSuggest(isOn: boolean): Promise<void>;
 }
 
 /** The user's list of tool servers, and the secrets in it. */

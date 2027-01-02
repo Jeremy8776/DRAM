@@ -33,3 +33,8 @@ export interface SkillOverview {
   /** The engines that do not take them from DRAM. */
   others: string[];
 }
+
+export interface MemoryOverview extends RulesOverview {
+  /** Agents are told in new chats how to propose a line. */
+  canSuggest: boolean;
+}

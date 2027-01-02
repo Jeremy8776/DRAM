@@ -111,7 +111,7 @@ export class HttpRestBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { sendsInfo: true, canReview: true, rules: 'shared' as const };
+    return { sendsInfo: true, canReview: true, rules: 'shared' as const, memory: 'shared' as const };
   }
 
   async getModels(): Promise<ModelInfo[]> {

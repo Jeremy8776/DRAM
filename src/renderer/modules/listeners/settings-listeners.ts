@@ -14,6 +14,7 @@ import { setupLayout } from '../../components/settings/layout.js';
 import { setupOwnCommands } from '../../components/settings/own-commands.js';
 import { setupPanels } from '../../components/settings/panels.js';
 import { setupShortcuts } from '../../components/settings/shortcuts.js';
+import { setupMemory } from '../../components/settings/brain-memory.js';
 import { setupThemes } from '../../components/settings/themes.js';
 import { setupRules } from '../../components/settings/rules.js';
 import { setupSkills } from '../../components/settings/skills.js';
@@ -255,6 +256,7 @@ export function setupSettingsListeners(on) {
     setupPanels(on);
     setupRules(on);
     setupSkills(on);
+    setupMemory(on);
     setupToolServers(on);
     setupWorktrees(on);
     setupChatImages(on);

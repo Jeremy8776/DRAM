@@ -61,6 +61,30 @@ New-Item -ItemType Junction -Path "$HOME\.dram\skills\mine" -Target "C:\path\to\
 - A model server cannot read files, so it gets no skills. An engine with skills of its own keeps those.
 - Skills in a project are for the agent to find. DRAM does not list them.
 
+## Your memory
+
+What every agent should remember about you and your work, such as "I write dates as dd/mm/yyyy". It is one file,
+`.dram/MEMORY.md`, with one line for each thing.
+
+There are three ways to add a line:
+
+- In Settings, Workspace, press **Add a line** at Your memory. The command **Add a line to your memory** (`Ctrl+K`) does the same.
+- An agent proposes one. DRAM shows the whole line below the reply, and it is kept only when you press **Add**.
+- Open the file and write.
+
+Agents, and model servers, get the memory in the same way as your rules, so a new line counts for new chats.
+
+- An agent proposes a line by ending its reply with a line that starts with `[memory]`. That is plain text, so it works with
+  every agent and every model. DRAM takes the line out of the reply and shows it with the button.
+- Read a proposal before you add it. An agent can have it from a page or a file that somebody else wrote, and every agent gets
+  it from then on.
+- You can turn proposals off in Settings. New chats then do not tell the agent about them, which saves about 100 tokens.
+- DRAM only adds at the end of the file, and never adds the same line twice. To change or remove a line, open the file.
+- The file can have 16 KB. When it is full, DRAM adds nothing and says so. When it is too big, or is not plain text, no agent
+  gets it, and the chat says why.
+- Do not write a key or a password there. The companies behind your agents see what is in it.
+- An engine with a memory of its own keeps that one. Settings names it.
+
 ## Your tools
 
 One list of tool servers (MCP), in `.dram/mcp.json`. See [the README](../README.md#tool-servers-mcp).

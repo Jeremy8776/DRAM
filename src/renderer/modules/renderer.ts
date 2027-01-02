@@ -2,6 +2,8 @@
  * DRAM Message Rendering Logic
  */
 import { hasLasting } from '../../shared/message-parts.js';
+import { splitMemory } from '../../shared/memory-line.js';
+import { drawMemoryRows } from '../components/memory-rows.js';
 import { drawRows } from '../components/work-rows.js';
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
@@ -32,6 +34,12 @@ function speakerLabel(msg) {
     if (msg.role === 'note') return '';
     if (msg.role === 'user') return '<span class="sr-only">You said: </span>';
     return labelOf((!msg.meta?.failed && engineOf(chatOf(msg))?.name) || 'DRAM');
+}
+
+/** What an agent proposes for the memory has rows of its own. `displayedContent` is for a voice that is behind. */
+function shownText({ role, displayedContent, content }) {
+    const text = (typeof displayedContent === 'string' ? displayedContent : content) || '';
+    return role === 'assistant' ? splitMemory(text).text : text;
 }
 
 /** Changes a message on screen. The end of the chat stays in view. */
@@ -73,8 +81,7 @@ export function renderMessage(msg) {
     const images = (msg.meta?.images || []).map(src => `<img class="message-image" alt="Image in this message" src="${escapeHtml(src)}">`).join('');
     const roleLabel = speakerLabel(msg);
 
-    // Use displayedContent if available (for TTS sync), otherwise full content
-    const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
+    const textToShow = shownText(msg);
 
     div.innerHTML = `${roleLabel}${images}<div class="message-content">${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
     insertMessage(list, div);
@@ -107,8 +114,7 @@ export function updateMessageElement(msg) {
     if (div) {
         const contentEl = div.querySelector('.message-content');
 
-        // Use displayedContent if available
-        const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
+        const textToShow = shownText(msg);
 
         if (contentEl) contentEl.innerHTML = renderMarkdown(textToShow.trim(), renderCodeBlock);
         const list = div.parentElement;
@@ -145,6 +151,7 @@ export function updateRecord(msg) {
     const div = hasLasting(msg.parts) && findOnScreen(msg);
     if (div && drawRows(div, msg) && msg.streaming) goToEnd(div.parentElement);
     addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
+    change(msg, (message) => void drawMemoryRows(message, msg));
 }
 
 function addMetaButton(msg, name, label, title, onPress) {

@@ -169,7 +169,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Skills: folders with a `SKILL.md` in `.dram/skills` and `.agents/skills` (`src/main/brain/skills.ts`, `skill-format.ts`). The agent gets the list with the rules, and reads a skill from its file when it needs it. Settings, Workspace lists them, makes one, and turns each on or off. A link to another folder works, so nobody keeps two copies.
      - [ ] Try skills with a live agent, and in the real window. So far only a fake agent got the list.
      - [ ] An agent that works by DRAM's list asks before it reads a skill outside the folder of the chat. ACP's `additionalDirectories` would end that, but it also lets the agent change the skills, so DRAM does not use it.
-   - [ ] Memory: one plain file that every agent gets, and a way for an agent to add to it with the user's yes.
+   - [x] Memory: one `.dram/MEMORY.md` for every agent (`src/main/brain/memory.ts`), given in the same way as the rules. The user adds a line in Settings or with a command. An agent proposes one with a marked line at the end of its reply (`memory-line.ts`), and a button below the reply adds it (`memory-rows.ts`). That needs no tool server, so it works with a model server too.
+     - [ ] Try memory with a live agent, and in the real window. So far only a fake agent got it, and nobody knows yet how often a real one proposes something.
+     - [ ] There is one memory for everything. A project has none of its own, besides its `AGENTS.md`.
    - [ ] One page in Settings for all of it, in place of the old Memory page, which still has words and example files for one engine.
    - [ ] Keys: Jeremy decides first how they may be handled. Nothing is built before that.
 5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.

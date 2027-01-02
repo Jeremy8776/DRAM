@@ -26,10 +26,11 @@ async function withRules(t, text = 'Be brief.') {
     const rules = await place(t);
     await rules.makeFile();
     await fs.writeFile(rules.file, text);
-    return { rules, brief: createBrief(rules, NO_SKILLS) };
+    return { rules, brief: createBrief({ rules, ...NOTHING_ELSE }) };
 }
 
-const NO_SKILLS = { tell: async () => ({ text: '', remark: null }) };
+const NOTHING = { tell: async () => ({ text: '', remark: null }) };
+const NOTHING_ELSE = { skills: NOTHING, memory: NOTHING };
 const AGENT = { readsFiles: true };
 
 const toldIn = (payload) => JSON.parse(textOf(payload));
@@ -39,7 +40,7 @@ test('there are no rules until the user writes some, and the note in a new file 
     assert.deepEqual(await rules.read(), { text: '', mistake: null });
     await rules.makeFile();
     assert.deepEqual(await rules.read(), { text: '', mistake: null });
-    assert.equal((await createBrief(rules, NO_SKILLS)(AGENT)).text, '');
+    assert.equal((await createBrief({ rules, ...NOTHING_ELSE })(AGENT)).text, '');
 
     await fs.appendFile(rules.file, '\n- Be brief.\n<!-- mine -->\n');
     await rules.makeFile();

@@ -1,6 +1,7 @@
 /** DRAM's own commands. They are registered in the same way as any other part's. */
 import { layoutChange, ZOOM } from '../../shared/layout.js';
 import { showAgents } from '../components/agents-window.js';
+import { askMemoryLine } from '../components/memory-dialog.js';
 import { showPalette } from '../components/palette.js';
 import { showSavedChats } from '../components/saved-chats.js';
 import { askToRestart } from '../components/settings/layout.js';
@@ -48,6 +49,7 @@ const chats = (): Action[] => {
             id: 'stop-answer', title: 'Stop the answer', group: 'Chat', words: 'cancel abort', isReady: () => isWaiting(state.currentSessionId),
             run: async () => (await import('./socket.js')).stopChat(state.currentSessionId)
         },
+        { id: 'remember', title: 'Add a line to your memory', group: 'Chat', words: 'remember every agent note', run: () => askMemoryLine() },
         { id: 'attach-file', title: 'Attach a file', group: 'Chat', ...pressing('#btn-attach', showChat) },
         { id: 'set-check', title: 'Set when the work is done', group: 'Chat', words: 'done when check test command', ...pressing('.chat-bar-check', showChat) },
         { id: 'compare', title: 'Compare two agents', group: 'Chat', ...pressing('.chat-bar-compare', showChat) },

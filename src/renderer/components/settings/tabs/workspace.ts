@@ -1,6 +1,7 @@
 /**
  * Workspace Settings Tab
  */
+import { renderMemory } from '../brain-memory.js';
 import { renderChatImages } from '../chat-images.js';
 import { renderCopies } from '../copies.js';
 import { renderRules } from '../rules.js';
@@ -39,6 +40,7 @@ export function renderWorkspaceTab() {
     })}
             ${renderRules()}
             ${renderSkills()}
+            ${renderMemory()}
             ${renderToolServers()}
             ${renderCopies()}
             ${renderWorktrees()}

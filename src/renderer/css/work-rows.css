@@ -170,3 +170,27 @@ button.work-row-head:hover {
     background: var(--bg-elevated);
     border-radius: calc(4px * var(--corner-scale));
 }
+
+.memory-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+}
+
+.memory-row-words {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.memory-row-line {
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.memory-row-state {
+    flex: none;
+}
