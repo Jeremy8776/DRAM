@@ -10,7 +10,8 @@ export type Shortcuts = Record<string, string | null>;
 const NAMED = ['Enter', 'Tab', 'Space', 'Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const SYMBOLS: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' };
 const RESERVED = new Set(['Ctrl+A', 'Ctrl+C', 'Ctrl+V', 'Ctrl+X', 'Ctrl+Y', 'Ctrl+Z', 'Ctrl+Shift+V', 'Ctrl+Shift+Z', 'Alt+F4']);
-const COMMAND = /^[a-z][a-z0-9-]{0,63}$/;
+/** The lasting name of a command, as the user's files have it. */
+export const COMMAND_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_ENTRIES = 300;
 
 const join = (ctrl: boolean, alt: boolean, shift: boolean, key: string) => [ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', key].filter(Boolean).join('+');
@@ -64,7 +65,7 @@ export function readShortcuts(value: unknown): Shortcuts {
   if (entries.length > MAX_ENTRIES) throw new Error('The file has too many commands.');
   const used = new Map<string, string>();
   return Object.fromEntries(entries.map(([command, keys]) => {
-    if (!COMMAND.test(command)) throw new Error(`"${command.slice(0, 40)}" is not the name of a command.`);
+    if (!COMMAND_NAME.test(command)) throw new Error(`"${command.slice(0, 40)}" is not the name of a command.`);
     if (keys === null) return [command, null];
     if (typeof keys !== 'string') throw new Error(`The keys of "${command}" must be text, such as "Ctrl+Shift+F", or null for none.`);
     const read = readKeys(keys);

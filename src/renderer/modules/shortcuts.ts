@@ -51,7 +51,7 @@ function capture(event: KeyboardEvent): void {
 }
 
 /** A dialog, or the first set-up, has the page for itself. */
-const isCovered = () => document.querySelector('.dialog-overlay, #setup-screen:not(.hidden)') !== null;
+export const isCovered = () => document.querySelector('.dialog-overlay, #setup-screen:not(.hidden)') !== null;
 
 export function initShortcuts(own: () => Shortcuts): void {
     document.addEventListener('keydown', (event) => {

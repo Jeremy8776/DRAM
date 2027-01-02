@@ -85,7 +85,7 @@ const looks = (): Action[] => {
         ...(now?.themes ?? []).filter(({ id, mistake }) => !mistake && id !== now!.chosen).map(({ id, name }): Action => ({ id: `theme:${id}`, title: `Try the theme ${name}`, group: 'Look', run: () => themes.try(id) })),
         isSafe
             ? { id: 'leave-safe-mode', title: 'Restart with your own files', group: 'DRAM', words: 'safe mode', run: askToRestart }
-            : { id: 'safe-mode', title: 'Restart in safe mode', group: 'DRAM', words: 'without themes shortcuts layout panels', run: askToRestart }
+            : { id: 'safe-mode', title: 'Restart in safe mode', group: 'DRAM', words: 'without themes shortcuts layout commands panels', run: askToRestart }
     ];
 };
 

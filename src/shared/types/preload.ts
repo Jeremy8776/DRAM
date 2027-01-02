@@ -6,6 +6,7 @@ import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
+import type { OwnCommandOverview } from './own-commands.js';
 import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
@@ -196,6 +197,18 @@ export interface YoursApi {
   onChanged(callback: <Name extends YoursName>(name: Name, state: Yours[Name]) => void): Unsubscribe;
 }
 
+/** The commands that the user wrote. A command is named by its id, and only main knows the files. */
+export interface OwnCommandsApi {
+  list(): Promise<OwnCommandOverview>;
+  /** Makes a new command from DRAM's example, and opens its file. */
+  make(): Promise<void>;
+  /** Moves the file to the bin. */
+  remove(id: string): Promise<void>;
+  openFile(id: string): Promise<void>;
+  openFolder(): Promise<void>;
+  onChanged(callback: (overview: OwnCommandOverview) => void): Unsubscribe;
+}
+
 /** The user's own panels. */
 export interface PanelsApi {
   list(): Promise<PanelOverview>;
@@ -262,6 +275,7 @@ export interface DramBridgeApi {
   tools: ToolsApi;
   themes: ThemesApi;
   yours: YoursApi;
+  ownCommands: OwnCommandsApi;
   panels: PanelsApi;
   modelServers: ModelServersApi;
   window: BridgeNamespace;

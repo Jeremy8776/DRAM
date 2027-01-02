@@ -4,18 +4,21 @@ import type { Shortcuts } from '../../../shared/shortcuts.js';
 import { allActions, canHaveKeys } from '../../modules/actions.js';
 import type { Action } from '../../modules/actions.js';
 import { plainError } from '../../modules/agent-text.js';
+import { OWN_COMMANDS_EVENT } from '../../modules/own-commands.js';
 import { assignKeys, captureKeys, isMac } from '../../modules/shortcuts.js';
 import { renderActionButton, renderSection } from '../../modules/ui-components.js';
 import { YOURS_EVENT, yoursNow } from '../../modules/yours.js';
 import { showToast } from '../dialog-toast.js';
 import { add } from '../dialog-utils.js';
 import { showConfirmDialog } from '../dialog.js';
+import { renderOwnCommands } from './own-commands.js';
 import { addListRow, addRowButton } from './rows.js';
 
 const LIST = 'shortcut-list';
 
 export const renderShortcutsTab = () => `
     <div id="tab-shortcuts" class="settings-tab-content hidden">
+        ${renderOwnCommands()}
         ${renderSection({
         title: 'Shortcuts',
         subtitle: 'The keys for each command. What you change is kept in a plain file, and DRAM follows each time you save it.',
@@ -133,5 +136,5 @@ export function setupShortcuts(on: (target: any, event: string, handler: (event:
         stop = null;
         if (event.detail?.tab === 'shortcuts') draw();
     });
-    on(document, YOURS_EVENT, () => { if (isOpen() && !stop) draw(); });
+    for (const name of [YOURS_EVENT, OWN_COMMANDS_EVENT]) on(document, name, () => { if (isOpen() && !stop) draw(); });
 }

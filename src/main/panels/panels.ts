@@ -13,9 +13,10 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { PanelOverview, PanelSummary } from '../../shared/types/panels.js';
 import { KeyedQueue } from '../keyed-queue.js';
+import { isPlainName } from '../user-text.js';
 import { readContent } from './panel-files.js';
 import type { PanelContent } from './panel-files.js';
-import { describePowers, isPanelId, remarkOn } from './panel-format.js';
+import { describePowers, remarkOn } from './panel-format.js';
 
 const ALLOWED_KEY = 'interface.panels';
 const MAX_PANELS = 50;
@@ -211,7 +212,7 @@ export class Panels {
     this.entries = await Promise.all(names.map(async (id): Promise<Entry> => {
       const last = this.entries.find((entry) => entry.id === id)?.content ?? null;
       try {
-        if (!isPanelId(id)) throw new Error('The name of its folder can have only small letters, digits and single hyphens, and starts with a letter.');
+        if (!isPlainName(id)) throw new Error('The name of its folder can have only small letters, digits and single hyphens, and starts with a letter.');
         return { id, content: await readContent(path.join(this.deps.folder, id)), mistake: null };
       } catch (err) {
         return { id, content: last, mistake: err.message };

@@ -214,6 +214,18 @@ const dramApi = {
             return () => ipcRenderer.removeListener('yours:changed', handler);
         }
     },
+    ownCommands: {
+        list: () => safeInvoke('ownCommands:list'),
+        make: () => safeInvoke('ownCommands:make'),
+        remove: (id) => safeInvoke('ownCommands:remove', id),
+        openFile: (id) => safeInvoke('ownCommands:openFile', id),
+        openFolder: () => safeInvoke('ownCommands:openFolder'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('ownCommands:changed', handler);
+            return () => ipcRenderer.removeListener('ownCommands:changed', handler);
+        }
+    },
     panels: {
         list: () => safeInvoke('panels:list'),
         open: (id, version, isBare) => safeInvoke('panels:open', id, version, isBare),

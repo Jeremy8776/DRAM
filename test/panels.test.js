@@ -9,7 +9,8 @@ import test from 'node:test';
 
 register('./helpers/app-paths.mjs', import.meta.url);
 
-const { describePowers, isPanelId, readPanel, remarkOn } = await import('../runtime/main/panels/panel-format.js');
+const { describePowers, readPanel, remarkOn } = await import('../runtime/main/panels/panel-format.js');
+const { isPlainName } = await import('../runtime/main/user-text.js');
 const { Panels } = await import('../runtime/main/panels/panels.js');
 const { PanelPowers } = await import('../runtime/main/panels/panel-powers.js');
 const { FolderWatch } = await import('../runtime/main/themes/watch-folder.js');
@@ -40,8 +41,8 @@ test('the question is in words, and says what powers can do together', () => {
 });
 
 test('the name of a folder is safe in an address too', () => {
-    assert.deepEqual(['notes', 'my-panel-2'].map(isPanelId), [true, true]);
-    for (const wrong of ['', 'Notes', '1st', 'a b', 'a.b', 'a--b', 'xn--a', 'a-', '-a', '..', 'a/b', 'x'.repeat(41)]) assert.equal(isPanelId(wrong), false, wrong);
+    assert.deepEqual(['notes', 'my-panel-2'].map(isPlainName), [true, true]);
+    for (const wrong of ['', 'Notes', '1st', 'a b', 'a.b', 'a--b', 'xn--a', 'a-', '-a', '..', 'a/b', 'x'.repeat(41)]) assert.equal(isPlainName(wrong), false, wrong);
 });
 
 const PAGE = '<p>Hello</p>';

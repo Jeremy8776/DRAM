@@ -9,6 +9,7 @@ Security is a core requirement for DRAM.
 - Local secure storage patterns for credentials
 - Local-first defaults for data flow and runtime behavior
 - A user's [panel](PANELS.md) runs in its own process and session, with no network and no access to DRAM. Each power it gets is approved by the user for its exact content, and checked in the main process
+- A user's [command](COMMANDS.md) writes in the message box and runs commands that DRAM has. It cannot send a message or start a program
 
 ## Operational Guardrails
 

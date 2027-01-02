@@ -32,6 +32,7 @@ import { WindowManager } from './window-manager.js';
 import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
 import { serveApp } from './app-protocol.js';
 import { securePages } from './page-security.js';
+import { startOwnCommands } from './own-commands/start-own-commands.js';
 import { limitPanels } from './panels/panel-guests.js';
 import { startPanels } from './panels/start-panels.js';
 import { startThemes } from './themes/start-themes.js';
@@ -118,7 +119,9 @@ if (!gotTheLock) {
 
       panels = await startPanels({ stateManager, windowManager, readsFolder: readsFile, look: () => look.themes.css(), rendererDir, debugLog });
 
-      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels }, () => autoUpdater || null);
+      const ownCommands = await startOwnCommands({ windowManager, readsFolder: readsFile, debugLog });
+
+      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels, ownCommands }, () => autoUpdater || null);
       Menu.setApplicationMenu(null);
 
       await windowManager.createMainWindow();

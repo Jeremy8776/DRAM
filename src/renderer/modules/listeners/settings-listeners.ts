@@ -11,6 +11,7 @@ import { setupChatImages } from '../../components/settings/chat-images.js';
 import { setupCopies } from '../../components/settings/copies.js';
 import { setupModelServers } from '../../components/settings/model-servers.js';
 import { setupLayout } from '../../components/settings/layout.js';
+import { setupOwnCommands } from '../../components/settings/own-commands.js';
 import { setupPanels } from '../../components/settings/panels.js';
 import { setupShortcuts } from '../../components/settings/shortcuts.js';
 import { setupThemes } from '../../components/settings/themes.js';
@@ -248,6 +249,7 @@ export function setupSettingsListeners(on) {
     setupThemes(on);
     setupLayout(on);
     setupShortcuts(on);
+    setupOwnCommands(on);
     setupPanels(on);
     setupToolServers(on);
     setupWorktrees(on);

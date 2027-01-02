@@ -39,6 +39,7 @@ import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
 import { initTheme } from './modules/theme.js';
 import { registerOwnActions } from './modules/own-actions.js';
+import { initOwnCommands } from './modules/own-commands.js';
 import { initYours } from './modules/yours.js';
 
 // Initialize security layer immediately
@@ -121,6 +122,7 @@ async function init() {
     setupEventListeners();
     await initYours();
     await initPanelPlace();
+    await initOwnCommands();
 
     // Apply platform class for OS-specific styling
     const platform = window.dram.platform || 'unknown';

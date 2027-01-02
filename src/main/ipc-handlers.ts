@@ -27,6 +27,7 @@ import { registerChangesHandlers } from './ipc/changes.js';
 import { registerCheckHandlers } from './ipc/checks.js';
 import { registerHandoverHandlers } from './ipc/handover.js';
 import { registerModelServerHandlers } from './ipc/model-servers.js';
+import { registerOwnCommandHandlers } from './ipc/own-commands.js';
 import { registerPanelHandlers } from './ipc/panels.js';
 import { registerThemeHandlers } from './ipc/themes.js';
 import { registerToolHandlers } from './ipc/tools.js';
@@ -56,7 +57,7 @@ export function debugLog(...args) {
 /**
  * Register all IPC handlers
  */
-export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels }, getAutoUpdater = () => null) {
+export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels, ownCommands }, getAutoUpdater = () => null) {
   debugLog('=== IPC Handlers registering (Modular) ===');
 
   const ipc = createIpcOrchestrator(ipcMain, debugLog);
@@ -97,6 +98,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerThemeHandlers(ipc, look);
   registerYoursHandlers(ipc, yours);
   registerPanelHandlers(ipc, panels);
+  registerOwnCommandHandlers(ipc, ownCommands);
   app.on('before-quit', () => tools.tests.stopAll());
   registerWorktreeHandlers(ipc, worktrees);
   // A command must not go on without DRAM. `exit` also covers an end without a quit.
