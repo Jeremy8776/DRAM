@@ -12,6 +12,7 @@ Security is a core requirement for DRAM.
 - A user's [command](COMMANDS.md) writes in the message box and runs commands that DRAM has. It cannot send a message or start a program
 - A user's [rules and skills](ONE-BRAIN.md) are read from the user's own folders only, never from a project. DRAM runs nothing in a skill, and gives an agent no extra right to read or change one. A skill that an agent proposes is saved only by a button below its whole text, and never over another one
 - An agent can only propose a line for the user's [memory](ONE-BRAIN.md). DRAM shows the whole line, refuses one with hidden characters, and writes it only after a press on its button
+- A page in the canvas has no origin and no power of DRAM. When the user points at a place in it, the page only names that place, as words that the user sees before they are sent
 
 ## Operational Guardrails
 

@@ -70,7 +70,7 @@ The rules behind this are in [docs/ETHOS.md](docs/ETHOS.md).
 - Tabbed chat sessions and session-aware workflows.
 - Voice mode support.
 - File attachments and workspace-linked interactions.
-- Canvas for code previews, generated content, and edit iterations.
+- Canvas for code previews, generated content, and edit iterations. Press **Comment**, point at a button on a page or at a line of code, and write what the agent should change there.
 
 ### Symbiotic [OpenClaw][openclaw-repo] Integration
 

@@ -1,4 +1,5 @@
 import * as impl from '../../../resources/renderer/modules/canvas.impl.js';
+import { initCanvasNotes } from '../components/canvas-notes.js';
 import { closeOtherPanels, registerSidePanels } from './side-panels.js';
 
 const COMMAND = 'canvas';
@@ -15,6 +16,7 @@ export const initCanvas = (...args: any[]) => {
         close: () => closeCanvas()
     }]);
     window.addEventListener('dram:canvas:opened', () => closeOtherPanels(COMMAND));
+    initCanvasNotes({ isOpen: () => isCanvasOpen(), shown: () => (impl as any).shownInCanvas() });
     return (impl as any).initCanvas(...args);
 };
 export const toggleCanvas = (...args: any[]) => (impl as any).toggleCanvas(...args);

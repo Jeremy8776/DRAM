@@ -76,6 +76,9 @@
 
 .canvas-panel-header {
     display: flex;
+    /* The buttons go below the title in a narrow panel. */
+    flex-wrap: wrap;
+    gap: 6px;
     align-items: center;
     justify-content: space-between;
     padding: var(--space-2);
@@ -154,8 +157,19 @@
     background: var(--canvas-accent-subtle);
 }
 
+.canvas-comment-btn {
+    border: 1px solid color-mix(in srgb, var(--line) 14%, transparent);
+    border-radius: 999px;
+}
+
+.canvas-comment-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
 .canvas-panel-controls {
     display: flex;
+    margin-left: auto;
     gap: 2px;
 }
 
@@ -362,13 +376,26 @@
 
 .canvas-frame-wrap {
     flex: 1;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     position: relative;
     background: var(--bg-base);
 }
 
+.canvas-note-spot {
+    padding: 8px 12px;
+    margin: 0;
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+    border-top: 1px solid var(--border);
+}
+
 #canvas-frame {
     display: block;
+    flex: 1;
+    min-height: 0;
     /* A page from an agent is drawn as in any browser. */
     color-scheme: light;
     width: 100%;

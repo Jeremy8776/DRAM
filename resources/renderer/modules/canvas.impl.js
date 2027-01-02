@@ -5,6 +5,7 @@
 
 import { showToast } from '../../../components/dialog.js';
 import { state } from '../../../modules/state.js';
+import { withPicker } from '../../../modules/canvas-picker.js';
 
 const CHAT_CANVAS_FILE_KEY = '__canvas_chat_output__';
 const CHAT_CANVAS_FILE_LABEL = 'Chat Canvas Output';
@@ -379,7 +380,7 @@ function buildHighlightedCodeLines(content, language = 'text') {
     const lines = String(content || '').replace(/\r\n/g, '\n').split('\n');
     return lines.map((line, idx) => {
         const highlighted = highlightCodeLine(line, normalized) || '&nbsp;';
-        return `<div class="code-line"><span class="ln">${idx + 1}</span><span class="lc">${highlighted}</span></div>`;
+        return `<div class="code-line" data-dram-line="${idx + 1}"><span class="ln">${idx + 1}</span><span class="lc">${highlighted}</span></div>`;
     }).join('');
 }
 
@@ -1141,7 +1142,21 @@ function showInFrame(frame, { html = null, url = 'about:blank' }) {
     frame.setAttribute('sandbox', `allow-scripts allow-forms allow-modals${isWebPage ? ' allow-same-origin' : ''}`);
     if (html === null) frame.removeAttribute('srcdoc');
     frame.src = url;
-    if (html !== null) frame.srcdoc = html;
+    if (html !== null) frame.srcdoc = withPicker(html);
+    // Only here can the user point at a place (components/canvas-notes.ts).
+    window.dispatchEvent(new CustomEvent('dram:canvas:shown', { detail: html !== null }));
+}
+
+/** What the user looks at, for a note about it. */
+export function shownInCanvas() {
+    const selected = getSelectedVersionRecord();
+    if (!selected || !canvasState.localContentDocument) return null;
+    const { fileEntry, version } = selected;
+    return {
+        file: fileEntry.isVirtual ? null : (fileEntry.relativePath || fileEntry.path),
+        isCode: canvasState.currentRenderMode === 'code',
+        isOld: version !== getVersionList(fileEntry.key).at(-1)
+    };
 }
 
 function revokeLocalCanvasUrl() {
