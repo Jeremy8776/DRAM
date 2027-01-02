@@ -15,6 +15,7 @@ import { randomUUID } from 'crypto';
 import type { ChildProcessWithoutNullStreams } from 'child_process';
 import { hasLasting } from '../../../shared/message-parts.js';
 import type { AgentChatList } from '../../../shared/types/chat.js';
+import { isCommand } from '../../brain/chat-brief.js';
 import { turnEnd } from '../../checks/turn-hooks.js';
 import type { AcpAgent } from './acp-agents.js';
 import { ChatInfos } from './acp-chat-info.js';
@@ -125,7 +126,7 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, rules: 'shared' as const, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
   }
 
   private readsImages = (): boolean | null => (this.running ? Boolean(this.running.capabilities.promptCapabilities?.image) : null);
@@ -262,7 +263,7 @@ export class AcpBackend implements GatewayEngine {
   private async openSession(sessionKey: string): Promise<Session> {
     const savedId = this.deps.savedSessions.get(sessionKey);
     const tell = (remark: string) => this.emit([noteFrame(sessionKey, remark)]);
-    const where = await this.openings.prepare(sessionKey, !savedId, this.connection().capabilities, tell);
+    const { where, brief } = await this.openings.prepare(sessionKey, !savedId, this.connection().capabilities, tell);
     const { rpc, capabilities } = this.connection();
     const { session, isNew } = await openSession({
       name: this.name, rpc, capabilities, where, savedId, tell,
@@ -272,6 +273,7 @@ export class AcpBackend implements GatewayEngine {
       save: (id) => this.deps.savedSessions.set(sessionKey, id),
       debugLog: this.deps.debugLog
     });
+    if (isNew) session.brief = brief;
     await this.infos.settle(session, isNew);
     return session;
   }
@@ -343,7 +345,7 @@ export class AcpBackend implements GatewayEngine {
       session.problem = '';
       if (problem) throw new Error(problem);
       const { rpc, capabilities } = this.connection();
-      const prompt = buildPrompt(params, capabilities.promptCapabilities || {}, this.name);
+      const prompt = buildPrompt(params, capabilities.promptCapabilities || {}, this.name, session.brief);
       const active = session;
       active.isPreparing = true;
       active.late?.end();
@@ -355,6 +357,7 @@ export class AcpBackend implements GatewayEngine {
       const cancelled = new Promise<any>((resolve) => { active.cancelTurn = () => resolve({ stopReason: 'cancelled' }); });
       const result = await Promise.race([rpc.request('session/prompt', { sessionId: active.id, prompt }), cancelled]);
 
+      if (!isCommand(String(params.message || ''))) active.brief = '';
       const { turn } = active;
       stopReason = result?.stopReason || 'end_turn';
       this.emit(finishTurn(turn, stopReason, this.usageFields(active, result)));

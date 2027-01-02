@@ -133,7 +133,7 @@ export interface GatewayEngine {
   getEmbeddedToken?(): string | null;
 }
 
-const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', listsChats: false, readsImages: null, canReview: false, pages: [] };
+const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', listsChats: false, readsImages: null, canReview: false, pages: [] };
 
 export const capabilitiesOf = (engine: GatewayEngine): EngineCapabilities => ({ ...NO_CAPABILITIES, ...engine.getCapabilities?.() });
 

@@ -175,6 +175,10 @@ const dramApi = {
         remove: (id, seen) => safeInvoke('worktrees:remove', id, seen),
         open: (id) => safeInvoke('worktrees:open', id)
     },
+    brain: {
+        rules: () => safeInvoke('brain:rules'),
+        openRules: () => safeInvoke('brain:openRules')
+    },
     tools: {
         list: () => safeInvoke('tools:list'),
         openFile: () => safeInvoke('tools:openFile'),

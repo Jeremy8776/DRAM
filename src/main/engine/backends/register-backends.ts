@@ -7,6 +7,8 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
+import { createBrief } from '../../brain/chat-brief.js';
+import { Rules } from '../../brain/rules.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
 import { ToolServerFile } from '../../brain/tool-server-file.js';
 import { ToolTests } from '../../brain/tool-server-test.js';
@@ -25,6 +27,7 @@ import { Handovers } from '../../handover/handover.js';
 import { withReviewRules } from '../../handover/review-rules.js';
 import { STILL_MAKING } from '../../ipc/chats.js';
 import type { ChatDeps } from '../../ipc/chats.js';
+import type { BrainDeps } from '../../ipc/brain.js';
 import type { ToolDeps } from '../../ipc/tools.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
@@ -37,7 +40,7 @@ import { noteFrame } from './acp-translate.js';
 import { findProgram } from './acp-process.js';
 import { AgentLibrary } from './agent-library.js';
 import { AgentMemory } from './agent-memory.js';
-import { backendRegistry, ENGINE_SETTING_KEY } from './backend-registry.js';
+import { backendRegistry, capabilitiesOf, ENGINE_SETTING_KEY } from './backend-registry.js';
 import { createChatFiles } from './chat-files.js';
 import { createImageFiles } from './image-files.js';
 import { createFolderApprovals, createFolderGuard } from './folder-check.js';
@@ -103,7 +106,7 @@ async function askSecret(stateManager, windowManager, name: string, title: strin
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; brain: BrainDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -137,6 +140,8 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
       ask: (name, serverName, chatId, signal) => askSecret(stateManager, windowManager, name, `Secret for "${serverName}"`, { sessionKey: chatId ?? undefined, signal })
     }
   });
+  const rules = new Rules(path.join(os.homedir(), '.dram', 'AGENTS.md'));
+  const brief = createBrief(rules);
   const turnRecorder = new TurnRecorder({
     place: path.join(app.getPath('userData'), 'turn-copies'),
     data: app.getPath('userData'),
@@ -183,6 +188,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     getStartFolder: () => getStartFolder(agent.id),
     folderGuard,
     toolServers,
+    brief,
     getWorkingFolder: getFolder,
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
@@ -213,6 +219,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
       send: (channel, data) => windowManager.sendToRenderer(channel, data, server.id),
       chats: createChatFiles(path.join(chatFolder, server.id)),
       images: createImageFiles(path.join(chatFolder, server.id, 'images')),
+      brief,
       debugLog
     }),
     ...keepModelServers(stateManager),
@@ -264,5 +271,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     }, { version: app.getVersion(), env, folder: os.homedir(), hide: (text) => toolServers.hide(text), debugLog }),
     secrets
   };
-  return { chats, library, modelServers, tools, turnRecorder, doneChecks, handovers, comparisons, worktrees };
+  const brain: BrainDeps = {
+    rules,
+    withoutRules: () => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine).rules !== 'shared').map(({ name }) => name),
+    open: (file) => shell.openPath(file)
+  };
+  return { chats, library, modelServers, tools, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

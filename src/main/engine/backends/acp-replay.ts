@@ -5,6 +5,7 @@
  * reply with the same text and the same record of the work.
  */
 import { randomUUID } from 'crypto';
+import { withoutBrief } from '../../brain/chat-brief.js';
 import { hasLasting, hasWork } from '../../../shared/message-parts.js';
 import type { Reply } from './acp-record.js';
 import { blockText, startTurn, translateUpdate } from './acp-translate.js';
@@ -46,9 +47,10 @@ export class Replay {
 
   get messages(): TranscriptMessage[] {
     const { text, parts, runId } = this.reply;
+    const asked = withoutBrief(this.question?.text ?? '');
     return [
       ...this.done,
-      ...(this.question ? [toMessage('user', this.question.text)] : []),
+      ...(asked ? [toMessage('user', asked)] : []),
       ...(text || hasWork(parts) ? [toMessage('assistant', text, parts, runId)] : [])
     ];
   }

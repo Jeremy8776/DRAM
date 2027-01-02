@@ -9,8 +9,9 @@
  * - DRAM does not start or stop the server. It only connects.
  */
 import { randomUUID } from 'crypto';
+import type { GetBrief } from '../../brain/chat-brief.js';
 import type { SessionInfo } from '../../../shared/types/session-info.js';
-import { failTurn, finishTurn, startTurn, translateUpdate } from './acp-translate.js';
+import { failTurn, finishTurn, noteFrame, startTurn, translateUpdate } from './acp-translate.js';
 import type { ChatFrame, TranscriptMessage } from './acp-translate.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import type { ChatStore } from './chat-files.js';
@@ -39,6 +40,8 @@ export interface HttpRestDeps {
   send(channel: 'socket:data' | 'socket:status', data: unknown): void;
   chats: ChatStore;
   images: ImageStore;
+  /** What the user wants every model to know. It goes along with each message and is not kept in the chat. */
+  brief?: GetBrief;
   debugLog(...args: any[]): void;
 }
 
@@ -64,6 +67,8 @@ export class HttpRestBackend implements GatewayEngine {
   private turns = new TurnQueue();
   /** The reply that is running in each chat. */
   private replies = new Map<string, AbortController>();
+  /** The last remark about the brief in each chat, so that it is not said with every message. */
+  private told = new Map<string, string>();
 
   constructor(server: ModelServer, deps: HttpRestDeps) {
     this.server = server;
@@ -106,7 +111,7 @@ export class HttpRestBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { sendsInfo: true, canReview: true };
+    return { sendsInfo: true, canReview: true, rules: 'shared' as const };
   }
 
   async getModels(): Promise<ModelInfo[]> {
@@ -223,7 +228,7 @@ export class HttpRestBackend implements GatewayEngine {
       try {
         stop.signal.throwIfAborted();
         await this.initialize();
-        reply = await this.ask([...earlier, question], stop.signal, show);
+        reply = await this.ask(await this.brief(sessionKey), [...earlier, question], stop.signal, show);
       } catch (err) {
         if (!stop.signal.aborted) throw err;
         reply = { stopReason: 'cancelled', usage: null, model: null };
@@ -240,13 +245,21 @@ export class HttpRestBackend implements GatewayEngine {
     }
   }
 
-  private async ask(messages: Message[], signal: AbortSignal, show: (kind: string, text: string) => void): Promise<Reply> {
+  private async brief(sessionKey: string): Promise<string> {
+    const { text, remarks } = await this.deps.brief?.() ?? { text: '', remarks: [] };
+    const remark = remarks.join('\n');
+    if (remark && this.told.get(sessionKey) !== remark) this.emit([noteFrame(sessionKey, remark)]);
+    this.told.set(sessionKey, remark);
+    return text;
+  }
+
+  private async ask(brief: string, messages: Message[], signal: AbortSignal, show: (kind: string, text: string) => void): Promise<Reply> {
     const response = await this.fetch('/chat/completions', {
       method: 'POST',
       signal,
       body: JSON.stringify({
         model: this.server.model,
-        messages: messages.map(toWire),
+        messages: [...(brief ? [{ role: 'system', content: brief }] : []), ...messages.map(toWire)],
         stream: true,
         stream_options: { include_usage: true }
       })

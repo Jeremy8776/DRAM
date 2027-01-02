@@ -9,6 +9,7 @@ import type { SocketStatus } from './socket.js';
 import type { OwnCommandOverview } from './own-commands.js';
 import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
+import type { RulesOverview } from './brain.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 import type { Yours, YoursName } from './yours.js';
@@ -149,6 +150,13 @@ export interface WorktreesApi {
   open(id: string): Promise<void>;
 }
 
+/** What the user sets up once for every agent. Tool servers have `ToolsApi`. */
+export interface BrainApi {
+  rules(): Promise<RulesOverview>;
+  /** Opens the rules in the user's own editor. Makes the file first when there is none. */
+  openRules(): Promise<void>;
+}
+
 /** The user's list of tool servers, and the secrets in it. */
 export interface ToolsApi {
   list(): Promise<ToolOverview>;
@@ -273,6 +281,7 @@ export interface DramBridgeApi {
   compare: CompareApi;
   worktrees: WorktreesApi;
   tools: ToolsApi;
+  brain: BrainApi;
   themes: ThemesApi;
   yours: YoursApi;
   ownCommands: OwnCommandsApi;

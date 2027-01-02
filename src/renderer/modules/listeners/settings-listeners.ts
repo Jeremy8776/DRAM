@@ -15,6 +15,7 @@ import { setupOwnCommands } from '../../components/settings/own-commands.js';
 import { setupPanels } from '../../components/settings/panels.js';
 import { setupShortcuts } from '../../components/settings/shortcuts.js';
 import { setupThemes } from '../../components/settings/themes.js';
+import { setupRules } from '../../components/settings/rules.js';
 import { setupToolServers } from '../../components/settings/tool-servers.js';
 import { setupWorktrees } from '../../components/settings/worktrees.js';
 import { setupEnginePages } from '../engine-pages.js';
@@ -251,6 +252,7 @@ export function setupSettingsListeners(on) {
     setupShortcuts(on);
     setupOwnCommands(on);
     setupPanels(on);
+    setupRules(on);
     setupToolServers(on);
     setupWorktrees(on);
     setupChatImages(on);

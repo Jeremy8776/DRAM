@@ -1,10 +1,11 @@
 /**
- * Settles, with the user, what an agent gets before it opens a chat: the folder and the tool servers.
+ * Settles, with the user, what an agent gets before it opens a chat: the folder, the tool servers and the user's rules.
  *
  * Invariants:
  * - Withdrawing an opening answers every question in it with "no", and the chat does not open.
  * - The list of tool servers is settled here and nowhere else, so it stays the same while the chat is open.
  */
+import type { GetBrief } from '../../brain/chat-brief.js';
 import type { ReadyToolServer, ToolServers } from '../../brain/tool-servers.js';
 import type { PermissionQuestion } from './acp-permission.js';
 import type { FolderGuard } from './folder-check.js';
@@ -15,6 +16,8 @@ export interface OpeningDeps {
   getWorkingFolder(sessionKey: string): Promise<string>;
   folderGuard: FolderGuard;
   toolServers: ToolServers;
+  /** Without it, the agent is told nothing. */
+  brief?: GetBrief;
   debugLog(...args: any[]): void;
 }
 
@@ -22,6 +25,14 @@ export interface Opening {
   cwd: string;
   /** In the form that ACP v1 wants. They can hold secrets, so never log them. */
   mcpServers: Record<string, unknown>[];
+  /** Only for an agent that says it takes one. ACP wants it again each time that the chat is opened. */
+  systemPrompt?: { mode: 'append'; content: { type: 'text'; text: string }[] };
+}
+
+export interface Prepared {
+  where: Opening;
+  /** What the agent must still be told with the first message of a new chat, or empty. */
+  brief: string;
 }
 
 const pairs = (values: Record<string, string>) => Object.entries(values).map(([name, value]) => ({ name, value }));
@@ -44,7 +55,7 @@ export class Openings {
   }
 
   /** Throws when the chat must not open. `tell` shows a remark of DRAM's own in the chat. */
-  async prepare(sessionKey: string, isNew: boolean, capabilities: any, tell: (remark: string) => void): Promise<Opening> {
+  async prepare(sessionKey: string, isNew: boolean, capabilities: any, tell: (remark: string) => void): Promise<Prepared> {
     const cwd = await this.deps.getWorkingFolder(sessionKey);
     const opening = new AbortController();
     const { signal } = opening;
@@ -60,9 +71,12 @@ export class Openings {
       const { http, sse } = capabilities.mcpCapabilities || {};
       const chat = { id: sessionKey, agentName: this.agentName, isNew, accepts: { http: http === true, sse: sse === true } };
       const { servers, remarks } = await this.deps.toolServers.choose(chat, ask, signal);
+      const brief = await this.deps.brief?.() ?? { text: '', remarks: [] };
       if (signal.aborted) throw new Error(`${this.agentName} did not open this chat, because it was stopped.`);
-      remarks.forEach(tell);
-      return { cwd, mcpServers: servers.map(toAcpServer) };
+      [...remarks, ...brief.remarks].forEach(tell);
+      const where: Opening = { cwd, mcpServers: servers.map(toAcpServer) };
+      if (!brief.text || !capabilities.sessionCapabilities?.systemPrompt) return { where, brief: brief.text };
+      return { where: { ...where, systemPrompt: { mode: 'append', content: [{ type: 'text', text: brief.text }] } }, brief: '' };
     } finally {
       this.waiting.delete(sessionKey);
     }

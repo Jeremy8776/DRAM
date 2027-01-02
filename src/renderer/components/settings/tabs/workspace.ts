@@ -3,6 +3,7 @@
  */
 import { renderChatImages } from '../chat-images.js';
 import { renderCopies } from '../copies.js';
+import { renderRules } from '../rules.js';
 import { renderToolServers } from '../tool-servers.js';
 import { renderWorktrees } from '../worktrees.js';
 import { renderInputWithAction, renderInput, renderSection } from '../../../modules/ui-components.js';
@@ -35,6 +36,7 @@ export function renderWorkspaceTab() {
         subtitle: 'Define the physical location of your AI soul.',
         content: environmentContent
     })}
+            ${renderRules()}
             ${renderToolServers()}
             ${renderCopies()}
             ${renderWorktrees()}

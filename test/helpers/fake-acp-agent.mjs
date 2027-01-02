@@ -35,6 +35,8 @@ const compact = (sessionId, compactionId) => {
 const given = new Map();
 /** Where each session works. */
 const folders = new Map();
+/** What each session was told beside its messages. */
+const told = new Map();
 /** What a real agent offers: changing the model also changes the thinking levels. */
 const levels = { small: ['off'], large: ['off', 'deep'] };
 const config = { model: 'small', level: 'off', ask: true, mode: 'careful', ...options.config };
@@ -285,6 +287,11 @@ const behaviours = {
         say(sessionId, String(process.pid));
         return { stopReason: 'end_turn' };
     },
+    /** Everything it was told: by the client, and in each block of this message. */
+    async told(sessionId, prompt) {
+        say(sessionId, JSON.stringify({ system: told.get(sessionId) ?? null, prompt: prompt.map(({ text }) => text) }));
+        return { stopReason: 'end_turn' };
+    },
     async deaf() { return new Promise(() => { }); },
     // Ends its turn, and then goes on with work that it had left running.
     async late(sessionId) {
@@ -341,19 +348,21 @@ const methods = {
         };
     },
     'auth/status': () => ({ state: options.authState, accounts: [{ label: 'Plan', email: 'someone@example.com' }] }),
-    'session/new': ({ cwd, mcpServers }) => {
+    'session/new': ({ cwd, mcpServers, systemPrompt }) => {
         opened.push(cwd);
         if (options.auth) throw Object.assign(new Error('Authentication required'), { code: -32000 });
         // A careless agent, that puts what it was given in its error.
         if (options.blabs) throw new Error(`Cannot use ${JSON.stringify(mcpServers)}`);
         const sessionId = `s${nextId++}-${process.pid}`;
         given.set(sessionId, mcpServers);
+        told.set(sessionId, systemPrompt);
         folders.set(sessionId, cwd);
         return { sessionId, ...setup(sessionId) };
     },
-    'session/load': ({ sessionId, cwd, mcpServers }) => {
+    'session/load': ({ sessionId, cwd, mcpServers, systemPrompt }) => {
         opened.push(cwd);
         given.set(sessionId, mcpServers);
+        told.set(sessionId, systemPrompt);
         folders.set(sessionId, cwd);
         if (options.forgetful) return null;
         update(sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Earlier question' } });

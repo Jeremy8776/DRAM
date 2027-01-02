@@ -1,4 +1,5 @@
 /** What DRAM keeps about one open ACP session, and what it sends in one. `acp-backend.ts` owns it. */
+import { belowMessage, isCommand } from '../../brain/chat-brief.js';
 import type { LateTurn } from './acp-late-turn.js';
 import { NO_INFO } from './acp-session-info.js';
 import type { AgentInfo, AskedOption } from './acp-session-info.js';
@@ -47,13 +48,15 @@ export interface Session {
   isReady: boolean;
   /** Why the next message must not go out, or empty. */
   problem: string;
+  /** What the agent must still be told with the next message that is not a command, or empty. */
+  brief: string;
 }
 
 export function newSession(id: string, key: string, known: Partial<Session>): Session {
   return {
     id, key, folder: '', turn: null, isPreparing: false, cancelTurn: null, cancelling: false, questions: new Set(), transcript: [], isWhole: false, replay: null,
     late: null, isMuted: true, lastTools: {}, info: NO_INFO, asked: null, usage: newUsage(false),
-    chosen: [], isReady: false, problem: '', ...known
+    chosen: [], isReady: false, problem: '', brief: '', ...known
   };
 }
 
@@ -81,9 +84,10 @@ export function remember(session: Session, role: 'user' | 'assistant', content: 
   session.transcript = [...session.transcript, message].slice(-MAX_TRANSCRIPT);
 }
 
-export function buildPrompt(params: any, accepts: { image?: boolean }, agentName: string): any[] {
+/** `brief` goes last, so that an agent which names a chat by its first words still does. */
+export function buildPrompt(params: any, accepts: { image?: boolean }, agentName: string, brief = ''): any[] {
   const text = String(params.message || '');
   const images = readImages(params).map((image) => ({ type: 'image', ...image }));
   if (images.length > 0 && !accepts.image) throw new Error(`${agentName} cannot read images. Remove the image and send again.`);
-  return [...(text ? [{ type: 'text', text }] : []), ...images];
+  return [...(text ? [{ type: 'text', text }] : []), ...images, ...(brief && !isCommand(text) ? [{ type: 'text', text: belowMessage(brief) }] : [])];
 }

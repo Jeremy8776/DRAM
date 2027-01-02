@@ -161,7 +161,15 @@ Each stage is usable on its own. Finish one before starting the next.
      - [x] The width of a panel can be changed, and a panel that was open is open again after a restart. `test/panel-walls.test.js` drags the edge and starts the page again in real Electron.
      - [ ] Canvas has an edge of its own, and forgets its width when DRAM closes. Changes and Canvas are closed after a restart.
    - [ ] Jeremy has not tried shortcuts, layout, the palette, safe mode and panels in the real window yet.
-4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).
+4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them (`docs/ONE-BRAIN.md`). DRAM keeps one copy in `.dram` and gives it to the agent itself. It writes nothing in the folder of an agent without Jeremy's yes.
+   - [x] Tools: one list of tool servers for every ACP agent (stage 2).
+   - [x] Rules: one `.dram/AGENTS.md` for every agent (`src/main/brain/rules.ts`, `chat-brief.ts`). It goes to an ACP agent as `systemPrompt`, or below the first message when the agent does not take one, and to a model server with each message. Settings, Workspace shows the file and who does not get it.
+     - [ ] Try rules with a live agent, and in the real window. So far only a fake agent and a fake server got them.
+     - [ ] OpenClaw keeps the rules of its own workspace. After a restart, an agent that got only a command so far does not get the rules any more.
+   - [ ] Skills: one folder of Agent Skills. The agent gets the list with the rules, and reads a skill from its file when it needs it.
+   - [ ] Memory: one plain file that every agent gets, and a way for an agent to add to it with the user's yes.
+   - [ ] One page in Settings for all of it, in place of the old Memory page, which still has words and example files for one engine.
+   - [ ] Keys: Jeremy decides first how they may be handled. Nothing is built before that.
 5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.
 
 ## P0 - Critical Bug Fixes (Blockers)

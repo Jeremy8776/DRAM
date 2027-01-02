@@ -92,6 +92,8 @@ export interface EngineCapabilities {
   sendsInfo: boolean;
   /** Which tools it has: DRAM's one list of tool servers, its own that DRAM does not touch, or none. */
   tools: 'shared' | 'own' | 'none';
+  /** Whose rules it follows besides those of a project: the user's one file in DRAM, its own, or none. */
+  rules: 'shared' | 'own' | 'none';
   /** Can list the chats that it keeps itself, and open one in DRAM. Known only while it runs. */
   listsChats: boolean;
   /** Null when it does not say, or is not running. */

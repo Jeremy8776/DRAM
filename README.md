@@ -183,6 +183,10 @@ Behavior:
 - DRAM writes config in compatible [OpenClaw][openclaw-repo] format.
 - CLI and desktop remain aligned.
 
+### Your rules
+
+Write how you want every agent to work once, in `~/.dram/AGENTS.md`. See [One brain](docs/ONE-BRAIN.md).
+
 ### Tool servers (MCP)
 
 Write your tool servers once, in `~/.dram/mcp.json` (Windows: `%USERPROFILE%\.dram\mcp.json`). DRAM gives them to every
