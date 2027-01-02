@@ -58,7 +58,7 @@ export function renderSettingsPage({
             <div class="dashboard-nav-item" data-tab="tab-integrations" data-engine-page="integrations">Integrations</div>
 
             <div class="sidebar-label">System</div>
-            <div class="dashboard-nav-item" data-tab="tab-gateway" data-engine-page="gateway">Gateway</div>
+            <div class="dashboard-nav-item" data-tab="tab-gateway" data-engine-page="gateway">Engine</div>
             <div class="dashboard-nav-item" data-tab="tab-cron" data-engine-page="cron">Scheduled Tasks</div>
             <div class="dashboard-nav-item" data-tab="tab-security">Security</div>
             <div class="dashboard-nav-item" data-tab="tab-memory" data-engine-page="memory">Memory DB</div>

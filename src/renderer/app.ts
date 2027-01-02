@@ -2,6 +2,7 @@
  * DRAM Desktop - Renderer Application (Entry Point)
  * 2026 Golden Edition
  */
+import { withProvider } from '../shared/model-id.js';
 import { state } from './modules/state.js';
 import { elements } from './modules/elements.js';
 import { connect } from './modules/socket.js';
@@ -136,23 +137,11 @@ async function init() {
 
     const getSetting = (key: string) => settingAt(s, key);
 
-    const normalizeModelId = (rawId) => {
-      const id = String(rawId || '').trim();
-      if (!id) return '';
-      if (id.includes('/')) return id;
-      const lower = id.toLowerCase();
-      if (lower.includes('claude') || lower.includes('sonnet') || lower.includes('opus') || lower.includes('haiku')) return `anthropic/${id}`;
-      if (lower.includes('gpt') || lower.includes('o1') || lower.includes('o3')) return `openai/${id}`;
-      if (lower.includes('gemini') || lower.includes('antigravity')) return `google/${id}`;
-      if (lower.includes('groq')) return `groq/${id}`;
-      if (lower === 'ollama' || lower.includes('local') || lower.includes(':')) return `ollama/${id}`;
-      return id;
-    };
     const normalizeModelChain = (items, primaryModelId) => {
       const seen = new Set();
       const result = [];
       for (const raw of items || []) {
-        const id = normalizeModelId(raw);
+        const id = withProvider(raw);
         if (!id) continue;
         if (id === primaryModelId) continue;
         const key = id.toLowerCase();
@@ -163,12 +152,12 @@ async function init() {
       return result;
     };
 
-    const cloudPrimaryId = normalizeModelId(getSetting('settings.model') || 'anthropic/claude-3-7-sonnet-latest');
-    const localPrimaryId = normalizeModelId(getSetting('settings.modelLocal') || 'ollama/llama3:latest');
+    const cloudPrimaryId = withProvider(getSetting('settings.model') || 'anthropic/claude-3-7-sonnet-latest');
+    const localPrimaryId = withProvider(getSetting('settings.modelLocal') || 'ollama/llama3:latest');
     const primaryModeLocal = Boolean(getSetting('settings.primaryModeLocal'));
     const primaryId = primaryModeLocal && localPrimaryId ? localPrimaryId : cloudPrimaryId;
     const localFallbacks = (Array.isArray(getSetting('settings.fallbackChain')) ? getSetting('settings.fallbackChain') : [])
-      .map((id: any) => normalizeModelId(id))
+      .map((id: any) => withProvider(id))
       .filter(Boolean);
 
     const getModelName = (id) => {

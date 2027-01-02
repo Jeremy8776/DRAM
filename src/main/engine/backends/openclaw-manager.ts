@@ -147,12 +147,14 @@ export class OpenClawManager {
     this.installPromise = null;
   }
 
+  readonly repairCommand = 'openclaw doctor --fix';
+
   /** What the interface may know. The config itself stays out of it, because it can hold the user's keys. */
   async discover() {
     const cli = await this._findCli();
     this.configPath = await this._findConfig();
     this.debugLog('[OpenClaw] Discovery:', { cli: cli.path, version: cli.version, config: this.configPath });
-    return { installed: cli.found, source: cli.source, version: cli.version };
+    return { installed: cli.found, source: cli.source, version: cli.version, isOpenToNetwork: await this._isOpenToNetwork() };
   }
 
   async _findCli() {
@@ -259,6 +261,16 @@ export class OpenClawManager {
     this.debugLog('[OpenClaw] Selected CLI:', selected.path, 'source:', selected.source, 'version:', selected.version);
     // From package.json. Never run the path itself: it can be a script, and Windows opens that in an editor.
     return { found: true, path: selected.path, source: selected.source, version: selected.version };
+  }
+
+  /** True when the config lets other computers reach the gateway. It is the user's own config, so DRAM only says it. */
+  async _isOpenToNetwork(): Promise<boolean> {
+    try {
+      const bind = this.configPath && parseJson(await fs.readFile(this.configPath, 'utf8'))?.gateway?.bind;
+      return Boolean(bind) && !['loopback', 'auto'].includes(bind);
+    } catch {
+      return false;
+    }
   }
 
   async _findConfig(): Promise<string | null> {

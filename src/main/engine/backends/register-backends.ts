@@ -52,6 +52,7 @@ import { createFolderApprovals, createFolderGuard } from './folder-check.js';
 import { HttpRestBackend } from './http-rest-backend.js';
 import { keepModelServers, ModelServerLibrary } from './model-server-library.js';
 import { OpenClawBackend } from './openclaw-backend.js';
+import { OpenClawManager } from './openclaw-manager.js';
 import { createSavedSessions } from './saved-sessions.js';
 
 const DEFAULT_ENGINE_ID = 'openclaw';
@@ -117,7 +118,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   backendRegistry.registerEngine(new OpenClawBackend(
     getDramEngine(windowManager, debugLog),
     debugLog,
-    { onFirstStart: (modules) => setupConfigSync(stateManager, modules), killOnPort: killGatewayProcessesOnPort }
+    { onFirstStart: (modules) => setupConfigSync(stateManager, modules), killOnPort: killGatewayProcessesOnPort, install: new OpenClawManager(debugLog) }
   ));
 
   // Copied before config sync adds the API keys saved in DRAM, so an agent gets only what the

@@ -6,43 +6,6 @@
 /** @typedef {import('../shared/types/preload.js').DramBridgeApi} DramBridgeApi */
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Pure JS path utilities (Node's path module isn't available in sandbox)
-const isWindows = process.platform === 'win32';
-const pathUtils = {
-    join: (...parts) => {
-        if (isWindows) {
-            // Windows: Use backslashes
-            return parts.filter(Boolean).join('\\').replace(/[\\/]+/g, '\\').replace(/\\$/, '') || '\\';
-        }
-        // POSIX: Use forward slashes
-        return parts.filter(Boolean).join('/').replace(/\/+/g, '/').replace(/\/$/, '') || '/';
-    },
-    basename: (p, ext) => {
-        const sep = isWindows ? '\\' : '/';
-        const name = p.replace(/[\\/]/g, sep).split(sep).pop() || '';
-        if (ext && name.endsWith(ext)) return name.slice(0, -ext.length);
-        return name;
-    },
-    dirname: (p) => {
-        const sep = isWindows ? '\\' : '/';
-        const normalized = p.replace(/[\\/]/g, sep);
-        const parts = normalized.split(sep);
-        parts.pop();
-        return parts.join(sep) || (isWindows ? '\\' : '/');
-    },
-    extname: (p) => {
-        const base = pathUtils.basename(p);
-        const idx = base.lastIndexOf('.');
-        return idx > 0 ? base.slice(idx) : '';
-    },
-    normalize: (p) => {
-        return p.replace(/\\/g, '/').replace(/\/+/g, '/');
-    },
-    isAbsolute: (p) => {
-        return /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('/');
-    }
-};
-
 const CHANNEL_RE = /^[a-zA-Z0-9:._-]{1,96}$/;
 
 /**
@@ -319,13 +282,13 @@ const dramApi = {
         getInfo: () => safeInvoke('app:getInfo'),
         getPath: (name) => safeInvoke('app:getPath', name),
         newWindow: (options) => safeInvoke('app:newWindow', options),
-        // OpenClaw Discovery & Management
-        discoverOpenClaw: () => safeInvoke('openclaw:discover'),
-        installOpenClaw: (version) => safeInvoke('openclaw:install', version),
-        getOpenClawVersions: () => safeInvoke('openclaw:getVersions'),
-        createOpenClawBackup: () => safeInvoke('openclaw:createBackup'),
-        listOpenClawBackups: () => safeInvoke('openclaw:listBackups'),
-        restoreOpenClawBackup: (backupPath) => safeInvoke('openclaw:restoreBackup', backupPath)
+        // The engine for new chats
+        discoverEngine: () => safeInvoke('engine:discover'),
+        installEngine: (version) => safeInvoke('engine:install', version),
+        getEngineVersions: () => safeInvoke('engine:getVersions'),
+        createEngineBackup: () => safeInvoke('engine:createBackup'),
+        listEngineBackups: () => safeInvoke('engine:listBackups'),
+        restoreEngineBackup: (backupPath) => safeInvoke('engine:restoreBackup', backupPath)
     },
     fs: {
         read: (filePath) => safeInvoke('fs:read', filePath),
@@ -405,7 +368,6 @@ const dramApi = {
         // Health check
         getHealth: () => safeInvoke('util:getHealth'),
         // Local Voice Setup
-        setupLocalVoice: () => safeInvoke('util:setupLocalVoice'),
         // Test Ollama Connection
         testOllamaConnection: (url) => safeInvoke('util:testOllamaConnection', url)
     },
@@ -456,8 +418,7 @@ const dramApi = {
         }
         return () => { };
     },
-    platform: typeof process !== 'undefined' ? process.platform : 'unknown',
-    path: pathUtils
+    platform: typeof process !== 'undefined' ? process.platform : 'unknown'
 };
 
 contextBridge.exposeInMainWorld('dram', dramApi);

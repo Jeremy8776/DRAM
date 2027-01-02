@@ -37,6 +37,14 @@ if (failLimit < warnLimit) {
   process.exit(2);
 }
 
+// Old files above the limit, with the lines that they may have. A number here may only go down.
+const OLD_FILES = {
+  'resources/renderer/modules/canvas.impl.js': 1964,
+  'resources/main/engine/core.impl.js': 1891,
+  'resources/renderer/modules/socket.impl.js': 960,
+  'resources/renderer/modules/usage-data.impl.js': 847,
+};
+
 const codeExtensions = new Set([
   '.js',
   '.cjs',
@@ -136,14 +144,12 @@ if (files.length === 0) {
 
 const rows = files.map((filePath) => {
   const lines = countLines(filePath);
+  const file = path.relative(process.cwd(), filePath).replace(/\\/g, '/');
+  const limit = OLD_FILES[file] ?? failLimit;
   let status = 'OK';
-  if (lines > failLimit) status = 'FAIL';
+  if (lines > limit) status = 'FAIL';
   else if (lines > warnLimit) status = 'WARN';
-  return {
-    status,
-    lines,
-    file: path.relative(process.cwd(), filePath).replace(/\\/g, '/'),
-  };
+  return { status, lines, file, limit };
 });
 
 rows.sort((a, b) => b.lines - a.lines || a.file.localeCompare(b.file));
@@ -158,12 +164,13 @@ console.log(`[loc-check] Policy: warn > ${warnLimit}, fail > ${failLimit}`);
 console.log(`[loc-check] Checked ${rows.length} file(s).`);
 console.log('[loc-check] Files above threshold:');
 for (const r of flagged) {
-  console.log(`- [${r.status}] ${String(r.lines).padStart(5, ' ')} lines  ${r.file}`);
+  const note = r.limit === failLimit ? '' : ` (its limit is ${r.limit}${r.lines < r.limit ? `, lower it to ${r.lines}` : ''})`;
+  console.log(`- [${r.status}] ${String(r.lines).padStart(5, ' ')} lines  ${r.file}${note}`);
 }
 
 const failures = flagged.filter((r) => r.status === 'FAIL');
 if (failures.length > 0) {
-  console.error(`[loc-check] FAIL - ${failures.length} file(s) exceed fail threshold (${failLimit}).`);
+  console.error(`[loc-check] FAIL - ${failures.length} file(s) exceed their limit.`);
   process.exit(1);
 }
 

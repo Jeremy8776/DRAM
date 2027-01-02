@@ -8,7 +8,7 @@
 
 DRAM is one front end for any AI agent: modular, agnostic, shared, and easy to make your own.
 It is also the runtime orchestration layer for the DataCert local AI stack.
-It manages API daemons, local models, hosted model calls, routing, logs, queues, and process health while preserving [OpenClaw][openclaw-repo] as an external engine.
+It manages agents, local models, hosted model calls, routing, logs, queues, and process health. Each engine stays a program of its own that DRAM does not change.
 
 > [!IMPORTANT]
 > **Alpha Release**: This project is in alpha. Expect active iteration, rapid change, and occasional breaking behavior while architecture and UX are being hardened.
@@ -39,7 +39,7 @@ See [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the system boundaries.
 
 ## Mission
 
-- Be the front end for whichever agent you choose. [OpenClaw][openclaw-repo] works today and more are on the [roadmap](TODO.md).
+- Be the front end for whichever agent you choose. [OpenClaw][openclaw-repo], agents that speak ACP, and model servers work today. See [Engines](docs/BACKENDS.md).
 - Combine the best ideas from other agent tools in one polished place.
 - Let you change themes, layout, commands and panels without forking DRAM.
 - Keep security and local control as first-class constraints.
@@ -50,7 +50,7 @@ The rules behind this are in [docs/ETHOS.md](docs/ETHOS.md).
 
 | Area | What DRAM Does | Why It Matters |
 | --- | --- | --- |
-| Engine Model | Uses [OpenClaw][openclaw-repo] as an external runtime | No forked engine maintenance burden |
+| Engines | One adapter per kind of engine, and each chat has its own | Use any agent, and change without losing your chats |
 | Security | Local-first operation, secure credential handling, hardened IPC boundaries | Lower risk of key leakage and unsafe cross-process access |
 | Workflow | Chat, voice, canvas, file-based iteration | Faster build-edit-test loops in one desktop surface |
 | Portability | Windows, Linux, and macOS build paths with CI/CD | Cleaner release operations and repeatable builds |
@@ -60,29 +60,33 @@ The rules behind this are in [docs/ETHOS.md](docs/ETHOS.md).
 ### Secure and Private
 
 - Local-first architecture; user data stays on the machine by default.
-- OS keychain integration for credential storage.
+- Keys are encrypted with the key store of your computer, and the interface never gets one.
 - Strict process boundaries (main, preload, renderer) with controlled IPC.
 - CSP and renderer hardening to reduce injection risk.
 
 ### Advanced Chat and Workspace
 
-- Multi-model routing through [OpenClaw][openclaw-repo].
+- Chats with different agents and models side by side.
 - Tabbed chat sessions and session-aware workflows.
 - Voice mode support.
 - File attachments and workspace-linked interactions.
 - **Changes** shows what an agent did to your files, for one turn or the whole chat. Undo everything, one file or one part, tick what you looked at, and write a note on any line.
 - Canvas for code previews, generated content, and edit iterations. Press **Comment**, point at a button on a page or at a line of code, and write what the agent should change there.
 
-### Symbiotic [OpenClaw][openclaw-repo] Integration
+### Any Engine
 
-- Auto-discovery of existing [OpenClaw][openclaw-repo] installation and config.
-- Non-destructive config adoption.
-- Bidirectional sync between CLI-side changes and desktop state.
-- Gateway-managed runtime connection with reconnect behavior.
+- Agents that speak ACP: from the public registry, or a command of your own.
+- Model servers such as Ollama and LM Studio.
+- Your rules, skills, memory, tool servers and keys, once for all of them. See [One brain](docs/ONE-BRAIN.md).
+- For [OpenClaw][openclaw-repo]:
+  - Auto-discovery of existing [OpenClaw][openclaw-repo] installation and config.
+  - Non-destructive config adoption.
+  - Bidirectional sync between CLI-side changes and desktop state.
+  - Gateway-managed runtime connection with reconnect behavior.
 
 ## How It Works
 
-DRAM does not replace [OpenClaw][openclaw-repo]. It runs as a desktop layer that talks to the [OpenClaw][openclaw-repo] gateway.
+DRAM does not replace your agent. It is the window in front of it, and an adapter for each kind of engine does the talking.
 
 ```text
 +-------------------------------------------------------------+
@@ -97,10 +101,10 @@ DRAM does not replace [OpenClaw][openclaw-repo]. It runs as a desktop layer that
 |                          |                                  |
 |                    Main / Preload                           |
 +--------------------------|----------------------------------+
-                           | WebSocket / mgmt requests
+                           | one adapter for each kind
 +--------------------------v----------------------------------+
-| External engine (gateway)                                   |
-| Gateway | Agents | Plugins | Models | Skills | Config       |
+| Engines, outside DRAM                                       |
+| Agents (ACP) | Gateways (WebSocket) | Model servers (HTTP)  |
 +-------------------------------------------------------------+
 ```
 
@@ -171,7 +175,7 @@ Build output is written to `dist/`.
 
 ## Configuration
 
-DRAM interoperates with [OpenClaw][openclaw-repo] configuration at:
+Each engine keeps its own config. See [Engines](docs/BACKENDS.md). DRAM shares the one of [OpenClaw][openclaw-repo], at:
 
 - macOS/Linux: `~/.openclaw/openclaw.json`
 - Windows: `%USERPROFILE%\.openclaw\openclaw.json`
@@ -242,13 +246,14 @@ TODO.md                 Roadmap and hardening plan
 
 ## CI/CD and Release
 
-- `ci.yml`: lint, tests, and LOC guard.
+- `ci.yml`: lint, typecheck, tests, file sizes, and the agnostic interface.
 - `cd.yml`: build artifacts for Windows, Linux, and macOS on `main` and manual trigger.
 - `release.yml`: tag-based release (`v*.*.*`) with multi-platform artifacts published to GitHub Releases.
 
 ## Documentation
 
 - [Documentation Hub](docs/README.md)
+- [Engines](docs/BACKENDS.md)
 - [Architecture](docs/architecture.md)
 - [Security](docs/security.md)
 - [Release Process](docs/release.md)
@@ -259,10 +264,12 @@ TODO.md                 Roadmap and hardening plan
 
 Security is a core mission requirement.
 
-- Sensitive keys are kept out of renderer and protected through secure storage patterns.
-- IPC surfaces are explicit and audited.
-- External access is constrained; loopback gateway usage is default.
-- Project includes security tests and path guard tests.
+- **Keys.** DRAM encrypts them on disk, and does not save one that it cannot encrypt. The interface learns only that a key is saved. An agent gets a key after your yes for that agent and that key, and DRAM hides it in everything that the agent says.
+- **Ports.** DRAM opens none for other computers. Its page talks only to DRAM and to the web server of an engine on this computer. Settings, under Engine, tells you when the config of the engine lets other computers in.
+- **What an agent sends** is shown, and runs nothing in DRAM. A page in the canvas has no power of DRAM.
+- **The interface** has no access to files or programs. It asks the main process through one list of calls, which a test compares on both sides.
+
+[Security](docs/security.md) has the whole list.
 
 ## Troubleshooting
 
@@ -294,7 +301,7 @@ If you hit websocket max payload or model attachment limits:
 
 ### Does DRAM replace OpenClaw?
 
-No. DRAM is an add-on desktop layer that integrates with [OpenClaw][openclaw-repo].
+No. OpenClaw is one of the engines that DRAM can use. It stays as it is.
 
 ### Is DRAM local-first?
 
@@ -310,7 +317,7 @@ Use [TODO.md](TODO.md) for the current implementation and hardening checklist, i
 
 ## Acknowledgements
 
-DRAM is built to extend the [OpenClaw][openclaw-repo] ecosystem. Credit to the [OpenClaw][openclaw-repo] project and community.
+Credit to the [OpenClaw][openclaw-repo] project and community, which DRAM started from, and to the [Agent Client Protocol](https://agentclientprotocol.com/).
 
 ## License
 

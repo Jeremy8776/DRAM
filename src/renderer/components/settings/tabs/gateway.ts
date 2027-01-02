@@ -1,5 +1,5 @@
 /**
- * Gateway Settings Tab (OpenClaw Management)
+ * Engine Settings Tab: the connection, the install and the backups of the engine for new chats
  */
 import { renderActionButton, renderSection } from '../../../modules/ui-components.js';
 
@@ -22,23 +22,24 @@ export function renderGatewayTab() {
         </div>
     `;
 
-    const openclawContent = `
+    const installContent = `
+        <p id="engine-open-note" class="section-subtitle" role="status" hidden>Other computers on your network can reach this engine, because its config says so. Set its <code>gateway.bind</code> to <code>loopback</code> to stop that.</p>
         <div class="settings-control">
             <div class="control-label">
-                <span class="label-text">OpenClaw Version</span>
-                <span class="label-description" id="openclaw-version-display">Detecting...</span>
+                <span class="label-text">Version</span>
+                <span class="label-description" id="engine-version-display">Detecting...</span>
             </div>
             <div class="key-actions">
-                <select id="openclaw-version-select" class="mono-input sm" style="min-width: 150px;">
+                <select id="engine-version-select" class="mono-input sm" style="min-width: 150px;">
                     <option value="latest">latest</option>
                 </select>
-                <button class="tactile-btn sm secondary" id="btn-install-openclaw">Install/Update</button>
+                <button class="tactile-btn sm secondary" id="btn-install-engine">Install/Update</button>
             </div>
         </div>
         <div class="settings-control">
             <div class="control-label">
                 <span class="label-text">Configuration Backup</span>
-                <span class="label-description">Create or restore OpenClaw config backups.</span>
+                <span class="label-description">Makes a copy of the config of the engine, or puts one back.</span>
             </div>
             <div class="key-actions">
                 <button class="tactile-btn sm secondary" id="btn-create-backup">Create Backup</button>
@@ -58,9 +59,9 @@ export function renderGatewayTab() {
         content: handshakeContent
     })}
             ${renderSection({
-        title: 'OpenClaw Engine',
-        subtitle: 'Manage the OpenClaw AI gateway installation.',
-        content: openclawContent
+        title: '<span id="engine-install-name">Engine</span>',
+        subtitle: 'The copy of this engine on your computer.',
+        content: installContent
     })}
         </div>
     `;

@@ -5,6 +5,7 @@
  * - Nothing here waits for an engine. A chat can be read while its agent is gone.
  * - A chat whose messages could not be read is never saved over, until the user clears it.
  */
+import { forgetModelCatalog } from './model-capabilities.js';
 import { hasWork } from '../../shared/message-parts.js';
 import type { ChatMatch, ChatMessage, ChatRecord } from '../../shared/types/chat.js';
 import { announceActivity } from './chat-activity.js';
@@ -89,6 +90,7 @@ export async function loadChats(wanted: string | null = null): Promise<void> {
     });
     window.dram.gateway.onEngineChanged(({ engineId }) => {
         setDefaultEngine(engineId);
+        forgetModelCatalog();
         announceChange();
     });
     window.addEventListener('dram:state:changed', (event: any) => {

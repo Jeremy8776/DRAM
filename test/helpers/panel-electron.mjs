@@ -177,8 +177,11 @@ async function start() {
   result.zoom = [];
   for (const factor of [1, 1.5]) {
     window.webContents.setZoomFactor(factor);
-    await wait(200);
-    result.zoom.push(await other.contents.executeJavaScript('devicePixelRatio'));
+    const size = () => other.contents.executeJavaScript('devicePixelRatio');
+    // A busy computer needs longer.
+    for (let tries = 0; tries < 40 && result.zoom.at(-1) === await size(); tries++) await wait(50);
+    await wait(50);
+    result.zoom.push(await size());
   }
   await panels.takeBack('other');
   result.takenBack = await ask(other.contents, 'readChat()');

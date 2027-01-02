@@ -25,7 +25,7 @@ function createIpcHarness() {
     };
 }
 
-test('util:getModels returns OpenClaw model list when available', async () => {
+test('util:getModels returns the models of the engine', async () => {
     const harness = createIpcHarness();
     registerModelHandlers(harness.ipc, async (method) => {
         assert.equal(method, 'models.list');
@@ -48,14 +48,28 @@ test('util:getModels returns OpenClaw model list when available', async () => {
     ]);
 });
 
-test('util:getModels falls back when OpenClaw model request fails', async () => {
+test('util:getModels gives a short list while the engine does not answer, and asks it again', async () => {
     const harness = createIpcHarness();
-    registerModelHandlers(harness.ipc, async () => ({ ok: false, error: { message: 'offline' } }));
+    let answer = { ok: false, error: { message: 'offline' } };
+    registerModelHandlers(harness.ipc, async () => answer, () => 'starts-late');
+    assert.ok((await harness.invoke('util:getModels')).some((model) => model.id === 'gpt-4o'));
+    answer = { ok: true, data: [{ id: 'x/y' }] };
+    assert.deepEqual((await harness.invoke('util:getModels')).map(({ id }) => id), ['x/y']);
+});
 
-    const models = await harness.invoke('util:getModels', { force: true });
-    assert.ok(Array.isArray(models));
-    assert.equal(models.length > 0, true);
-    assert.equal(models.some((model) => model.id === 'gpt-4o'), true);
+test('util:getModels keeps the models of each engine apart', async () => {
+    const harness = createIpcHarness();
+    let engine = 'a';
+    let asked = 0;
+    registerModelHandlers(harness.ipc, async () => { asked++; return { ok: true, data: { models: [{ id: `p/${engine}` }, { id: 'odd' }] } }; }, () => engine);
+    const ids = async (options) => (await harness.invoke('util:getModels', options)).map(({ id }) => id);
+    assert.deepEqual(await ids(), ['p/a', 'odd']);
+    engine = 'b';
+    assert.deepEqual(await ids(), ['p/b', 'odd']);
+    engine = 'a';
+    assert.deepEqual([await ids(), asked], [['p/a', 'odd'], 2]);
+    await ids({ force: true });
+    assert.equal(asked, 3);
 });
 
 test('util:whatsappStartLogin proxies to web.login.start and normalizes qr payload', async () => {

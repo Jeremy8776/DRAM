@@ -6,7 +6,7 @@
 >
 > **[CURRENT SESSION CONTEXT]**
 > *Goal:* Refactor the gateway layer to be agnostic. We are shifting from hardcoded OpenClaw to a multi-backend architecture powered by ACP agents, local daemons, and direct APIs.
-> *Current Step (02/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test and answered a live prompt with a local model. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. The user can see what each turn changed in the chat's folder, and undo it. A command of the user's own can say when the work is done. Work can be handed over to a new chat with any agent, also for a review. A chat can work in a separate copy of a git project, and the user brings the work back. Two agents can get the same message, each in its own copy, and the user keeps one. The chat shows an agent's notices, its summaries of older messages, its written plans and its subagents. Themes, shortcuts and layout are the user's own files, and a palette lists every command. The user can add panels of their own, which DRAM asks about before they get any power. Next: the smaller open lines of stage 3.
+> *Current Step (02/01/2027):* One ACP adapter runs agents described as data in `acp-agents.ts`. Hermes is registered, OpenClaw stays the default, and DRAM starts the selected engine at launch. A first real Hermes chat streamed into DRAM. The user can add any agent from the public registry, or their own command, after a test that sends no prompt. OpenCode passed that test and answered a live prompt with a local model. Permission requests, stopping and reopening a chat work with a live Hermes. A plain model server works too. Stage 0 is done. The interface shows each agent's own model, title and context size, and keeps a record of the work in each reply. Every ACP agent gets the user's one list of tool servers. The agent's own options, commands and context meter are beside the message box. A list of the open chats puts the ones that need the user first, and each question is asked in its own chat. The user can see what each turn changed in the chat's folder, and undo it. A command of the user's own can say when the work is done. Work can be handed over to a new chat with any agent, also for a review. A chat can work in a separate copy of a git project, and the user brings the work back. Two agents can get the same message, each in its own copy, and the user keeps one. The chat shows an agent's notices, its summaries of older messages, its written plans and its subagents. Themes, shortcuts and layout are the user's own files, and a palette lists every command. The user can add panels of their own, which DRAM asks about before they get any power. The user's rules, skills, memory, tool servers and keys are kept once for every agent. A chat can branch from any message. Next: Jeremy tries all of it in the real window, and then with live agents.
 
 This list is prioritized for mission-critical readiness: secure-by-default behavior, multi-backend gateway support, and release hygiene.
 
@@ -225,22 +225,16 @@ Each stage is usable on its own. Finish one before starting the next.
   - [x] `secure-storage.ts` uses the async `safeStorage` methods. A test with the real encryption of this computer opens a file of an older DRAM, and an older DRAM opened a new one by hand on Windows (02/01/2027).
   - [ ] `electron-builder` 25 still builds the Windows installers with Electron 45. Version 26 is current.
 - [ ] Try the macOS and Linux installers with Electron 45. Only the Windows ones have been built. Electron 45 needs macOS 13 or later.
-- [ ] Enforce outbound payload caps before `chat.send`:
-  - [x] ~~Hard cap single attachment bytes to engine limits.~~
-  - [x] ~~Hard cap total websocket frame payload to avoid `1009 Max payload size exceeded`.~~
-  - [x] ~~Reject send with actionable UI error before transport failure.~~
-- [ ] Centralize model-aware attachment policy:
-  - [ ] Keep per-model limits in one module (size, count, modality).
-  - [ ] Add explicit fallback defaults when model metadata is missing.
+- [x] Outbound payload caps: each file, the whole message, and a clear refusal before anything is sent.
+- [x] One attachment policy for each model (`getActiveModelUploadPolicy` in `model-capabilities.ts`): size, count and kind, with defaults when the model does not say. Newer OpenAI models now get images too. An agent that speaks ACP says it itself.
 - [x] Saved keys (02/01/2027, `test/saved-keys.test.js`):
   - [x] The interface never gets one, also not the older model keys and the channel tokens. It gets a mark that says "saved", and DRAM refuses to save that mark over the key. An empty field asks before it removes a key.
   - [x] Without encryption a key is not saved. Before, it was written as plain text. Such a key is encrypted at the next start.
   - [x] One write at a time, in one step, and a file that cannot be read is put aside. Before, the next save destroyed every key in it.
   - [x] A test that no key reaches the saved config of an engine (`desktop-security.test.js`).
   - [ ] The engine that keeps its own config still gets the older model keys in its own file, as before.
-- [ ] Network exposure hardening:
-  - [ ] Confirm gateway binds to loopback only (`127.0.0.1`/`::1`) by default.
-  - [ ] Add user-facing warning/consent gate for any non-loopback bind mode.
+- [x] Network exposure: DRAM opens no port for other computers. Settings, under Engine, says when the config of the engine lets them in.
+  - [ ] DRAM writes `allowedOrigins: ['*']` in the config of that engine when it has none. Only DRAM's own address would be safer, but it needs a try with the running engine first, because a wrong one locks DRAM out.
 
 ## Phase 2: Multi-Backend Architecture (The Agnostic Engine)
 **Goal:** Remove hardcoded OpenClaw dependencies and implement a `BackendRegistry` that can route traffic to multiple local/remote AI runtimes, supporting both universal launchers and standalone daemons.
@@ -262,53 +256,34 @@ Each stage is usable on its own. Finish one before starting the next.
   - [x] Route IPC calls through `backendRegistry.getCurrentEngine().executeRequest(...)`.
   
 - [x] The page limits follow the engines that DRAM has (`engine-pages.ts`).
-- [ ] Extend `GatewayEngine` interface to include `getConfig(): object` (`isConnected()` is done).
+- [x] ~~`getConfig()` on `GatewayEngine`.~~ `getConfigIo()` does it, for an engine whose config DRAM writes.
 - [x] Remove `engine/runtime.ts`. The bridge now asks the active engine whether it is installed.
 - [x] Background start and quit in `src/main/index.ts` use the selected engine.
-- [ ] Rename `app:discoverOpenClaw` IPC to `app:discoverBackend` with backend-type parameter.
+- [x] Installing, repairing and backing up go through the engine (`getInstall()`, `ipc/engine-install.ts`), and the interface names none. `check:agnostic` is at 1, which is a program name in the list of what each skill needs.
 - [x] Remove OpenClaw install flow from `ui-loader.ts` onboarding — replace with backend selection step.
 
 ### UI - Engine settings
 
 The Agents window (stage 2) is the engine picker. There are no hand-made forms per backend: the window and the options that each agent sends replace them (ETHOS rule 2).
 
-- [ ] Rename the Gateway tab to "Engine", and show the settings that the active engine reports.
-- [ ] Add "Connection Quality" metric to the gateway popover (latency, last ping).
+- [x] The Gateway tab is called "Engine", and takes its name, version and backups from the active engine. It is hidden for an engine that has nothing there.
+- [x] ~~"Connection Quality" (latency, last ping).~~ Dropped: agents run on this computer, so there is no line to measure. The status of each chat says what it waits for.
 
 ## P1 - Reliability and UX
 
-- [ ] Attachment robustness:
-  - [ ] Improve image optimization strategy for large PNGs (target bytes + transport budget).
-  - [ ] Add clear user status: `optimized`, `skipped`, and exact reason.
-- [ ] Reconnect behavior:
-  - [ ] Preserve pending UI state cleanly after WS reconnect.
-  - [ ] Avoid duplicate retries for one failed oversized send.
+- [x] Attachments: a large image is made smaller in steps until it fits, and DRAM says the old and the new size, or why it left a file out.
+- [ ] Reconnect behavior of the engine with its own gateway: try it with the running engine. A chat keeps its messages and its state, and a message that is too large is refused before it is sent, so it is not tried again.
 - [ ] Update channel hardening:
   - [x] ~~Add GitHub release/version listener to detect new app versions.~~
   - [x] ~~Enable auto-update check on app launch (with safe defaults + user control).~~
-  - [ ] Add rollback flow in Settings for failed/bad updates.
-- [ ] Plugin/Skill validation:
-  - [ ] Add A/B testing harness for plugins and skills.
-  - [ ] Verify experiment telemetry and fallback behavior are working end-to-end.
-- [ ] Model cache in `models.ts` IPC is global module-level state — fix:
-  - [ ] Cache must be invalidated when backend switches.
-  - [ ] Cache must be per-backend (Ollama models ≠ Anthropic models).
+  - [ ] Go back to an older version from Settings. It waits for a second public release, because there is nothing to go back to yet. Until then, run the older setup program: an older DRAM opens the saved keys of this one.
+- [x] ~~A/B testing harness and telemetry for plugins and skills.~~ Dropped: DRAM collects nothing about its user, and two agents can already answer the same message side by side.
+- [x] The list of models is kept for each engine, and a short built-in list is never kept (`models.ts`).
 
 ## P1 - Quality Gates
 
-- [ ] Make CI green:
-  - [ ] Fix failing `test/plugins-ipc.test.js` model payload shape expectation.
-  - [ ] Keep `npm test` fully passing.
-  - [ ] Reduce lint warnings to zero or explicitly codify allowed warnings.
-- [ ] Release/tag hygiene:
-  - [ ] Only create release tags from commits that already passed CI on `main`.
-  - [x] ~~Add a pre-tag check script (`typecheck`, `test`, build smoke) and document required order.~~
-  - [ ] If a tagged release fails, cut a new patch tag instead of reusing the failed tag.
-- [ ] Add pre-release gate script:
-  - [ ] `check:loc`
-  - [ ] `lint`
-  - [ ] `test`
-  - [ ] build smoke
+- [x] All tests, lint with no warnings, typecheck, file sizes and the agnostic interface pass on this computer (02/01/2027), and CI requires them. CI itself has not run them yet, because `dev` is not pushed.
+- [x] `npm run check:pretag` runs every check before a tag, and `docs/release.md` says what to do when a release fails.
 - [x] ~~Installer coverage:~~
   - [x] ~~Build and verify installer artifacts for each supported OS release:~~
     - [x] ~~Windows installer/portable~~
@@ -321,49 +296,25 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 - [x] ~~LOC policy compliance (warn >500, fail >700):~~
   - [x] ~~Refactor oversized modules to pass `npm run check:loc`.~~
   - [x] ~~Keep all source files below warn threshold.~~
-- [ ] Add `resources/` to `check:loc`, with a limit per file that may only go down. `canvas.impl.js`, `core.impl.js` and `socket.impl.js` are far over the limit and are not counted today.
-- [ ] Move `normalizeModelId` / `toProviderModelId` into `src/shared/` — currently duplicated in:
-  - [ ] `src/renderer/app.ts`
-  - [ ] `src/main/ipc/gateway.ts`
-  - [ ] Potentially others.
+- [x] `check:loc` covers `resources/`. The four old files there have a limit of their own, which may only go down.
+  - [ ] Split them: `canvas.impl.js`, `core.impl.js`, `socket.impl.js` and `usage-data.impl.js`.
+- [x] One way to find the provider of a model from its name (`src/shared/model-id.ts`), in place of four.
 
 ## P2 - TypeScript Migration Program
 
 - [x] ~~Execute migration plan in `docs/typescript-migration-plan.md`.~~
-- [ ] Phase 0 (Foundation):
-  - [x] ~~Add root `tsconfig.base.json`.~~
-  - [x] ~~Add root `tsconfig.json`.~~
-  - [x] ~~Add `npm run typecheck`.~~
-  - [x] ~~Wire non-blocking CI typecheck job.~~
-- [ ] Phase 1 (Contracts):
-  - [x] ~~Create `src/shared/types` for IPC/socket/canvas/engine contracts.~~
-  - [ ] Add runtime guard coverage for boundary payloads.
-- [ ] Phase 2 (Main + Preload):
-  - [ ] Convert `src/main` and `src/preload` critical boundary files first.
-  - [ ] Keep security tests green through conversion.
-- [ ] Phase 3 (Renderer Core):
-  - [ ] Convert `state`, `socket`, `chat-handler`, `canvas`, `usage-data`.
-  - [ ] Replace implicit any payload paths.
-- [ ] Phase 4 (Renderer Surface):
-  - [ ] Convert listeners/components/settings tabs.
-  - [ ] Enforce TS for all new renderer modules.
-- [ ] Phase 5 (Strictness + CI):
-  - [ ] Enable strict compiler options in stages.
-  - [ ] Make `typecheck` required in CI and release workflows.
-  - [ ] Execute full file-by-file sweep from `docs/typescript-sweep.md`.
+- [x] Phases 0 to 4: everything in `src` is TypeScript, except the preload file, and CI requires the typecheck.
+- [ ] Move the four old files of `resources/` to TypeScript while splitting them.
+- [ ] Check the shape of what the interface sends at every call, not only at the ones that touch files, programs and settings.
+- [ ] Turn on `strict`, one folder at a time. Today it covers the shared types.
 
 ## P2 - Documentation
 
-- [ ] Update `README.md`:
-  - [ ] Add explicit security model section (key handling, local-only ports, redaction).
-  - [ ] Replace "OpenClaw dependency" language with "multi-backend gateway" architecture.
-  - [ ] Document supported backends and their prerequisites.
-  - [x] ~~Link this TODO as project roadmap.~~
-- [ ] Add `RELEASE_CHECKLIST.md` for consistent private/public release flow.
-- [ ] Add `BACKENDS.md` documenting each supported backend, its config schema, and setup steps.
+- [x] `README.md` and `docs/architecture.md` describe all engines and the security model.
+- [x] `docs/BACKENDS.md`: each engine, what it needs, where its settings are, and how to add one.
+- [x] `docs/release.md` is the release checklist.
 
-## GitHub Prep Checklist (Current Branch)
+## Before a release
 
-- [ ] Confirm large staged deletions are intentional before release commit.
-- [ ] Commit in focused slices (security, backend-abstraction, UX, docs).
-- [ ] Tag a pre-release after test/lint/build pass.
+- [ ] Push `dev` and let CI pass. It needs a yes from Jeremy.
+- [ ] Tag a pre-release after that.

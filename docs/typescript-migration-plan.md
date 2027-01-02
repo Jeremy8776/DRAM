@@ -10,11 +10,7 @@ Target state:
 - CI enforces type checks.
 - New code lands in TypeScript by default.
 
-Current footprint snapshot:
-- ~116 JS/TS source files across `src` and `packages/dram-plugin/src`.
-- No root `tsconfig.json`.
-- Electron app is JS in main/preload/renderer.
-- Plugin package already uses TypeScript build tooling.
+State on 02/01/2027: everything in `src` is TypeScript, except the preload file, and CI requires `npm run typecheck`. Four older files in `resources/` are still JavaScript, and `strict` covers only the shared types. The plan below is the one from before that.
 
 ## Migration Principles
 

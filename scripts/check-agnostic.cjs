@@ -7,7 +7,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const MAX_MENTIONS = 56;
+// The one left is a program name in the list of what each skill needs.
+const MAX_MENTIONS = 1;
 const BACKEND_NAMES = /openclaw|hermes|opencode|claude[ -]code|codex cli/gi;
 const UI_DIRS = ['src/renderer', 'src/preload', 'resources/renderer'];
 const CODE = /\.(ts|js|cjs|mjs|html)$/;

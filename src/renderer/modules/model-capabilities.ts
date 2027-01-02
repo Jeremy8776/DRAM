@@ -2,6 +2,7 @@
  * DRAM Model Capability Helpers
  * Determines whether the active model can accept image attachments.
  */
+import { isSameModel, normalizeModelId } from './model-state-utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { getActiveModelInfo } from './rate-limits.js';
@@ -36,25 +37,6 @@ let modelCatalogPromise = null;
 let attachHintPromise = null;
 let lastAttachHintAt = 0;
 let lastAttachHintFor = '';
-
-function normalizeModelId(rawId) {
-    const id = String(rawId || '').trim();
-    return id || null;
-}
-
-function shortModelId(rawId) {
-    const id = normalizeModelId(rawId);
-    if (!id) return null;
-    return id.includes('/') ? id.split('/').pop() : id;
-}
-
-function isSameModelId(leftRaw, rightRaw) {
-    const left = normalizeModelId(leftRaw);
-    const right = normalizeModelId(rightRaw);
-    if (!left || !right) return false;
-    if (left === right) return true;
-    return shortModelId(left) === shortModelId(right);
-}
 
 function parseBoolean(value) {
     if (typeof value === 'boolean') return value;
@@ -309,11 +291,18 @@ function inferImageSupportFromModelId(rawModelId) {
     if (lower.startsWith('anthropic/') && lower.includes('claude')) return true;
 
     if (lower.startsWith('openai/')) {
-        if (lower.includes('gpt-4')) return true;
-        return false;
+        if (/gpt-[4-9]|\/o[1-9](?!-mini)|\/o4/.test(lower)) return true;
+        return lower.includes('gpt-3') ? false : null;
     }
 
     return null;
+}
+
+/** Another engine has other models. */
+export function forgetModelCatalog(): void {
+    modelCatalog = [];
+    modelCatalogLoadedAt = 0;
+    modelCatalogPromise = null;
 }
 
 async function loadModelCatalog(force = false) {
@@ -352,7 +341,7 @@ function resolveActiveModel() {
 
 function findCatalogEntryForModel(models, modelId) {
     if (!modelId || !Array.isArray(models) || models.length === 0) return null;
-    return models.find((entry) => isSameModelId(entry?.id, modelId)) || null;
+    return models.find((entry) => isSameModel(entry?.id, modelId)) || null;
 }
 
 export async function getActiveModelImageCapability() {

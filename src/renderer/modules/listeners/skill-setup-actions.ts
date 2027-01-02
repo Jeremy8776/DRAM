@@ -52,7 +52,8 @@ export function getRequirementActionFromButton(button) {
 }
 
 async function runSkillDoctor() {
-    const result = await window.dram.shell.executeCLI('openclaw doctor --fix', {
+    const { repairCommand } = await window.dram.app.discoverEngine();
+    const result = await window.dram.shell.executeCLI(repairCommand, {
         awaitExit: true,
         timeoutMs: 240000
     });

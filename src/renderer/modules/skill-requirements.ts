@@ -39,7 +39,7 @@ function normalizeRequirementKind(entry: any) {
 }
 
 function normalizeInstallOptionsFromSkill(skill: any) {
-    const options = skill?.installOptions || skill?.install || skill?.installer || skill?.installers || skill?.metadata?.openclaw?.install;
+    const options = skill?.installOptions || skill?.install || skill?.installer || skill?.installers;
     if (!options) return [];
     if (Array.isArray(options)) return options.filter((item) => item && typeof item === 'object');
     if (typeof options === 'object') return [options];

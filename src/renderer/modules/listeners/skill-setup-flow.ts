@@ -78,7 +78,6 @@ export function normalizeSetupMessage(message) {
 function normalizeSetupPath(value: unknown) {
     const setupPath = String(value || '').trim().toLowerCase();
     if (!setupPath) return 'native-installer';
-    if (setupPath === 'openclaw-installer') return 'native-installer';
     return setupPath;
 }
 

@@ -2,6 +2,7 @@
  * DRAM Config Synchronizer
  * Maps StateManager state to the DRAM Engine's dram.json config.
  */
+import { withProvider } from '../../shared/model-id.js';
 import chokidar from 'chokidar';
 import { OWN_PROVIDERS } from '../../shared/local-voices.js';
 import { syncAuthProfiles } from './config-sync-auth.js';
@@ -303,20 +304,6 @@ export function setupConfigSync(stateManager, engineModules) {
             const currentConfig = loadConfig() || {};
             const state = stateManager.getAll();
 
-            // Detect provider from model if not present
-            const detectProvider = (modelId, { localHint = false } = {}) => {
-                if (!modelId) return 'anthropic';
-                const normalized = String(modelId).trim().toLowerCase();
-                if (normalized.includes('/')) return normalized.split('/')[0];
-                if (localHint) return 'ollama';
-                if (normalized.includes('claude') || normalized.includes('anthropic')) return 'anthropic';
-                if (normalized.includes('gpt') || normalized.includes('o1') || normalized.includes('o3') || normalized.includes('openai')) return 'openai';
-                if (normalized.includes('gemini') || normalized.includes('google')) return 'google';
-                if (normalized.includes('groq')) return 'groq';
-                if (normalized.includes('ollama') || normalized.includes(':')) return 'ollama';
-                return 'unknown';
-            };
-
             const isLocalPrimary = getSettingValue(state, 'primaryModeLocal') || false;
             const cloudModelId = state.settings?.model || 'claude-3-7-sonnet-latest';
             const localModelId = state.settings?.modelLocal || '';
@@ -325,15 +312,7 @@ export function setupConfigSync(stateManager, engineModules) {
             if (isLocalPrimary && localModelId) {
                 fullModelName = localModelId.includes('/') ? localModelId : `ollama/${localModelId}`;
             } else {
-                // If the cloudModelId already has a slash, use it directly (e.g. google-antigravity/claude-...)
-                if (cloudModelId.includes('/')) {
-                    fullModelName = cloudModelId;
-                } else {
-                    const provider = detectProvider(cloudModelId);
-                    fullModelName = provider === 'unknown'
-                        ? cloudModelId
-                        : `${provider}/${cloudModelId}`;
-                }
+                fullModelName = withProvider(cloudModelId);
             }
 
             // Sync Ollama Host
@@ -348,9 +327,7 @@ export function setupConfigSync(stateManager, engineModules) {
             const mappedFallbacks = (state.settings?.fallbackChain || []).map(fb => {
                 const fbModel = typeof fb === 'string' ? fb : fb.model;
                 if (!fbModel || typeof fbModel !== 'string') return '';
-                if (fbModel.includes('/')) return fbModel;
-                const provider = detectProvider(fbModel, { localHint: isLocalPrimary });
-                return provider === 'unknown' ? fbModel : `${provider}/${fbModel}`;
+                return isLocalPrimary && !fbModel.includes('/') ? `ollama/${fbModel}` : withProvider(fbModel);
             });
             const effectiveFallbacks = isLocalPrimary ? [] : mappedFallbacks.filter(Boolean);
 

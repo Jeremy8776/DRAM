@@ -1,6 +1,7 @@
 /**
  * DRAM IPC - Gateway Handlers
  */
+import { withProvider } from '../../shared/model-id.js';
 import { backendRegistry } from '../engine/backends/backend-registry.js';
 
 export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debugLog) {
@@ -33,19 +34,6 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
         const engine = backendRegistry.getCurrentEngine();
         if (!engine?.getConfigIo) throw new Error(`${engine?.name || 'This engine'} keeps its own config`);
         return engine.getConfigIo();
-    };
-
-    const toProviderModelId = (modelId) => {
-        if (typeof modelId !== 'string' || !modelId.trim()) return null;
-        const trimmed = modelId.trim();
-        if (trimmed.includes('/')) return trimmed;
-        const lower = trimmed.toLowerCase();
-        if (lower.includes('claude') || lower.includes('anthropic')) return `anthropic/${trimmed}`;
-        if (lower.includes('gpt') || lower.includes('o1') || lower.includes('o3') || lower.includes('openai')) return `openai/${trimmed}`;
-        if (lower.includes('gemini') || lower.includes('google')) return `google/${trimmed}`;
-        if (lower.includes('groq')) return `groq/${trimmed}`;
-        if (lower === 'ollama' || lower.includes(':') || lower.includes('local')) return `ollama/${trimmed}`;
-        return trimmed;
     };
 
     /**
@@ -87,7 +75,7 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
 
             // Convert fallback chain to engine format
             const formattedFallbacks = (fallbackChain || [])
-                .map(toProviderModelId)
+                .map(withProvider)
                 .filter(Boolean);
 
             cfg.agents.defaults.model.fallbacks = formattedFallbacks;
@@ -111,7 +99,7 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
             const cfg = loadConfig();
             const fallbacks = cfg.agents?.defaults?.model?.fallbacks || [];
             const normalizedFallbacks = (fallbacks || [])
-                .map(toProviderModelId)
+                .map(withProvider)
                 .filter(Boolean);
             return { success: true, fallbacks: normalizedFallbacks };
         } catch (err) {

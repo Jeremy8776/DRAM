@@ -66,6 +66,14 @@ test('images follow the agent, not the model in Settings', async () => {
     assert.deepEqual([unknown.supportsImages, unknown.source, unknown.modelName], [true, 'unknown', 'Agent A']);
 });
 
+test('a newer model of a known family gets images when the list does not say', async () => {
+    window.dram.util = { getModels: async () => [] };
+    const reads = async (id) => { state.currentActiveModelId = id; return (await getActiveModelUploadPolicy(null)).supportsImages; };
+    const seen = [];
+    for (const id of ['openai/gpt-5.2', 'openai/o4-mini', 'openai/o3-mini', 'openai/gpt-3.5-turbo', 'odd']) seen.push(await reads(id));
+    assert.deepEqual(seen, [true, true, false, false, false]);
+});
+
 test('a change of an option ends when the agent answers, and a refusal brings its reason', async () => {
     const option = (value) => ({ id: 'mode', name: 'Mode', description: '', category: 'mode', value, choices: [] });
     tell('with-a', 'a', info({ options: [option('ask')] }));

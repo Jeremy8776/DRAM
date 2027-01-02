@@ -36,7 +36,7 @@ import { registerYoursHandlers } from './ipc/yours.js';
 import { registerWorktreeHandlers } from './ipc/worktrees.js';
 import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
-import { registerOpenClawHandlers } from './ipc/openclaw.js';
+import { registerEngineInstallHandlers } from './ipc/engine-install.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
 import { registerGatewaySwitcherHandlers } from './ipc/gateway-switcher.js';
 
@@ -71,7 +71,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerFsHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerWindowHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerCanvasHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
-  registerOpenClawHandlers(ipc, stateManager, windowManager, debugLog);
+  registerEngineInstallHandlers(ipc);
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.

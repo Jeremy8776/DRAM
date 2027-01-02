@@ -12,7 +12,7 @@ const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dram-engine-home-'));
 Object.assign(process.env, { USERPROFILE: home, HOME: home });
 delete process.env.OPENCLAW_HOME;
 delete process.env.OPENCLAW_CONFIG_PATH;
-const { OpenClawManager } = await import('../runtime/main/ipc/openclaw-manager.js');
+const { OpenClawManager } = await import('../runtime/main/engine/backends/openclaw-manager.js');
 test.after(() => fs.rm(home, { recursive: true, force: true }));
 
 const SECRET = 'made-up-key-1234';
@@ -25,7 +25,12 @@ test('the config and its keys stay out of the answer and out of the log', async 
     const log = [];
     const manager = new OpenClawManager((...words) => log.push(words));
     manager._findCli = async () => ({ found: true, path: '/bin/engine', source: 'global', version: '1.2.3' });
-    assert.deepEqual(await manager.discover(), { installed: true, source: 'global', version: '1.2.3' });
+    assert.deepEqual(await manager.discover(), { installed: true, source: 'global', version: '1.2.3', isOpenToNetwork: false });
+    const isOpen = async (gateway) => { await fs.writeFile(file, JSON.stringify({ gateway })); return (await manager.discover()).isOpenToNetwork; };
+    assert.deepEqual([await isOpen({ bind: 'loopback' }), await isOpen({ bind: 'lan' }), await isOpen({})], [false, true, false]);
+    await fs.writeFile(file, 'not json');
+    assert.equal((await manager.discover()).isOpenToNetwork, false);
+    await fs.writeFile(file, JSON.stringify({ env: { vars: { SOME_API_KEY: SECRET } } }));
     assert.equal(JSON.stringify(log).includes(SECRET), false);
 
     await manager.createBackup();

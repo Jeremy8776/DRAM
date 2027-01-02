@@ -2,7 +2,7 @@
  * Adapts the OpenClaw engine (engine/core) to the GatewayEngine interface.
  */
 import type { EnginePage } from '../../../shared/types/chat.js';
-import type { BackendTier, EngineCanvas, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
+import type { BackendTier, EngineCanvas, EngineInstall, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { cleanHistory } from './openclaw-history.js';
 
 const GATEWAY_PORT = 18789;
@@ -14,6 +14,7 @@ interface OpenClawHooks {
   onFirstStart?(modules: any): void;
   /** Kills whatever listens on the port and returns the process ids. */
   killOnPort?(port: number): string[];
+  install?: EngineInstall;
 }
 
 export class OpenClawBackend implements GatewayEngine {
@@ -100,6 +101,10 @@ export class OpenClawBackend implements GatewayEngine {
       throw new Error('Engine config I/O is not available');
     }
     return { loadConfig, writeConfigFile };
+  }
+
+  getInstall(): EngineInstall | undefined {
+    return this.hooks.install;
   }
 
   getCanvas(): EngineCanvas {

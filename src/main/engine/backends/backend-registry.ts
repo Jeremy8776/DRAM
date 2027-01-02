@@ -64,6 +64,18 @@ export interface EngineCanvas {
   news: string;
 }
 
+/** How DRAM installs an engine and keeps copies of its config. Nothing here gives the config itself. */
+export interface EngineInstall {
+  /** Repairs the install. The user is asked before it runs. */
+  repairCommand: string;
+  discover(): Promise<{ installed: boolean; source: string | null; version: string | null; isOpenToNetwork: boolean }>;
+  install(version: string): Promise<any>;
+  getAvailableVersions(): Promise<string[]>;
+  createBackup(): Promise<any>;
+  listBackups(): Promise<any[]>;
+  restoreBackup(backupPath: string): Promise<any>;
+}
+
 export interface GatewayEngine {
   id: string;          // e.g., 'openclaw', 'claude-code', 'pi'
   name: string;        // e.g., 'OpenClaw', 'Claude Code'
@@ -143,6 +155,9 @@ export interface GatewayEngine {
 
   /** Where its own web server shows a canvas, for an engine that has one. */
   getCanvas?(): EngineCanvas;
+
+  /** For an engine that DRAM can install. */
+  getInstall?(): EngineInstall | undefined;
 }
 
 const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', listsChats: false, readsImages: null, canReview: false, takesKeys: false, pages: [] };
