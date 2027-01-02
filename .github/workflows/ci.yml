@@ -30,8 +30,15 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Electron's sandbox needs this on Ubuntu. Turning the sandbox off instead would test other walls than DRAM has.
+      - name: Let Electron use its sandbox
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
+      # A virtual screen, for the tests that open a window.
       - name: Test
-        run: npm run test
+        run: xvfb-run --auto-servernum npm run test
 
       - name: LOC policy
         run: npm run check:loc

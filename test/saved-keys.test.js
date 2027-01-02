@@ -138,8 +138,8 @@ test('only the web server of an engine that DRAM has is allowed beside DRAM itse
     assert.ok(new BackendRegistry());
 });
 
-test('the file of an older DRAM opens with the real encryption of this computer', { skip: cannotRun }, async () => {
+test('the file of an older DRAM opens with the real encryption of this computer', { skip: cannotRun }, async (t) => {
     const seen = await runInElectron('storage-electron.mjs');
-    if (seen.isSkipped) return;
+    if (seen.isSkipped) return t.skip('This computer has no place to keep the key of the encryption');
     assert.deepEqual(seen, { old: 'made-up-old-key', isSaved: true, names: ['OLD', 'NEW'], next: 'made-up-new-key', files: ['secure.enc'], isPlain: false });
 });
