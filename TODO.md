@@ -166,7 +166,9 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Rules: one `.dram/AGENTS.md` for every agent (`src/main/brain/rules.ts`, `chat-brief.ts`). It goes to an ACP agent as `systemPrompt`, or below the first message when the agent does not take one, and to a model server with each message. Settings, Workspace shows the file and who does not get it.
      - [ ] Try rules with a live agent, and in the real window. So far only a fake agent and a fake server got them.
      - [ ] OpenClaw keeps the rules of its own workspace. After a restart, an agent that got only a command so far does not get the rules any more.
-   - [ ] Skills: one folder of Agent Skills. The agent gets the list with the rules, and reads a skill from its file when it needs it.
+   - [x] Skills: folders with a `SKILL.md` in `.dram/skills` and `.agents/skills` (`src/main/brain/skills.ts`, `skill-format.ts`). The agent gets the list with the rules, and reads a skill from its file when it needs it. Settings, Workspace lists them, makes one, and turns each on or off. A link to another folder works, so nobody keeps two copies.
+     - [ ] Try skills with a live agent, and in the real window. So far only a fake agent got the list.
+     - [ ] An agent that works by DRAM's list asks before it reads a skill outside the folder of the chat. ACP's `additionalDirectories` would end that, but it also lets the agent change the skills, so DRAM does not use it.
    - [ ] Memory: one plain file that every agent gets, and a way for an agent to add to it with the user's yes.
    - [ ] One page in Settings for all of it, in place of the old Memory page, which still has words and example files for one engine.
    - [ ] Keys: Jeremy decides first how they may be handled. Nothing is built before that.

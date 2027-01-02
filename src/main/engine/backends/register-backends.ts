@@ -9,6 +9,7 @@ import path from 'path';
 import type { ChatMessage } from '../../../shared/types/chat.js';
 import { createBrief } from '../../brain/chat-brief.js';
 import { Rules } from '../../brain/rules.js';
+import { Skills } from '../../brain/skills.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
 import { ToolServerFile } from '../../brain/tool-server-file.js';
 import { ToolTests } from '../../brain/tool-server-test.js';
@@ -141,7 +142,11 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     }
   });
   const rules = new Rules(path.join(os.homedir(), '.dram', 'AGENTS.md'));
-  const brief = createBrief(rules);
+  const skills = new Skills({
+    places: [{ id: 'dram', folder: path.join(os.homedir(), '.dram', 'skills') }, { id: 'agents', folder: path.join(os.homedir(), '.agents', 'skills') }],
+    settings: stateManager
+  });
+  const brief = createBrief(rules, skills);
   const turnRecorder = new TurnRecorder({
     place: path.join(app.getPath('userData'), 'turn-copies'),
     data: app.getPath('userData'),
@@ -273,7 +278,8 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   };
   const brain: BrainDeps = {
     rules,
-    withoutRules: () => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine).rules !== 'shared').map(({ name }) => name),
+    skills,
+    without: (part) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine)[part] !== 'shared').map(({ name }) => name),
     open: (file) => shell.openPath(file)
   };
   return { chats, library, modelServers, tools, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees };

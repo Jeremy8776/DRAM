@@ -26,8 +26,11 @@ async function withRules(t, text = 'Be brief.') {
     const rules = await place(t);
     await rules.makeFile();
     await fs.writeFile(rules.file, text);
-    return { rules, brief: createBrief(rules) };
+    return { rules, brief: createBrief(rules, NO_SKILLS) };
 }
+
+const NO_SKILLS = { tell: async () => ({ text: '', remark: null }) };
+const AGENT = { readsFiles: true };
 
 const toldIn = (payload) => JSON.parse(textOf(payload));
 
@@ -36,7 +39,7 @@ test('there are no rules until the user writes some, and the note in a new file 
     assert.deepEqual(await rules.read(), { text: '', mistake: null });
     await rules.makeFile();
     assert.deepEqual(await rules.read(), { text: '', mistake: null });
-    assert.equal((await createBrief(rules)()).text, '');
+    assert.equal((await createBrief(rules, NO_SKILLS)(AGENT)).text, '');
 
     await fs.appendFile(rules.file, '\n- Be brief.\n<!-- mine -->\n');
     await rules.makeFile();
@@ -50,7 +53,7 @@ test('rules that cannot be used are left out as a whole, with the reason', async
     assert.match((await rules.read()).mistake, /not plain text in UTF-8/);
     await fs.rm(rules.file);
     await fs.mkdir(rules.file);
-    const { text, remarks } = await brief();
+    const { text, remarks } = await brief(AGENT);
     assert.equal(text, '');
     assert.match(remarks[0], /^Your rules are left out\./);
 });

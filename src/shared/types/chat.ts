@@ -94,6 +94,8 @@ export interface EngineCapabilities {
   tools: 'shared' | 'own' | 'none';
   /** Whose rules it follows besides those of a project: the user's one file in DRAM, its own, or none. */
   rules: 'shared' | 'own' | 'none';
+  /** Whose skills it is told about besides those of a project. `none` is for one that cannot read files. */
+  skills: 'shared' | 'own' | 'none';
   /** Can list the chats that it keeps itself, and open one in DRAM. Known only while it runs. */
   listsChats: boolean;
   /** Null when it does not say, or is not running. */

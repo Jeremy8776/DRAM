@@ -1,5 +1,6 @@
 /**
- * Settles, with the user, what an agent gets before it opens a chat: the folder, the tool servers and the user's rules.
+ * Settles, with the user, what an agent gets before it opens a chat: the folder, the tool servers, and the user's
+ * rules and skills.
  *
  * Invariants:
  * - Withdrawing an opening answers every question in it with "no", and the chat does not open.
@@ -71,7 +72,7 @@ export class Openings {
       const { http, sse } = capabilities.mcpCapabilities || {};
       const chat = { id: sessionKey, agentName: this.agentName, isNew, accepts: { http: http === true, sse: sse === true } };
       const { servers, remarks } = await this.deps.toolServers.choose(chat, ask, signal);
-      const brief = await this.deps.brief?.() ?? { text: '', remarks: [] };
+      const brief = await this.deps.brief?.({ readsFiles: true }) ?? { text: '', remarks: [] };
       if (signal.aborted) throw new Error(`${this.agentName} did not open this chat, because it was stopped.`);
       [...remarks, ...brief.remarks].forEach(tell);
       const where: Opening = { cwd, mcpServers: servers.map(toAcpServer) };

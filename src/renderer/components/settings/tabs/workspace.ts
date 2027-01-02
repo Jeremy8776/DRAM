@@ -4,6 +4,7 @@
 import { renderChatImages } from '../chat-images.js';
 import { renderCopies } from '../copies.js';
 import { renderRules } from '../rules.js';
+import { renderSkills } from '../skills.js';
 import { renderToolServers } from '../tool-servers.js';
 import { renderWorktrees } from '../worktrees.js';
 import { renderInputWithAction, renderInput, renderSection } from '../../../modules/ui-components.js';
@@ -37,6 +38,7 @@ export function renderWorkspaceTab() {
         content: environmentContent
     })}
             ${renderRules()}
+            ${renderSkills()}
             ${renderToolServers()}
             ${renderCopies()}
             ${renderWorktrees()}

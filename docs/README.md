@@ -6,7 +6,7 @@ This folder contains project-level documentation for DRAM.
 
 - [Ethos](ETHOS.md)
 - Make it your own: [themes](THEMES.md), [shortcuts and layout](SHORTCUTS-AND-LAYOUT.md), [commands](COMMANDS.md), [panels](PANELS.md)
-- [One brain](ONE-BRAIN.md): your rules and tools, once for every agent
+- [One brain](ONE-BRAIN.md): your rules, skills and tools, once for every agent
 - [Architecture](architecture.md)
 - [Security](security.md)
 - [Release Process](release.md)

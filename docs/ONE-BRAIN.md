@@ -28,6 +28,39 @@ tell the agent that the project comes first.
 - The agent sees your rules, and so does the company behind its model. Do not write a key or a password there.
 - Rules are a request to the model. They do not stop an agent from doing something.
 
+## Your skills
+
+A skill says how to do one kind of work, such as "how we write release notes". It is a folder with a `SKILL.md`, as in the
+open standard [Agent Skills](https://agentskills.io/specification), so a skill from another tool works here too.
+
+1. Open Settings, Workspace, and press **Make one** at Your skills. DRAM writes an example and opens it.
+2. Change the name, the description and the steps, and save. The name of the folder must be the same as the name.
+3. Open a new chat. The agent hears of the skill, and reads it when a task fits the description.
+
+DRAM looks in two folders in your home folder, and in the folders inside them:
+
+- `.dram/skills`, your own folder for DRAM.
+- `.agents/skills`, which many tools share.
+
+**Do you have skills somewhere else?** Put a link to that folder in `.dram/skills`, and keep one copy. On Windows:
+
+```powershell
+New-Item -ItemType Junction -Path "$HOME\.dram\skills\mine" -Target "C:\path\to\your\skills"
+```
+
+- An agent gets the name, the description and the place of each skill, with your rules. It does not get the steps until it
+  reads the file.
+- Most agents ask you before they read a file outside the folder of the chat. DRAM does not give them that right for you,
+  because it would let them change your skills too.
+- A skill can have programs in it. DRAM runs none of them. An agent can, in the same way as any other command.
+- **Turn off** keeps a skill out of new chats. The file stays as it is.
+- Of two skills with one name, the one in `.dram/skills` is used. An agent that looks in `.agents/skills` by itself hears of
+  those skills twice.
+- The list can have about 24,000 characters. When it is longer, DRAM shortens the descriptions first. What still does not
+  fit is left out, and the chat says how many.
+- A model server cannot read files, so it gets no skills. An engine with skills of its own keeps those.
+- Skills in a project are for the agent to find. DRAM does not list them.
+
 ## Your tools
 
 One list of tool servers (MCP), in `.dram/mcp.json`. See [the README](../README.md#tool-servers-mcp).

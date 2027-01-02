@@ -177,7 +177,12 @@ const dramApi = {
     },
     brain: {
         rules: () => safeInvoke('brain:rules'),
-        openRules: () => safeInvoke('brain:openRules')
+        openRules: () => safeInvoke('brain:openRules'),
+        skills: () => safeInvoke('brain:skills'),
+        makeSkill: () => safeInvoke('brain:makeSkill'),
+        openSkills: () => safeInvoke('brain:openSkills'),
+        openSkill: (id) => safeInvoke('brain:openSkill', id),
+        turnSkill: (id, isOn) => safeInvoke('brain:turnSkill', id, isOn)
     },
     tools: {
         list: () => safeInvoke('tools:list'),

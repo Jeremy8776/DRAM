@@ -246,7 +246,7 @@ export class HttpRestBackend implements GatewayEngine {
   }
 
   private async brief(sessionKey: string): Promise<string> {
-    const { text, remarks } = await this.deps.brief?.() ?? { text: '', remarks: [] };
+    const { text, remarks } = await this.deps.brief?.({ readsFiles: false }) ?? { text: '', remarks: [] };
     const remark = remarks.join('\n');
     if (remark && this.told.get(sessionKey) !== remark) this.emit([noteFrame(sessionKey, remark)]);
     this.told.set(sessionKey, remark);

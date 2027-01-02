@@ -126,7 +126,7 @@ export class AcpBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, rules: 'shared' as const, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, rules: 'shared' as const, skills: 'shared' as const, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
   }
 
   private readsImages = (): boolean | null => (this.running ? Boolean(this.running.capabilities.promptCapabilities?.image) : null);

@@ -9,7 +9,7 @@ import type { SocketStatus } from './socket.js';
 import type { OwnCommandOverview } from './own-commands.js';
 import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
-import type { RulesOverview } from './brain.js';
+import type { RulesOverview, SkillOverview } from './brain.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 import type { Yours, YoursName } from './yours.js';
@@ -155,6 +155,12 @@ export interface BrainApi {
   rules(): Promise<RulesOverview>;
   /** Opens the rules in the user's own editor. Makes the file first when there is none. */
   openRules(): Promise<void>;
+  skills(): Promise<SkillOverview>;
+  /** Writes an example and opens it in the user's own editor. */
+  makeSkill(): Promise<void>;
+  openSkills(): Promise<void>;
+  openSkill(id: string): Promise<void>;
+  turnSkill(id: string, isOn: boolean): Promise<void>;
 }
 
 /** The user's list of tool servers, and the secrets in it. */

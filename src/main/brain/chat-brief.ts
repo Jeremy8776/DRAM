@@ -1,10 +1,12 @@
 /**
- * What DRAM tells an agent in each chat besides the user's messages: the rules that the user set for every agent.
+ * What DRAM tells an agent in each chat besides the user's messages: the rules that the user set for every agent, and the list of their
+ * skills.
  * An agent that takes instructions of its own gets it there. Any other one gets it below the first message.
  *
  * Invariant: the user never sees it as their own words. `withoutBrief` takes it out of a chat that an agent sends again.
  */
 import type { Rules } from './rules.js';
+import type { Skills } from './skills.js';
 
 const OPEN = '<from-dram>';
 const CLOSE = '</from-dram>';
@@ -20,15 +22,16 @@ export interface Brief {
   remarks: string[];
 }
 
-export type GetBrief = () => Promise<Brief>;
+/** A skill is a file, so the list is of no use to a model that cannot read one. */
+export type GetBrief = (reader: { readsFiles: boolean }) => Promise<Brief>;
 
-export const NO_BRIEF: GetBrief = async () => ({ text: '', remarks: [] });
-
-export const createBrief = (rules: Pick<Rules, 'read'>): GetBrief => async () => {
+export const createBrief = (rules: Pick<Rules, 'read'>, skills: Pick<Skills, 'tell'>): GetBrief => async ({ readsFiles }) => {
   const { text, mistake } = await rules.read();
+  const list = readsFiles ? await skills.tell() : { text: '', remark: null };
+  const rulesText = text && `The user set these rules for every agent. Follow them in this whole chat. Where the rules of a project say something else, the project comes first.\n\n${text}`;
   return {
-    text: text && `The user set these rules for every agent. Follow them in this whole chat. Where the rules of a project say something else, the project comes first.\n\n${text}`,
-    remarks: mistake ? [mistake] : []
+    text: [rulesText, list.text].filter(Boolean).join('\n\n'),
+    remarks: [mistake, list.remark].filter((remark) => remark !== null)
   };
 };
 

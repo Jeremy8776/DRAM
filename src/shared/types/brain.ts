@@ -9,3 +9,27 @@ export interface RulesOverview {
   /** The engines that do not take them from DRAM. */
   others: string[];
 }
+
+/**
+ * - `on`: every agent that can read files hears of it in a new chat.
+ * - `off`: the user turned it off.
+ * - `unusable`: `why` says what is wrong.
+ */
+export interface SkillEntry {
+  /** DRAM's own name for where it is. */
+  id: string;
+  name: string;
+  description: string;
+  state: 'on' | 'off' | 'unusable';
+  why: string | null;
+}
+
+export interface SkillOverview {
+  /** Where DRAM looks. The first one is the user's own folder for DRAM. */
+  folders: string[];
+  skills: SkillEntry[];
+  /** How many are on, but do not fit in the list that an agent gets. */
+  leftOut: number;
+  /** The engines that do not take them from DRAM. */
+  others: string[];
+}
