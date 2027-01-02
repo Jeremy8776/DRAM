@@ -2,6 +2,7 @@
  * DRAM Settings
  */
 import { DEFAULT_LOCAL_VOICE } from '../../shared/local-voices.js';
+import { settingAt } from './setting-at.js';
 import { elements } from './elements.js';
 import { state } from './state.js';
 import { showCopies } from '../components/settings/copies.js';
@@ -20,21 +21,7 @@ export async function loadUserSettings() {
         const appInfo = await window.dram.app.getInfo();
         const isEncrypted = await window.dram.storage.isEncrypted();
 
-        // Helper to get nested value from storage
-        const getSetting = (key: string): any => {
-            // First try direct key lookup (flat storage like 'settings.ttsProvider')
-            if (s[key] !== undefined) {
-                return s[key];
-            }
-            // Fall back to nested traversal (object structure like settings: { ttsProvider })
-            const parts = key.split('.');
-            let current = s;
-            for (const part of parts) {
-                if (current === undefined || current === null) return undefined;
-                current = current[part];
-            }
-            return current;
-        };
+        const getSetting = (key: string) => settingAt(s, key);
 
         if (elements.settingWorkspacePath) elements.settingWorkspacePath.value = getSetting('settings.workspacePath') || '';
         if (elements.settingSessionKey) elements.settingSessionKey.value = getSetting('settings.sessionKey') || 'main';
@@ -81,9 +68,6 @@ export async function loadUserSettings() {
         if (elements.settingWebTools) elements.settingWebTools.checked = getSetting('settings.webTools') || false;
         if (elements.settingWebHeadless) elements.settingWebHeadless.checked = getSetting('settings.webHeadless') !== false;
 
-        const connection = await window.dram.gateway.getConnection();
-        if (elements.settingGatewayUrl) elements.settingGatewayUrl.value = connection.url || 'ws://127.0.0.1:18789';
-        syncSecureKeyUI('setting-gateway-token-dash', connection.token);
         if (elements.settingAutoConnect) elements.settingAutoConnect.checked = getSetting('settings.autoConnect') !== false;
 
         if (elements.settingTray) elements.settingTray.checked = getSetting('settings.minimizeToTray') || false;
@@ -288,21 +272,8 @@ export async function refreshModelsUI({ force = false, savedModel }: { force?: b
 export async function syncSettingsPageUI() {
     try {
         const s = (await window.dram.storage.getAll()) as Record<string, any>;
-        const connection = await window.dram.gateway.getConnection();
 
-        const getSetting = (key: string): any => {
-            // First try direct key lookup (legacy flat keys)
-            if (s[key] !== undefined) {
-                return s[key];
-            }
-            const parts = key.split('.');
-            let current = s;
-            for (const part of parts) {
-                if (current === undefined || current === null) return undefined;
-                current = current[part];
-            }
-            return current;
-        };
+        const getSetting = (key: string) => settingAt(s, key);
 
         // Model Intelligence Tab
         const settingModel = document.getElementById('setting-model');
@@ -389,11 +360,8 @@ export async function syncSettingsPageUI() {
         if (settingSessionKey) settingSessionKey.value = getSetting('settings.sessionKey') || 'main';
 
         // Gateway Tab
-        const settingGatewayUrl = document.getElementById('setting-gateway-url-dash');
         const settingAutoConnect = document.getElementById('setting-autoconnect');
 
-        if (settingGatewayUrl) settingGatewayUrl.value = connection.url || 'ws://127.0.0.1:18789';
-        syncSecureKeyUI('setting-gateway-token-dash', connection.token);
         if (settingAutoConnect) settingAutoConnect.checked = getSetting('settings.autoConnect') !== false;
 
         // API Vault Tab
@@ -510,21 +478,6 @@ export async function syncSettingsPageUI() {
 }
 
 /**
- * Load saved connection settings
- */
-export async function loadSavedConnection() {
-    try {
-        const connection = await window.dram.gateway.getConnection();
-        if (connection.url && elements.gatewayUrl) elements.gatewayUrl.value = connection.url;
-        if (connection.token && elements.gatewayToken) elements.gatewayToken.value = connection.token;
-
-        if (elements.settingGatewayUrl) elements.settingGatewayUrl.value = connection.url || 'ws://127.0.0.1:18789';
-        syncSecureKeyUI('setting-gateway-token-dash', connection.token);
-    } catch (err) {
-        console.error('Failed to load saved connection:', err);
-    }
-}
-/**
  * Update the UI based on Advanced Mode setting
  */
 export function updateAdvancedModeUI(enabled) {
@@ -545,7 +498,7 @@ export function updateAdvancedModeUI(enabled) {
     }
 }
 /**
- * Sync logic for renderSecureKey components
+ * Sync logic for renderSecureKey components. `value` says only whether there is one: main keeps what it is.
  */
 export function syncSecureKeyUI(id, value) {
     const input = document.getElementById(id);
@@ -559,8 +512,7 @@ export function syncSecureKeyUI(id, value) {
     const saveBtn = container.querySelector('.btn-save-key');
 
     if (value) {
-        input.value = ''; // Don't show real value in input
-        input.dataset.realValue = value;
+        input.value = '';
         input.readOnly = true;
         input.classList.add('hidden');
         if (dots) dots.classList.remove('hidden');
@@ -571,7 +523,6 @@ export function syncSecureKeyUI(id, value) {
         if (saveBtn) saveBtn.classList.add('hidden');
     } else {
         input.value = '';
-        input.dataset.realValue = '';
         input.readOnly = false;
         input.classList.remove('hidden');
         if (dots) dots.classList.add('hidden');

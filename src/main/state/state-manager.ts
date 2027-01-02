@@ -3,6 +3,7 @@
  * The single source of truth for persistent application state.
  */
 import { EventEmitter } from 'events';
+import { withoutKeys } from '../../shared/saved-keys.js';
 
 export class StateManager extends EventEmitter {
     [key: string]: any;
@@ -137,13 +138,13 @@ export class StateManager extends EventEmitter {
     }
 
     /**
-     * Broadcast change to renderer
+     * Broadcast change to renderer, with a mark in place of each key
      * @param {string} key 
      * @param {*} value 
      */
     broadcastChange(key, value) {
         if (this.windowManager) {
-            this.windowManager.sendToRenderer('state:changed', { key, value });
+            this.windowManager.sendToRenderer('state:changed', { key, value: withoutKeys(value, key) });
         }
     }
 

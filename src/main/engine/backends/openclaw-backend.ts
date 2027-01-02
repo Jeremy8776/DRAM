@@ -2,7 +2,7 @@
  * Adapts the OpenClaw engine (engine/core) to the GatewayEngine interface.
  */
 import type { EnginePage } from '../../../shared/types/chat.js';
-import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
+import type { BackendTier, EngineCanvas, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { cleanHistory } from './openclaw-history.js';
 
 const GATEWAY_PORT = 18789;
@@ -102,7 +102,9 @@ export class OpenClawBackend implements GatewayEngine {
     return { loadConfig, writeConfigFile };
   }
 
-  getEmbeddedToken(): string | null {
-    return this.dramEngine.embeddedGatewayToken || null;
+  getCanvas(): EngineCanvas {
+    const place = `127.0.0.1:${GATEWAY_PORT}`;
+    const pages = `http://${place}/__openclaw__`;
+    return { origin: `http://${place}`, pages: [`${pages}/canvas/`, `${pages}/canvas/index.html`], drawings: `${pages}/a2ui`, news: `ws://${place}/__openclaw__/ws` };
   }
 }

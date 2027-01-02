@@ -21,9 +21,9 @@ const ELECTRON = `data:text/javascript,${encodeURIComponent(`
     const turn = (text) => [...text].reverse().join('');
     export const app = { getPath: () => fake.folder };
     export const safeStorage = {
-        isEncryptionAvailable: () => fake.isAvailable,
-        encryptString: (text) => { if (fake.broken) throw new Error('broken'); return Buffer.from(turn(text)); },
-        decryptString: (data) => turn(data.toString())
+        isAsyncEncryptionAvailable: async () => fake.isAvailable,
+        encryptStringAsync: async (text) => { if (fake.broken) throw new Error('broken'); return Buffer.from(turn(text)); },
+        decryptStringAsync: async (data) => ({ result: turn(data.toString()), shouldReEncrypt: false })
     };`)}`;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => (name === 'electron' ? { url: ${JSON.stringify(ELECTRON)}, shortCircuit: true } : next(name, context));`)}`);
 const { SecureStorage } = await import('../runtime/main/secure-storage.js');
@@ -172,7 +172,7 @@ test('a key from the form is encrypted, and the file gets its name', async (t) =
     globalThis.fakeElectron.broken = true;
     await assert.rejects(handlers['tools:save']({ ...web, name: 'more' }), /could not save the value/);
     globalThis.fakeElectron.broken = false;
-    globalThis.fakeElectron.isAvailable = false;
+    storage.canEncrypt = false;
     await assert.rejects(handlers['tools:save']({ ...web, name: 'more' }), /keeps no secrets/);
     assert.deepEqual([await read(), storage.secretNames()], [before, ['WEB_AUTHORIZATION_2']]);
 });

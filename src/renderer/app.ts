@@ -5,7 +5,8 @@
 import { state } from './modules/state.js';
 import { elements } from './modules/elements.js';
 import { connect } from './modules/socket.js';
-import { loadUserSettings, loadSavedConnection } from './modules/settings.js';
+import { settingAt } from './modules/setting-at.js';
+import { loadUserSettings } from './modules/settings.js';
 import { addSystemMessage } from './modules/utils.js';
 import { humanizeError } from './modules/errors.js';
 import { startFallbacks } from './modules/start-fallbacks.js';
@@ -133,16 +134,7 @@ async function init() {
     loadingScreen.setProgress(92, 'Loading state...');
     const s: any = await window.dram.storage.getAll();
 
-    // Helper to get nested value from storage
-    const getSetting = (key): any => {
-      const parts = key.split('.');
-      let current = s;
-      for (const part of parts) {
-        if (current === undefined || current === null) return undefined;
-        current = current[part];
-      }
-      return current;
-    };
+    const getSetting = (key: string) => settingAt(s, key);
 
     const normalizeModelId = (rawId) => {
       const id = String(rawId || '').trim();
@@ -227,7 +219,6 @@ async function init() {
     }
 
     loadingScreen.setProgress(96, 'Loading preferences...');
-    await loadSavedConnection();
     await loadUserSettings();
 
     loadingScreen.setProgress(98, 'Registering handlers...');

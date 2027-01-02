@@ -83,7 +83,7 @@ async function start() {
   mkdirSync(other);
   writeFileSync(path.join(other, 'index.html'), PAGE);
   serveApp(protocol, { rendererDir: path.join(runtime, 'renderer'), otherDirs: { start: other, shared: path.join(runtime, 'shared') }, themeCss: async () => '' });
-  securePages(app, shell, () => guests);
+  securePages(app, shell, () => guests, () => []);
   const ipc = createIpcOrchestrator(ipcMain, console.log);
   ipc.handle('storage:get', async (_event, key) => settings.get(key));
   ipc.handle('storage:set', async (_event, key, value) => settings.set(key, value));

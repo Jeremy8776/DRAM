@@ -53,6 +53,17 @@ export type EngineResponder = (ok: boolean, data: any, error?: any) => void;
  * Unified interface that ALL backend engines must implement.
  * This abstracts away whether the engine is WebSocket, NDJSON stdout, or REST.
  */
+export interface EngineCanvas {
+  /** The address of the server, on this computer. */
+  origin: string;
+  /** The pages to try, the best first. */
+  pages: string[];
+  /** The page of the engine's own drawing format. */
+  drawings: string;
+  /** Says `reload` when a file of the page changed. */
+  news: string;
+}
+
 export interface GatewayEngine {
   id: string;          // e.g., 'openclaw', 'claude-code', 'pi'
   name: string;        // e.g., 'OpenClaw', 'Claude Code'
@@ -130,10 +141,8 @@ export interface GatewayEngine {
    */
   getConfigIo?(): Promise<{ loadConfig(): any; writeConfigFile(config: any): Promise<any> }>;
 
-  /**
-   * Token the renderer needs to reach the engine, if the engine issues one.
-   */
-  getEmbeddedToken?(): string | null;
+  /** Where its own web server shows a canvas, for an engine that has one. */
+  getCanvas?(): EngineCanvas;
 }
 
 const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', listsChats: false, readsImages: null, canReview: false, takesKeys: false, pages: [] };

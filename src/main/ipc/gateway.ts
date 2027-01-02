@@ -2,7 +2,6 @@
  * DRAM IPC - Gateway Handlers
  */
 import { backendRegistry } from '../engine/backends/backend-registry.js';
-import { validateGatewayUrl, validateString } from '../ipc-validation.js';
 
 export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debugLog) {
     const engineRequest = async (method, params = {}, timeoutMs = 12000) => {
@@ -50,68 +49,6 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
     };
 
     /**
-     * Save gateway connection settings
-     */
-    ipc.handle('gateway:saveConnection', async (event, { url, token, password }) => {
-        try {
-            if (url) {
-                validateGatewayUrl(url);
-                await secureStorage.set('gateway.url', url);
-            }
-            if (token) {
-                validateString(token, 500);
-                await secureStorage.set('gateway.token', token);
-            }
-            if (password) {
-                validateString(password, 500);
-                await secureStorage.set('gateway.password', password);
-            }
-            return true;
-        } catch (err) {
-            console.error('gateway:saveConnection error:', err);
-            throw err;
-        }
-    });
-
-    /**
-     * Get gateway connection settings
-     */
-    ipc.handle('gateway:getConnection', async () => {
-        try {
-            return {
-                url: await secureStorage.get('gateway.url') || 'ws://127.0.0.1:18789',
-                token: await secureStorage.get('gateway.token'),
-                hasPassword: !!(await secureStorage.get('gateway.password'))
-            };
-        } catch (err) {
-            console.error('gateway:getConnection error:', err);
-            return { url: 'ws://127.0.0.1:18789', token: null, hasPassword: false };
-        }
-    });
-
-    /**
-     * Get gateway token (for WebSocket auth)
-     */
-    ipc.handle('gateway:getToken', async () => {
-        try {
-            return await secureStorage.get('gateway.token');
-        } catch {
-            return null;
-        }
-    });
-
-    /**
-     * Get gateway password (for WebSocket auth)
-     */
-    ipc.handle('gateway:getPassword', async () => {
-        try {
-            return await secureStorage.get('gateway.password');
-        } catch {
-            return null;
-        }
-    });
-
-    /**
      * Launch DRAM Engine (Internal Core)
      */
     ipc.handle('app:launchGateway', async () => {
@@ -122,13 +59,6 @@ export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debu
             const engine = backendRegistry.getCurrentEngine();
             if (!engine) throw new Error('No active gateway engine selected');
             await backendRegistry.startEngine(engine);
-
-            // Sync gateway token to secure storage for renderer access
-            const gatewayToken = engine.getEmbeddedToken?.();
-            if (gatewayToken) {
-                await secureStorage.set('gateway.token', gatewayToken);
-                debugLog('Main: Gateway token synced to secure storage');
-            }
 
             debugLog('Main: Engine started.');
             return { success: true, status: 'online' };

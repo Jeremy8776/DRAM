@@ -1,3 +1,4 @@
+import { hasMark } from '../../../shared/saved-keys.js';
 import { showToast } from '../../components/dialog.js';
 import { escapeHtml } from '../utils.js';
 
@@ -191,13 +192,23 @@ export function buildActionButtons(req) {
     return '<button class="tactile-btn primary" id="config-done">Done</button>';
 }
 
+/** A saved key does not come to the interface, so its field is empty and says so. */
+export function fillIn(input: HTMLInputElement, value: unknown): void {
+    input.dataset.isKept = String(hasMark(value));
+    if (hasMark(value)) input.placeholder = 'Saved. Type a new one to replace it.';
+    else input.value = Array.isArray(value) ? value.join(', ') : String(value);
+}
+
+/** True when the user left a saved key as it is. */
+export const isLeft = (input: HTMLInputElement): boolean => input.dataset.isKept === 'true' && !input.value.trim();
+
 export async function prefillConfigValues(overlay, req, pluginId, state) {
     try {
         if (req.type === 'token' && req.configPath) {
             const val = await window.dram.storage.get(req.configPath);
             if (val) {
                 const input = overlay.querySelector('#config-token');
-                if (input) input.value = val;
+                if (input) fillIn(input, val);
             }
         }
 
@@ -207,7 +218,7 @@ export async function prefillConfigValues(overlay, req, pluginId, state) {
                 const val = await window.dram.storage.get(path);
                 if (val !== undefined && val !== null) {
                     const input = overlay.querySelector(`input[data-key="${field.key}"]`);
-                    if (input) input.value = Array.isArray(val) ? val.join(', ') : String(val);
+                    if (input) fillIn(input, val);
                 }
             }
         }
@@ -216,7 +227,8 @@ export async function prefillConfigValues(overlay, req, pluginId, state) {
             const val = await window.dram.storage.get(req.configPath);
             if (val) {
                 const raw = typeof val === 'string' ? val : JSON.stringify(val);
-                state.filePayload = { raw, json: typeof val === 'object' ? val : null, fileName: 'Configured' };
+                // Main does not give the file itself when it holds a key. Then it stays as it is.
+                state.filePayload = hasMark(val) ? { isKept: true } : { raw, json: typeof val === 'object' ? val : null, fileName: 'Configured' };
                 const status = overlay.querySelector('#file-status');
                 if (status) status.textContent = 'File already configured';
             }
@@ -226,7 +238,7 @@ export async function prefillConfigValues(overlay, req, pluginId, state) {
                     const fieldVal = await window.dram.storage.get(path);
                     if (fieldVal !== undefined && fieldVal !== null) {
                         const input = overlay.querySelector(`input[data-key="${field.key}"]`);
-                        if (input) input.value = String(fieldVal);
+                        if (input) fillIn(input, fieldVal);
                     }
                 }
             }

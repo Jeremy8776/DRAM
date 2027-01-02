@@ -1,15 +1,23 @@
 /**
- * DRAM Desktop - Secure Storage
- * 
- * Uses Electron's safeStorage API to encrypt sensitive data.
- * Falls back to plain storage for non-sensitive settings.
- * 
- * Security: All credentials (tokens, passwords) are encrypted at rest.
+ * The settings of DRAM on disk: plain ones in `settings.json`, and keys, passwords and tokens encrypted in `secure.enc`.
+ *
+ * Invariants:
+ * - A key is never written as plain text. Without encryption it is not saved, and the caller hears that.
+ * - Both files are replaced in one step, and one write at a time. So a crash leaves the old file or the new one.
+ * - An encrypted file that cannot be read now is put aside before anything is written in its place.
+ * - There is one of these in the app. A second one would write back an old copy of everything.
  */
 
 import { app, safeStorage } from 'electron';
 import fs from 'fs/promises';
 import path from 'path';
+import { hasText, holdsKey } from '../shared/saved-keys.js';
+
+async function replaceFile(file: string, data: string | Buffer): Promise<void> {
+  const draft = `${file}.new`;
+  await fs.writeFile(draft, data);
+  await fs.rename(draft, file);
+}
 
 export class SecureStorage {
   [key: string]: any;
@@ -21,6 +29,9 @@ export class SecureStorage {
     this.settings = {};
     this.secureData = {};
     this.initialized = false;
+    this.canEncrypt = false;
+    this.isUnread = false;
+    this.lastWrite = Promise.resolve();
   }
 
   /**
@@ -57,62 +68,77 @@ export class SecureStorage {
     await this.loadSecureData();
 
     this.initialized = true;
+    await this.encryptOldKeys();
   }
 
-  /**
-   * Load encrypted secure data
-   */
   async loadSecureData() {
-    if (!safeStorage.isEncryptionAvailable()) {
-      console.warn('Encryption not available - secure storage disabled');
-      this.secureData = {};
-      return;
-    }
+    this.secureData = {};
+    this.canEncrypt = await safeStorage.isAsyncEncryptionAvailable().catch(() => false);
+    if (!this.canEncrypt) console.warn('Encryption not available - secure storage disabled');
 
     try {
-      const encryptedBuffer = await fs.readFile(this.secureFile);
-      const decrypted = safeStorage.decryptString(encryptedBuffer);
-      this.secureData = JSON.parse(decrypted);
+      const encrypted = await fs.readFile(this.secureFile);
+      // Set first, so that a file that fails below is not written over.
+      this.isUnread = true;
+      if (!this.canEncrypt) return;
+      // This also opens the files of older versions, which used the methods without a promise.
+      const { result } = await safeStorage.decryptStringAsync(encrypted);
+      this.secureData = JSON.parse(result);
+      this.isUnread = false;
     } catch (err) {
-      if (err.code !== 'ENOENT') {
-        console.error('Error loading secure data:', err);
-      }
-      this.secureData = {};
+      if (err.code !== 'ENOENT') console.error('Error loading secure data:', err);
     }
   }
 
-  /**
-   * Save encrypted secure data
-   */
+  /** Versions before 01/2027 wrote a key as plain text when the computer could not encrypt. */
+  async encryptOldKeys() {
+    if (!this.canEncrypt) return;
+    const found: string[][] = [];
+    const look = (value: any, parts: string[]) => {
+      if (this.isObject(value)) Object.entries(value).forEach(([name, each]) => look(each, [...parts, name]));
+      else if (hasText(value) && holdsKey(parts.join('.'))) found.push(parts);
+    };
+    look(this.settings, []);
+    // A name with a dot in it cannot be reached by a key.
+    const keys = found.filter((parts) => parts.every((part) => !part.includes('.'))).map((parts) => parts.join('.'));
+    if (keys.length === 0) return;
+    const before = structuredClone(this.secureData);
+    for (const key of keys) {
+      if (this.getNestedValue(this.secureData, key) === undefined) this.setNestedValue(this.secureData, key, this.getNestedValue(this.settings, key));
+    }
+    if (!await this.saveSecureData()) {
+      this.secureData = before;
+      return;
+    }
+    for (const key of keys) this.deleteNestedValue(this.settings, key);
+    await this.saveSettings();
+  }
+
+  /** One write after the other, each with the data as it is when its turn comes. */
+  private write(run: () => Promise<void>, what: string): Promise<boolean> {
+    const done = this.lastWrite.then(run).then(() => true, (err) => {
+      console.error(`Error saving ${what}:`, err);
+      return false;
+    });
+    this.lastWrite = done;
+    return done;
+  }
+
   async saveSecureData() {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!this.canEncrypt) {
       console.warn('Encryption not available - cannot save secure data');
       return false;
     }
-
-    try {
-      const json = JSON.stringify(this.secureData, null, 2);
-      const encrypted = safeStorage.encryptString(json);
-      await fs.writeFile(this.secureFile, encrypted);
-      return true;
-    } catch (err) {
-      console.error('Error saving secure data:', err);
-      return false;
-    }
+    return this.write(async () => {
+      const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(this.secureData));
+      if (this.isUnread) await fs.rename(this.secureFile, `${this.secureFile}.unread-${Date.now()}`);
+      this.isUnread = false;
+      await replaceFile(this.secureFile, encrypted);
+    }, 'secure data');
   }
 
-  /**
-   * Save plain settings
-   */
   async saveSettings() {
-    try {
-      const json = JSON.stringify(this.settings, null, 2);
-      await fs.writeFile(this.settingsFile, json);
-      return true;
-    } catch (err) {
-      console.error('Error saving settings:', err);
-      return false;
-    }
+    return this.write(() => replaceFile(this.settingsFile, JSON.stringify(this.settings, null, 2)), 'settings');
   }
 
   /**
@@ -128,7 +154,7 @@ export class SecureStorage {
     if (this.isSensitiveKey(key)) {
       const val = this.getNestedValue(this.secureData, key);
       if (val !== undefined) return val;
-      // Fallback to plain settings if not found in secure storage (e.g. encryption was off)
+      // A number or an empty text is in the plain file when this computer cannot encrypt.
     }
 
     return this.getNestedValue(this.settings, key);
@@ -136,8 +162,7 @@ export class SecureStorage {
 
   /**
    * Set a value by key (dot notation supported)
-   * Sensitive keys go to encrypted storage
-   * @throws {Error} If encryption is unavailable for sensitive data
+   * Sensitive keys go to encrypted storage. False when it is not saved.
    */
   async set(key, value) {
     if (!this.initialized) {
@@ -145,15 +170,18 @@ export class SecureStorage {
     }
 
     if (this.isSensitiveKey(key)) {
-      if (this.isEncryptionAvailable()) {
+      if (this.canEncrypt) {
+        const before = this.getNestedValue(this.secureData, key);
         this.setNestedValue(this.secureData, key, value);
-        const saved = await this.saveSecureData();
-        if (saved) return true;
-        // If save failed for some other reason, we might still want to throw or fallback
+        if (await this.saveSecureData()) return true;
+        if (before === undefined) this.deleteNestedValue(this.secureData, key);
+        else this.setNestedValue(this.secureData, key, before);
+        return false;
       }
-
-      console.warn(`[SecureStorage] Encryption unavailable for sensitive key "${key}". Falling back to plain storage.`);
-      // Fall through to plain storage
+      if (hasText(value)) {
+        console.warn(`[SecureStorage] This computer cannot encrypt now, so "${key}" is not saved.`);
+        return false;
+      }
     }
 
     this.setNestedValue(this.settings, key, value);
@@ -169,24 +197,21 @@ export class SecureStorage {
     }
 
     if (this.isSensitiveKey(key)) {
+      const before = this.getNestedValue(this.secureData, key);
       this.deleteNestedValue(this.secureData, key);
-      const secureSaved = await this.saveSecureData();
+      // A file that cannot be read now still has it.
+      const isGone = this.canEncrypt ? await this.saveSecureData() : !this.isUnread;
+      if (!isGone && before !== undefined) this.setNestedValue(this.secureData, key, before);
 
-      // Also delete from plain settings in case it was stored there as fallback
       this.deleteNestedValue(this.settings, key);
-      const settingsSaved = await this.saveSettings();
-
-      return settingsSaved && (secureSaved || !this.isEncryptionAvailable());
+      return await this.saveSettings() && isGone;
     }
 
     this.deleteNestedValue(this.settings, key);
     return this.saveSettings();
   }
 
-  /**
-   * The secrets that the user's own files name as ${secret:NAME}. Unlike other sensitive keys, they are
-   * never written as plain text when encryption is not available.
-   */
+  /** The keys of the user that tool servers and agents get by name. */
   getSecret(name) {
     const secrets = this.secureData.secrets || {};
     return Object.hasOwn(secrets, name) ? secrets[name] : null;
@@ -220,19 +245,7 @@ export class SecureStorage {
    * Check if a key should be stored securely
    */
   isSensitiveKey(key) {
-    const sensitivePatterns = [
-      'gateway.token',
-      'gateway.password',
-      'credentials',
-      'apiKey',
-      'secret',
-      'auth.token',
-      'auth.password'
-    ];
-
-    return sensitivePatterns.some(pattern =>
-      key.includes(pattern) || key.toLowerCase().includes('password') || key.toLowerCase().includes('token')
-    );
+    return holdsKey(key);
   }
 
   /**
@@ -292,7 +305,7 @@ export class SecureStorage {
    * Check if encryption is available
    */
   isEncryptionAvailable() {
-    return safeStorage.isEncryptionAvailable();
+    return this.canEncrypt;
   }
 
   /**
@@ -349,27 +362,13 @@ export class SecureStorage {
   async wipeAll() {
     this.settings = {};
     this.secureData = {};
-    try {
-      if (fs.rm) {
-        await fs.rm(this.settingsFile, { force: true });
-        await fs.rm(this.secureFile, { force: true });
-      } else {
-        // Fallback for older node versions if needed
-        await fs.unlink(this.settingsFile).catch(() => { });
-        await fs.unlink(this.secureFile).catch(() => { });
+    this.isUnread = false;
+    return this.write(async () => {
+      // Also a draft, a file that was put aside, and a copy of a broken one.
+      const ours = [this.settingsFile, this.secureFile].map((file) => path.basename(file));
+      for (const name of await fs.readdir(this.storageDir)) {
+        if (ours.some((each) => name === each || name.startsWith(`${each}.`))) await fs.rm(path.join(this.storageDir, name), { force: true });
       }
-      return true;
-    } catch (err) {
-      console.error('Error wiping storage:', err);
-      return false;
-    }
+    }, 'the wiped storage');
   }
 }
-
-
-
-
-
-
-
-

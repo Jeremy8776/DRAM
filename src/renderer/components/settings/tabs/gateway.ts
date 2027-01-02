@@ -1,36 +1,23 @@
 /**
  * Gateway Settings Tab (OpenClaw Management)
  */
-import { renderActionButton, renderInput, renderSecureKey, renderSection } from '../../../modules/ui-components.js';
+import { renderActionButton, renderSection } from '../../../modules/ui-components.js';
 
 export function renderGatewayTab() {
     const handshakeContent = `
-        ${renderInput({
-        id: 'setting-gateway-url-dash',
-        label: 'Gateway Endpoint',
-        description: 'Primary Secure WebSocket URI.',
-        placeholder: 'ws://127.0.0.1:18789',
-        className: 'vertical'
-    })}
-        ${renderSecureKey({
-        id: 'setting-gateway-token-dash',
-        label: 'Authentication Token',
-        description: 'System-level handshake credentials.',
-        placeholder: '••••••••••••••••'
-    })}
         ${renderActionButton({
         id: 'btn-rotate-token',
         label: 'New Token',
-        description: 'Replaces the token above with a new one.',
+        description: 'Replaces the token between DRAM and the engine with a new one.',
         actionLabel: 'Rotate Token'
     })}
         <div class="settings-control">
             <div class="control-label">
-                <span class="label-text">Vault Credentials</span>
-                <span class="label-description">Purge saved gateway tokens from secure storage.</span>
+                <span class="label-text">Saved keys</span>
+                <span class="label-description">Deletes the model keys in Settings and the token of the engine.</span>
             </div>
             <div class="key-actions">
-                <button class="tactile-btn sm secondary" id="btn-clear-creds">Clear Tokens</button>
+                <button class="tactile-btn sm secondary" id="btn-clear-creds">Delete...</button>
             </div>
         </div>
     `;
@@ -66,8 +53,8 @@ export function renderGatewayTab() {
     return `
         <div id="tab-gateway" class="settings-tab-content hidden">
             ${renderSection({
-        title: 'Handshake Architecture',
-        subtitle: 'Configure how DRAM establishes its neural uplink.',
+        title: 'Connection',
+        subtitle: 'How DRAM and the engine recognise each other.',
         content: handshakeContent
     })}
             ${renderSection({

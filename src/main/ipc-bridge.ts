@@ -141,15 +141,6 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
         return;
       }
 
-      // Save gateway token to secure storage for renderer access
-      const embeddedToken = activeEngine.getEmbeddedToken?.();
-      if (embeddedToken) {
-        const { SecureStorage } = await import('./secure-storage.js');
-        const secureStorage = new SecureStorage();
-        await secureStorage.set('gateway.token', embeddedToken);
-        debugLog('Bridge: Gateway token saved to secure storage');
-      }
-
       await stateManager.setTransient('engine.connected', true);
       await stateManager.setTransient('engine.status', 'connected');
       safeSendToRenderer('socket:status', 'connected', engineId);

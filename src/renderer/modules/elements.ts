@@ -9,10 +9,6 @@ export function refreshElements() {
     elements.currentModel = document.getElementById('current-model');
 
     // Core Chat Elements
-    elements.connectionPanel = document.getElementById('connection-panel');
-    elements.connectionForm = document.getElementById('connection-form'); // Note: This might be missing if I replaced with a simple div
-    elements.gatewayUrl = document.getElementById('gateway-url');
-    elements.gatewayToken = document.getElementById('gateway-token');
     // elements.saveCredentials = document.getElementById('save-credentials'); // Removed from UI
     elements.connectionStatus = document.getElementById('status-indicator'); // matched with index.html
     elements.messages = document.getElementById('message-container'); // matched with index.html
@@ -59,8 +55,6 @@ export function refreshElements() {
 
     elements.settingWebTools = document.getElementById('setting-web-tools');
     elements.settingWebHeadless = document.getElementById('setting-web-headless');
-    elements.settingGatewayUrl = document.getElementById('setting-gateway-url-dash');
-    elements.settingGatewayToken = document.getElementById('setting-gateway-token-dash');
     elements.settingAutoConnect = document.getElementById('setting-autoconnect');
     elements.settingTray = document.getElementById('setting-tray');
     elements.settingAdvancedMode = document.getElementById('setting-advanced-mode');
@@ -77,8 +71,6 @@ export function refreshElements() {
     elements.encryptionStatus = document.getElementById('encryption-status');
     elements.appVersion = document.getElementById('app-version');
 
-    // Add btn-connect since it's used in socket.js/settings.js
-    elements.btnConnect = document.getElementById('btn-connect');
 
     // ===== New Settings Tabs Elements =====
 

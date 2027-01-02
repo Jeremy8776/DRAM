@@ -437,7 +437,7 @@ function markConnectedFromLiveTraffic(chatId) {
 
 /**
  * Initiate connection to the DRAM Engine gateway.
- * Handles credential retrieval and UI status updates.
+ * The main process knows the address and the keys.
  */
 export async function connect() {
     if (state.connecting || state.connected) return;
@@ -448,23 +448,6 @@ export async function connect() {
     // Immediate UI feedback across all indicators
     updateConnectionUI('connecting');
     if (elements.connectionStatus) elements.connectionStatus.className = 'indicator connecting';
-
-    // Try to get from elements first, but fallback to storage via API
-    let url = elements.gatewayUrl?.value?.trim();
-    let token = elements.gatewayToken?.value?.trim();
-
-    if (!url || !token) {
-        try {
-            const saved = await window.dram.gateway.getConnection();
-            if (!url) url = saved.url;
-            if (!token) token = saved.token;
-        } catch {
-            console.warn('Failed to fetch saved connection, using defaults');
-        }
-    }
-
-    url = url || 'ws://127.0.0.1:18789';
-    token = token || '';
 
     // Show terminal feedback in hero console
     const heroStatus = document.getElementById('hero-status');
@@ -478,12 +461,7 @@ export async function connect() {
     const popoverStatus = document.getElementById('popover-status');
     if (popoverStatus) popoverStatus.textContent = 'Initializing...';
 
-    // Persist credentials (fire and forget)
-    if (url) window.dram.storage.set('gateway.url', url).catch(() => { });
-    if (token) window.dram.storage.set('gateway.token', token).catch(() => { });
-
-    // console.log('Connecting via main process bridge...');
-    window.dram.socket.connect(url, token, state.sessionKey);
+    window.dram.socket.connect(state.sessionKey);
 }
 
 /**
@@ -530,7 +508,6 @@ export function handleMessage(data) {
             state.connecting = false;
             state.connected = true;
             updateConnectionUI('connected');
-            if (elements.connectionPanel) elements.connectionPanel.classList.add('hidden');
             loadHistory();
             break;
     }

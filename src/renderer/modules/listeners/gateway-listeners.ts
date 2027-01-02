@@ -86,7 +86,6 @@ export function setupGatewayListeners(on) {
         }
     });
 
-    on(elements.connectionForm, 'submit', (e) => { e.preventDefault(); connect(); });
 }
 
 /**

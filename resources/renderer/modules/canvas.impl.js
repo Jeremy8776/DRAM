@@ -1117,18 +1117,6 @@ async function saveCanvasContent() {
     }
 }
 
-function gatewayOriginFromConnection(connectionUrl = 'ws://127.0.0.1:18789') {
-    const raw = String(connectionUrl || '').trim() || 'ws://127.0.0.1:18789';
-    const normalized = raw
-        .replace(/^ws:\/\//i, 'http://')
-        .replace(/^wss:\/\//i, 'https://');
-    try {
-        return new URL(normalized).origin;
-    } catch {
-        return 'http://127.0.0.1:18789';
-    }
-}
-
 /**
  * The only way to put a page in the canvas. What an agent made gets no origin, so it cannot reach DRAM.
  * A page from the engine's own web server keeps its origin, which is not DRAM's.
@@ -1521,17 +1509,17 @@ async function loadCanvas() {
     if (!frame) return;
 
     try {
-        const connection = await window.dram.gateway.getConnection();
-        const gatewayOrigin = gatewayOriginFromConnection(connection?.url);
         const status = await window.dram.canvas.getStatus().catch(() => null);
-        const canvasUrl = status?.url || `${gatewayOrigin}/__openclaw__/canvas/`;
+        const canvasUrl = status?.url || null;
         canvasState.remoteUrl = canvasUrl;
         canvasState.remoteAvailable = Boolean(status?.available);
         if (typeof status?.a2uiPushJsonlSupported === 'boolean') {
             canvasState.remoteA2uiPushSupported = status.a2uiPushJsonlSupported;
         }
         renderCanvasControlState();
-        if (!status?.available) {
+        // This engine has no page of its own. The canvas still shows what is in the chat.
+        if (!canvasUrl) return;
+        if (!status.available) {
             console.warn('[Canvas] Probe unavailable, attempting direct load:', canvasUrl, 'status:', status?.status);
         }
         canvasState.url = canvasUrl;
@@ -1544,7 +1532,7 @@ async function loadCanvas() {
             canvasState.loadAttempts = 0;
             canvasState.runtimeMode = 'remote';
             renderCanvasControlState();
-            connectCanvasWebSocket(gatewayOrigin);
+            connectCanvasWebSocket(status.newsUrl);
         };
 
         frame.onerror = (loadErr) => {
@@ -1685,7 +1673,7 @@ function openCanvasInBrowser() {
     showToast({ message: 'Opened gateway canvas in browser', type: 'success' });
 }
 
-function connectCanvasWebSocket(gatewayUrl) {
+function connectCanvasWebSocket(wsUrl) {
     try {
         if (canvasState.ws) {
             try {
@@ -1697,8 +1685,6 @@ function connectCanvasWebSocket(gatewayUrl) {
         }
         canvasState.wsConnected = false;
         renderCanvasControlState();
-
-        const wsUrl = gatewayUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/__openclaw__/ws';
 
         const ws = new WebSocket(wsUrl);
 
@@ -1722,7 +1708,7 @@ function connectCanvasWebSocket(gatewayUrl) {
 
             if (canvasState.reconnectAttempts < canvasState.maxReconnectAttempts) {
                 canvasState.reconnectAttempts++;
-                setTimeout(() => connectCanvasWebSocket(gatewayUrl), 3000 * canvasState.reconnectAttempts);
+                setTimeout(() => connectCanvasWebSocket(wsUrl), 3000 * canvasState.reconnectAttempts);
             }
         };
 

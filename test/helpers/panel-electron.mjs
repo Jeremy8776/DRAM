@@ -118,7 +118,7 @@ async function start() {
   mkdirSync(pageDir);
   writeFileSync(path.join(pageDir, 'index.html'), '<!doctype html><title>DRAM</title><script>window.keys = "secret"</script><body>');
   serveApp(protocol, { rendererDir: pageDir, otherDirs: {}, themeCss: async () => '' });
-  securePages(app, shell, () => guests);
+  securePages(app, shell, () => guests, () => []);
   createIpcOrchestrator(ipcMain, () => undefined).handle('storage:get', async () => 'a key');
   const window = new BrowserWindow({ show: false, width: 900, height: 700, webPreferences: { sandbox: true, contextIsolation: true, webviewTag: true } });
   await window.loadURL('dram://app/index.html');

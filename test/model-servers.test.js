@@ -25,9 +25,9 @@ const ELECTRON = `data:text/javascript,${encodeURIComponent(`
     const turn = (text) => [...text].reverse().join('');
     export const app = { getPath: () => fake.folder };
     export const safeStorage = {
-        isEncryptionAvailable: () => fake.isAvailable,
-        encryptString: (text) => { if (fake.broken) throw new Error('broken'); return Buffer.from(turn(text)); },
-        decryptString: (data) => turn(data.toString())
+        isAsyncEncryptionAvailable: async () => fake.isAvailable,
+        encryptStringAsync: async (text) => { if (fake.broken) throw new Error('broken'); return Buffer.from(turn(text)); },
+        decryptStringAsync: async (data) => ({ result: turn(data.toString()), shouldReEncrypt: false })
     };`)}`;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => (name === 'electron' ? { url: ${JSON.stringify(ELECTRON)}, shortCircuit: true } : next(name, context));`)}`);
 const { SecureStorage } = await import('../runtime/main/secure-storage.js');
@@ -165,7 +165,7 @@ test('no key is kept as plain text, and a full disk changes nothing', async (t) 
     assert.equal(storage.getSecret('model-server:my-box'), null, 'a key without a server is not left behind');
     storage.saveSettings = saveSettings;
 
-    globalThis.fakeElectron.isAvailable = false;
+    storage.canEncrypt = false;
     await assert.rejects(look(form(server.place, { key: KEY })), /keeps no keys/);
     await look(form(server.place));
     await save('m');

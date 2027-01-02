@@ -26,7 +26,7 @@ import { setupEnginePages } from '../engine-pages.js';
 
 // Import specialized listener modules
 import { setupVoiceSettingsListeners, populateAudioDevices } from './voice-settings-listeners.js';
-import { setupApiKeyListeners, setupTokenRotationListener, setupGatewayUrlListener, setupClearCredsListener, setupOllamaTestListener } from './api-key-listeners.js';
+import { setupApiKeyListeners, setupTokenRotationListener, setupClearCredsListener, setupOllamaTestListener } from './api-key-listeners.js';
 import { setupSkillListeners } from './skill-listeners.js';
 import { refreshConnectionsTab, setupConnectionSettingsListeners } from './connection-settings-listeners.js';
 import { setupModelSettingsListeners } from './model-settings-listeners.js';
@@ -299,7 +299,6 @@ export function setupSettingsListeners(on) {
 
     // API Keys & Gateway
     setupApiKeyListeners();
-    setupGatewayUrlListener(on);
     setupTokenRotationListener(on);
     setupClearCredsListener(on);
     setupOllamaTestListener();

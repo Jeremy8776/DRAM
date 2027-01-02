@@ -71,12 +71,7 @@ const dramApi = {
         wipe: () => safeInvoke('storage:wipe')
     },
     gateway: {
-        saveConnection: (config) => safeInvoke('gateway:saveConnection', config),
-        getConnection: () => safeInvoke('gateway:getConnection'),
-        getToken: () => safeInvoke('gateway:getToken'),
-        getPassword: () => safeInvoke('gateway:getPassword'),
         launchGateway: () => safeInvoke('app:launchGateway'),
-        writeConfig: (config) => safeInvoke('dram:writeConfig', config),
         patchConfig: (patch) => safeInvoke('gateway:patchConfig', patch),
         saveFallbackChain: (chain) => safeInvoke('gateway:saveFallbackChain', chain),
         getFallbackChain: () => safeInvoke('gateway:getFallbackChain'),
@@ -439,7 +434,7 @@ const dramApi = {
         }
     },
     socket: {
-        connect: (url, token, sessionKey) => ipcRenderer.send('socket:connect', { url, token, sessionKey }),
+        connect: (sessionKey) => ipcRenderer.send('socket:connect', { sessionKey }),
         send: (payload) => ipcRenderer.send('socket:send', payload),
         onStatus: (callback) => {
             const handler = (event, status, engineId) => callback(status, engineId);

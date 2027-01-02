@@ -29,8 +29,8 @@ Object.assign(globalThis.window, {
             readImage: async (_id, name) => { if (name === 'gone.png') throw new Error('not there'); return `data:${name}`; },
             ...Object.fromEntries(['create', 'rename', 'place', 'setTabs', 'remove', 'saveMessages'].map((name) => [name, record(name)]))
         },
-        gateway: { onEngineChanged: (callback) => { onEngineChanged = callback; }, getConnection: async () => ({ url: 'ws://127.0.0.1:1', token: 'test' }) },
-        socket: { send: (frame) => frames.push(frame), connect: (...args) => connects.push(args[2]) },
+        gateway: { onEngineChanged: (callback) => { onEngineChanged = callback; } },
+        socket: { send: (frame) => frames.push(frame), connect: (...args) => connects.push(args[0]) },
         storage: { get: async () => null, set: async () => true },
         util: {}
     }

@@ -7,6 +7,7 @@ import { escapeHtml } from '../utils.js';
 import {
     buildActionButtons,
     buildConfigContent,
+    isLeft,
     parseFieldValue,
     pollQrLogin,
     prefillConfigValues,
@@ -175,7 +176,12 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     showToast({ message: 'Plugin config path is missing', type: 'error' });
                     return;
                 }
-                const val = overlay.querySelector('#config-token').value;
+                const input = overlay.querySelector('#config-token');
+                if (isLeft(input)) {
+                    close();
+                    return;
+                }
+                const val = input.value;
                 await window.dram.storage.set(req.configPath, val);
 
                 const patch = {};
@@ -188,6 +194,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                 for (const f of req.fields) {
                     const input = overlay.querySelector(`input[data-key="${f.key}"]`);
                     if (input) {
+                        if (isLeft(input)) continue;
                         const val = input.value.trim();
                         if (!val && f.optional) continue;
                         if (!val && !f.optional) {
@@ -210,13 +217,14 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                 await setConfiguredFlag(pluginId, true);
                 updateConfiguredBadge(pluginId, true);
             } else if (req.type === 'file') {
-                if (!state.filePayload || !state.filePayload.raw) {
+                const isKept = state.filePayload?.isKept === true;
+                if (!isKept && !state.filePayload?.raw) {
                     showToast({ message: 'Please select a JSON file', type: 'error' });
                     return;
                 }
 
                 let json = state.filePayload.json;
-                if (!json) {
+                if (!json && !isKept) {
                     try {
                         json = JSON.parse(state.filePayload.raw);
                     } catch {
@@ -225,7 +233,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     }
                 }
 
-                if (req.configPath) {
+                if (req.configPath && !isKept) {
                     await window.dram.storage.set(req.configPath, JSON.stringify(json));
                     const patch = {};
                     setByPath(patch, req.configPath, json);
@@ -237,6 +245,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     for (const f of req.fields) {
                         const input = overlay.querySelector(`input[data-key="${f.key}"]`);
                         if (input) {
+                            if (isLeft(input)) continue;
                             const val = input.value.trim();
                             if (!val && f.optional) continue;
                             if (!val && !f.optional) {

@@ -2,6 +2,7 @@
  * DRAM Listeners - API Key Management
  * Handles secure key editing, saving, and gateway token rotation
  */
+import { SAVED } from '../../../shared/saved-keys.js';
 import { elements } from '../elements.js';
 import { syncSecureKeyUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
@@ -43,7 +44,6 @@ export function setupApiKeyListeners() {
             dots.classList.add('hidden');
             input.classList.remove('hidden');
             input.readOnly = false;
-            if (input.dataset.realValue) input.value = input.dataset.realValue;
             input.focus();
         }
 
@@ -60,8 +60,7 @@ export function setupApiKeyListeners() {
                 'setting-key-elevenlabs': 'settings.apiKeyElevenLabs',
                 'setting-key-brave': 'settings.apiKeyBrave',
                 'setting-key-perplexity': 'settings.apiKeyPerplexity',
-                'setting-key-ollama': 'settings.apiKeyOllama',
-                'setting-gateway-token-dash': 'gateway.token'
+                'setting-key-ollama': 'settings.apiKeyOllama'
             };
             const storageKey = keyMap[id];
             if (!storageKey) {
@@ -101,13 +100,13 @@ export function setupApiKeyListeners() {
                     return;
                 }
 
-                const readBack = await window.dram.storage.get(storageKey);
-                if ((readBack || '') !== newValue) {
+                // Main says only that there is one.
+                if (await window.dram.storage.get(storageKey) !== SAVED) {
                     showToast({ message: 'API key save verification failed', type: 'error' });
                     input.focus();
                     return;
                 }
-                input.dataset.realValue = newValue;
+                input.value = '';
 
                 e.target.classList.add('hidden');
                 editBtn.classList.remove('hidden');
@@ -133,12 +132,20 @@ export function setupApiKeyListeners() {
                     });
                 }
             } else {
+                // The field is empty at first, so an empty one can also mean that the user changed their mind.
+                const isSaved = Boolean(await window.dram.storage.get(storageKey));
+                if (isSaved && !await showConfirmDialog({
+                    type: 'warning', title: 'Remove this key?', message: 'The field is empty, and DRAM has a key here.',
+                    confirmText: 'Remove', cancelText: 'Keep'
+                })) {
+                    syncSecureKeyUI(id, true);
+                    return;
+                }
                 const cleared = await window.dram.storage.set(storageKey, '');
                 if (!cleared) {
                     showToast({ message: 'Failed to remove API key', type: 'error' });
                     return;
                 }
-                input.dataset.realValue = '';
                 input.readOnly = false;
                 input.classList.remove('hidden');
                 dots.classList.add('hidden');
@@ -172,19 +179,12 @@ export function setupTokenRotationListener(on) {
                 window.crypto.getRandomValues(array);
                 const newToken = Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
 
-                // Update Storage
-                await window.dram.storage.set('gateway.token', newToken);
-                await window.dram.storage.set('gateway.password', newToken); // Legacy compat
-
                 // Update Engine Config
                 await window.dram.gateway.patchConfig({
                     gateway: { auth: { token: newToken } }
                 });
 
                 showToast({ message: 'Token rotated successfully', type: 'success' });
-
-                // Update UI immediately
-                syncSecureKeyUI('setting-gateway-token-dash', newToken);
 
                 // Trigger connection reset
                 addSystemMessage(elements, 'GATEWAY TOKEN ROTATED - RECONNECTING...');
@@ -193,20 +193,6 @@ export function setupTokenRotationListener(on) {
                 console.error('Failed to rotate token:', err);
                 showToast({ message: humanizeError(err), type: 'error' });
             }
-        }
-    });
-}
-
-/**
- * Setup gateway URL listener
- * @param {function} on - Event binding helper
- */
-export function setupGatewayUrlListener(on) {
-    on(elements.settingGatewayUrl, 'change', async (e) => {
-        const url = e.target.value.trim();
-        if (url) {
-            await window.dram.gateway.saveConnection({ url });
-            showToast({ message: 'Gateway URL updated', type: 'info' });
         }
     });
 }
@@ -261,8 +247,7 @@ export function setupClearCredsListener(on) {
                     'setting-key-elevenlabs',
                     'setting-key-brave',
                     'setting-key-perplexity',
-                    'setting-key-ollama',
-                    'setting-gateway-token-dash'
+                    'setting-key-ollama'
                 ];
                 ids.forEach(id => syncSecureKeyUI(id, ''));
 

@@ -5,7 +5,6 @@
 import { openFirstStart } from '../components/first-start.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderSettingsPage } from '../components/settings.js';
-import { renderConnectionPanel } from '../components/connection.js';
 import { renderUsageView } from '../components/usage-view.js';
 import { escapeHtml } from './utils.js';
 import { fillSettingsLists } from './settings-lists.js';
@@ -24,7 +23,6 @@ function progress(percent, status) {
 export async function loadUiComponents() {
     const sidebarContainer = document.getElementById('sidebar-container');
     const settingsContainer = document.getElementById('settings-view');
-    const connectionContainer = document.getElementById('connection-panel');
 
     progress(10, 'Loading sidebar...');
 
@@ -37,7 +35,6 @@ export async function loadUiComponents() {
     }
 
     progress(20, 'Loading panels...');
-    if (connectionContainer) connectionContainer.innerHTML = renderConnectionPanel();
 
     // `null` shows as "loading". `fillSettingsLists` fills these once the page is there.
     const settingsData = { models: null, plugins: null, skills: null, channels: [], devices: [], memoryStatus: {}, healthChecks: [] };

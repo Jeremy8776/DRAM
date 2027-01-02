@@ -214,19 +214,15 @@ Each stage is usable on its own. Finish one before starting the next.
 - [x] Fix IPC handler stacking risk in `ipc-bridge.ts`:
   - [x] `ipcMain.on('socket:connect')` and `socket:send` can stack on re-register.
   - [x] Guard with `ipcMain.removeAllListeners` before re-registering handlers.
-- [ ] Fix hardcoded port 18789 in CSP and security guards:
-  - [ ] Port appears in `index.ts` (CSP headers, `isInternalUrl`), `index.html` (meta CSP), `gateway.ts` fallback.
-  - [ ] Derive port dynamically from the active gateway URL stored in settings.
-- [ ] Fix `gateway:patchConfig` double-encoded JSON (`JSON.stringify(patch)` inside a JSON payload).
-- [ ] Fix `getSetting()` duplication in `settings.ts` renderer:
-  - [ ] Two identical copies in `loadUserSettings()` and `syncSettingsPageUI()`.
-  - [ ] Extract to a shared module-level helper.
+- [x] No fixed port outside the adapter: the engine says where its web server is, and the page limits, the canvas and the links follow (`engine-pages.ts`). An engine without one opens nothing. The address and token fields in Settings are gone, because nothing used them.
+- [x] `gateway:patchConfig` is right as it is: `config.patch` of that engine takes the change as text.
+- [x] One `getSetting()` for the interface (`setting-at.ts`).
 
 ## P0 - Security and Safety (Blockers)
 
 - [x] Move to a supported Electron version: 45 (01/01/2027), from 35. Files that were encrypted with 35 open with 45.
 - [ ] Move to Electron 46 or later before **27/04/2027**, when support for 45 ends. Check the dates every quarter at <https://releases.electronjs.org/schedule>.
-  - [ ] First change `secure-storage.ts` to the async `safeStorage` methods. Electron 46 removes the ones it uses, and it could not open saved keys without this. Files from older versions open with the new methods.
+  - [x] `secure-storage.ts` uses the async `safeStorage` methods. A test with the real encryption of this computer opens a file of an older DRAM, and an older DRAM opened a new one by hand on Windows (02/01/2027).
   - [ ] `electron-builder` 25 still builds the Windows installers with Electron 45. Version 26 is current.
 - [ ] Try the macOS and Linux installers with Electron 45. Only the Windows ones have been built. Electron 45 needs macOS 13 or later.
 - [ ] Enforce outbound payload caps before `chat.send`:
@@ -236,10 +232,12 @@ Each stage is usable on its own. Finish one before starting the next.
 - [ ] Centralize model-aware attachment policy:
   - [ ] Keep per-model limits in one module (size, count, modality).
   - [ ] Add explicit fallback defaults when model metadata is missing.
-- [ ] Secret handling verification:
-  - [ ] Audit logs for accidental key/token emission paths.
-  - [ ] Add automated test asserting API keys never enter persisted config payloads.
-  - [ ] Add redaction coverage for new IPC/model routes.
+- [x] Saved keys (02/01/2027, `test/saved-keys.test.js`):
+  - [x] The interface never gets one, also not the older model keys and the channel tokens. It gets a mark that says "saved", and DRAM refuses to save that mark over the key. An empty field asks before it removes a key.
+  - [x] Without encryption a key is not saved. Before, it was written as plain text. Such a key is encrypted at the next start.
+  - [x] One write at a time, in one step, and a file that cannot be read is put aside. Before, the next save destroyed every key in it.
+  - [x] A test that no key reaches the saved config of an engine (`desktop-security.test.js`).
+  - [ ] The engine that keeps its own config still gets the older model keys in its own file, as before.
 - [ ] Network exposure hardening:
   - [ ] Confirm gateway binds to loopback only (`127.0.0.1`/`::1`) by default.
   - [ ] Add user-facing warning/consent gate for any non-loopback bind mode.
@@ -263,10 +261,7 @@ Each stage is usable on its own. Finish one before starting the next.
   - [x] Decouple `socket:connect`, `socket:send`, and `socket:status` from the hardcoded WebSocket implementation.
   - [x] Route IPC calls through `backendRegistry.getCurrentEngine().executeRequest(...)`.
   
-- [ ] **Update CSP & Security Headers**
-  - Remove hardcoded `ws://127.0.0.1:18789` from `index.ts`.
-  - Dynamically update CSP based on the active backend's connection requirements.
-  - [x] Reads selected backend from settings on init (`register-backends.ts`).
+- [x] The page limits follow the engines that DRAM has (`engine-pages.ts`).
 - [ ] Extend `GatewayEngine` interface to include `getConfig(): object` (`isConnected()` is done).
 - [x] Remove `engine/runtime.ts`. The bridge now asks the active engine whether it is installed.
 - [x] Background start and quit in `src/main/index.ts` use the selected engine.
@@ -331,7 +326,6 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
   - [ ] `src/renderer/app.ts`
   - [ ] `src/main/ipc/gateway.ts`
   - [ ] Potentially others.
-- [ ] Extract `getSetting()` helper (duplicated in renderer's `settings.ts`) into shared utility.
 
 ## P2 - TypeScript Migration Program
 

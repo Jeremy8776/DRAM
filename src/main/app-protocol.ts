@@ -32,9 +32,11 @@ interface AppFiles {
   /** More folders, by the first part of their address. */
   otherDirs: Record<string, string>;
   themeCss(isStart: boolean): Promise<string>;
+  /** Completes the page of the interface. */
+  fillPage?(html: string): string;
 }
 
-export function serveApp(protocol: Protocol, { rendererDir, otherDirs, themeCss }: AppFiles): void {
+export function serveApp(protocol: Protocol, { rendererDir, otherDirs, themeCss, fillPage }: AppFiles): void {
   protocol.handle('dram', async (request) => {
     const urlPath = request.url.replace('dram://app/', '').split('?')[0] || 'index.html';
     const normalizedUrlPath = urlPath.replace(/^\/+/, '') || 'index.html';
@@ -62,6 +64,7 @@ export function serveApp(protocol: Protocol, { rendererDir, otherDirs, themeCss 
         if (isOther || relativePath.includes('/') || relativePath.includes('\\')) throw readErr;
         data = await fs.readFile(path.join(rendererDir, 'modules', urlPath)).catch(() => { throw readErr; });
       }
+      if (fillPage && !isOther && relativePath === 'index.html') data = fillPage(data.toString('utf8'));
       return new Response(data, { status: 200, headers: { 'Content-Type': typeOf(resolvedPath), 'X-Content-Type-Options': 'nosniff' } });
     } catch (err) {
       console.error(`[Protocol] Failed to load ${urlPath}:`, err.message);

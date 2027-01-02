@@ -13,7 +13,6 @@ import { registerSystemHandlers } from './system.js';
 import { registerChannelHandlers } from './channels.js';
 import { registerSkillsHandlers } from './skills.js';
 import { registerModelHandlers } from './models.js';
-import { registerConfigHandlers } from './config-handler.js';
 import { registerTtsHandlers } from './tts.js';
 import { registerVoiceHandlers } from './voice.js';
 import { registerLocalVoiceHandlers } from './local-voice.js';
@@ -74,7 +73,6 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
     }
 
     // Register feature-specific handlers
-    registerConfigHandlers(ipc, windowManager);
     registerModelHandlers(ipc, internalRequest);
     registerPluginHandlers(ipc, internalRequest, secureStorage);
     registerChannelHandlers(ipc, internalRequest);

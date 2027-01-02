@@ -1,20 +1,14 @@
 /** What every page of DRAM may load, open and ask for. Panels have their own, stricter limits (panels/panel-guests.ts). */
 import type { App, Shell } from 'electron';
+import { toSources } from './engine-pages.js';
 import type { PanelGuests } from './panels/panel-guests.js';
 
-/** Call before the first window. */
-export function securePages(app: App, shell: Shell, guests: () => Pick<PanelGuests, 'watch' | 'lock'>): void {
-  const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+/** Call before the first window. `origins` are the web servers of the engines. */
+export function securePages(app: App, shell: Shell, guests: () => Pick<PanelGuests, 'watch' | 'lock'>, origins: () => string[]): void {
   const isInternalUrl = (urlStr) => {
     try {
       const url = new URL(urlStr);
-      if (url.protocol === 'dram:' && url.hostname === 'app') return true;
-      if ((url.protocol === 'http:' || url.protocol === 'https:') &&
-        loopbackHosts.has(url.hostname) &&
-        url.port === '18789') {
-        return true;
-      }
-      return false;
+      return (url.protocol === 'dram:' && url.hostname === 'app') || origins().includes(url.origin);
     } catch {
       return false;
     }
@@ -87,8 +81,8 @@ export function securePages(app: App, shell: Shell, guests: () => Pick<PanelGues
 
     // Set CSP
     contents.session.webRequest.onHeadersReceived((details, callback) => {
-      // Keep gateway-owned responses untouched.
-      if (details.url.startsWith('http://127.0.0.1:18789')) {
+      // A page of an engine has its own.
+      if (origins().some((origin) => details.url.startsWith(`${origin}/`))) {
         return callback({ responseHeaders: details.responseHeaders });
       }
 
@@ -102,12 +96,10 @@ export function securePages(app: App, shell: Shell, guests: () => Pick<PanelGues
             "img-src 'self' data: blob: dram: https:; " +
             "font-src 'self' data: dram:; " +
             "connect-src 'self' dram: " +
-            'http://127.0.0.1:18789 http://localhost:18789 ' +
-            'ws://127.0.0.1:18789 ws://localhost:18789 ' +
-            'wss://127.0.0.1:18789 wss://localhost:18789 ' +
+            `${toSources(origins())} ` +
             'https://*.google.com https://www.google.com; ' +
             "frame-src 'self' dram: " +
-            'blob: data: http://127.0.0.1:18789 http://localhost:18789; ' +
+            `blob: data: ${origins().join(' ')}; ` +
             "media-src 'self' data: blob: dram:; " +
             "object-src 'none'; " +
             "frame-ancestors 'none'; " +

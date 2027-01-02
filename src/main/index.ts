@@ -31,6 +31,7 @@ process.on('unhandledRejection', (reason: any, promise) => {
 import { WindowManager } from './window-manager.js';
 import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
 import { serveApp } from './app-protocol.js';
+import { engineOrigins, fillPolicy } from './engine-pages.js';
 import { securePages } from './page-security.js';
 import { startOwnCommands } from './own-commands/start-own-commands.js';
 import { limitPanels } from './panels/panel-guests.js';
@@ -43,7 +44,6 @@ import { AutoUpdater } from './auto-updater.js';
 import { getStateManager } from './state/state-manager.js';
 import { backendRegistry } from './engine/backends/backend-registry.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
-import { getTokenManager } from './token-manager.js';
 
 // Prevent multiple instances
 const gotTheLock = app.requestSingleInstanceLock();
@@ -89,20 +89,20 @@ if (!gotTheLock) {
         themeCss: async (isStart) => {
           if (isStart) await look.themes.endTry();
           return look.themes.css();
-        }
+        },
+        fillPage: (html) => fillPolicy(html, engineOrigins())
       });
-      securePages(app, shell, () => panels.guests);
+      securePages(app, shell, () => panels.guests, engineOrigins);
 
       // 3. System Components
       secureStorage = new SecureStorage();
       await secureStorage.initialize();
 
-      // 3a. Initialize Performance Monitor & Token Manager
+      // 3a. Initialize Performance Monitor
       const perfMonitor = getPerformanceMonitor();
       perfMonitor.startTimer('app:startup');
       perfMonitor.startRecording(10000); // Record every 10 seconds
 
-      getTokenManager(secureStorage);
       console.log('[Main] Token manager initialized');
 
       // 4. Build UI
@@ -148,14 +148,6 @@ if (!gotTheLock) {
             const startupTime = perfMonitor.endTimer('app:startup');
             console.log(`[Main] Engine initialized in ${Math.round(initTime)}ms`);
             console.log(`[Main] Total startup time: ${Math.round(startupTime)}ms`);
-
-            // Save gateway token to secure storage for renderer access
-            const embeddedToken = engine.getEmbeddedToken?.();
-            if (embeddedToken) {
-              const secureStorage = new SecureStorage();
-              await secureStorage.set('gateway.token', embeddedToken);
-              console.log('[Main] Gateway token saved to secure storage');
-            }
 
             // Log performance metrics
             const metrics = perfMonitor.getHealthStatus();
