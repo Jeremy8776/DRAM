@@ -13,6 +13,7 @@ import type { ChatStatus } from '../modules/chat-status.js';
 import { statusOfChat } from '../modules/chat-watch.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
+import { membershipOf, TEAM_EVENT } from '../modules/teams.js';
 import { keepLayout, layoutNow, YOURS_EVENT } from '../modules/yours.js';
 import { add } from './dialog-utils.js';
 
@@ -45,7 +46,7 @@ function addRow(parent: HTMLElement, { id, name, status }: ListedChat): void {
     add(row, 'span', `chat-mark ${status}`).setAttribute('aria-hidden', 'true');
     const words = add(row, 'span', 'chat-row-words');
     add(words, 'span', 'chat-row-name', name).title = name;
-    const about = [STATUS_TEXT[status], engineOf(id)?.name].filter(Boolean).join(' · ');
+    const about = [STATUS_TEXT[status], engineOf(id)?.name, membershipOf(id)?.task ? 'in a team' : ''].filter(Boolean).join(' · ');
     if (about) add(words, 'span', 'chat-row-about', about);
 }
 
@@ -122,7 +123,7 @@ export function initChatList(): void {
         render();
         document.getElementById('btn-chat-list')?.focus();
     });
-    for (const name of ['dram:chat:status', 'dram:chat:changed', 'dram:session:changed']) window.addEventListener(name, render);
+    for (const name of ['dram:chat:status', 'dram:chat:changed', 'dram:session:changed', TEAM_EVENT]) window.addEventListener(name, render);
     document.addEventListener(YOURS_EVENT, render);
     render();
 }

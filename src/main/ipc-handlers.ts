@@ -21,6 +21,7 @@ import { registerChatHandlers } from './ipc/chats.js';
 import { registerCompareHandlers } from './ipc/compare.js';
 import { registerChangesHandlers } from './ipc/changes.js';
 import { registerCheckHandlers } from './ipc/checks.js';
+import { registerTeamHandlers } from './ipc/teams.js';
 import { registerHandoverHandlers } from './ipc/handover.js';
 import { registerModelServerHandlers } from './ipc/model-servers.js';
 import { registerOwnCommandHandlers } from './ipc/own-commands.js';
@@ -59,7 +60,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  const { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees } = registerBackends(stateManager, windowManager, debugLog);
+  const { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, teams, worktrees } = registerBackends(stateManager, windowManager, debugLog);
   const notices = new ChatNotices({
     create: (options) => new Notification(options),
     getSound: () => stateManager.get(CHAT_SOUND_KEY),
@@ -77,6 +78,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerCheckHandlers(ipc, doneChecks, (id) => chats.index.get(id) !== null);
   registerHandoverHandlers(ipc, handovers);
   registerCompareHandlers(ipc, comparisons);
+  registerTeamHandlers(ipc, teams);
   registerModelServerHandlers(ipc, modelServers);
   registerToolHandlers(ipc, tools);
   registerKeyHandlers(ipc, keys);

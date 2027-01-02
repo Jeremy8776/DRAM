@@ -331,7 +331,7 @@
                     </div>
 
                     <!-- Makes the open one of the panels below wider (components/width-handle.ts) -->
-                    <div id="panel-resize" class="width-handle panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="changes-panel tree-panel panel-place"
+                    <div id="panel-resize" class="width-handle panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="changes-panel tree-panel team-panel panel-place"
                         aria-label="Width of the panel" title="Drag to change the width. Double-click to reset it."></div>
 
                     <!-- What a turn changed (components/changes-panel.ts) -->
@@ -341,6 +341,10 @@
                     <!-- Chats that came from each other (components/tree-panel.ts) -->
                     <div id="tree-panel" class="canvas-panel changes-panel tree-panel collapsed" role="region"
                         aria-label="Tree of chats" tabindex="-1"></div>
+
+                    <!-- A team of agents (components/team-panel.ts) -->
+                    <div id="team-panel" class="canvas-panel changes-panel team-panel collapsed" role="region"
+                        aria-label="Team" tabindex="-1"></div>
 
                     <!-- A panel that the user added (components/panel-place.ts) -->
                     <div id="panel-place" class="canvas-panel changes-panel panel-place collapsed" role="region"

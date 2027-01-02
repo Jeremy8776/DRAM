@@ -13,6 +13,7 @@ import { otherSide, sideName } from './pairs.js';
 import { arrange, isShown } from './panes.js';
 import { showRunActivity } from './chat-handler.js';
 import { stopChat } from './socket.js';
+import { isWorker, TEAM_EVENT } from './teams.js';
 import { showTurn } from './turns.js';
 import { escapeHtml } from './utils.js';
 
@@ -50,7 +51,7 @@ export function initTabs() {
         elements.tabsList.addEventListener('drop', handleDrop);
     }
 
-    for (const name of ['dram:chat:changed', 'dram:chat:status']) window.addEventListener(name, renderTabs);
+    for (const name of ['dram:chat:changed', 'dram:chat:status', TEAM_EVENT]) window.addEventListener(name, renderTabs);
     window.dram.chats.onOpen((id) => { void openFromNotice(id); });
     switchTab(state.currentSessionId);
 }
@@ -128,7 +129,7 @@ export function renderTabs() {
 
     const mark = (status) => (status === 'idle' ? ''
         : `<span class="chat-mark ${status}" role="img" aria-label="${STATUS_TEXT[status]}" title="${STATUS_TEXT[status]}"></span>`);
-    elements.tabsList.innerHTML = state.sessions.map((session, index) => `
+    elements.tabsList.innerHTML = state.sessions.map((session, index) => (isWorker(session.id) && !isShown(session.id) ? '' : `
         <div class="chat-tab ${session.id === state.currentSessionId ? 'active' : isShown(session.id) ? 'beside' : ''}" 
              data-id="${escapeHtml(session.id)}"
              data-index="${index}"
@@ -141,7 +142,7 @@ export function renderTabs() {
                 </svg>
             </span>
         </div>
-    `).join('');
+    `)).join('');
 }
 
 let draggedTabIndex = null;

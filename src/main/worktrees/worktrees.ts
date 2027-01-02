@@ -212,6 +212,12 @@ export class Worktrees {
     return this.deps.index.list().filter(({ folder }) => folder && isInside(folderKey(folder), folderKey(root)));
   }
 
+  /** An agent works in this copy now, or where its work would go back to. */
+  isBusy(id: string): boolean {
+    const { root, project } = this.find(id);
+    return this.turnsIn(root).length + this.turnsIn(project).length > 0;
+  }
+
   /** The path in the project, for a path in a copy of it. */
   originOf(file: string): string {
     for (const { root, project } of this.records.values()) {
@@ -262,7 +268,7 @@ export class Worktrees {
   async bringBack(id: string, seen: string): Promise<UndoResult> {
     return this.inTurn(id, async (record, store) => {
       if (!(await fs.stat(record.project).catch(() => null))?.isDirectory()) throw new NoCopies('The folder of the project is gone.');
-      if (this.turnsIn(record.root).length + this.turnsIn(record.project).length > 0) throw new NoCopies(BUSY);
+      if (this.isBusy(id)) throw new NoCopies(BUSY);
       const { work, changes, now } = await this.compare(record, store);
       if (work.seen !== seen || work.files.some(({ state }: ChangedFile) => state === 'later' || state === 'blocked')) throw new NoCopies(MOVED_ON);
       const steps = changes.map(({ path: file, before, after }) => ({ path: file, from: before, to: after }));

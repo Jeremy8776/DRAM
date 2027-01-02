@@ -1,4 +1,5 @@
 import type { KeyOverview } from './keys.js';
+import type { PlannedTask, StartedTeam, Team, TeamMessage, TeamRequest } from './teams.js';
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
@@ -146,6 +147,21 @@ export interface HandoverApi {
 export interface CompareApi {
   /** Starts both agents, and adds two chats in two equal copies of this chat's project. Nothing is sent. */
   start(chatId: string, left: string, right: string): Promise<StartedComparison>;
+}
+
+/** Several agents on one goal. Each change comes back through `onChanged`. */
+export interface TeamsApi {
+  list(): Promise<Team[]>;
+  /** Makes the team's copy of this chat's project, and the chat of the lead. */
+  start(request: TeamRequest): Promise<StartedTeam>;
+  /** The user approved these tasks. */
+  run(teamId: string, tasks: PlannedTask[]): Promise<void>;
+  pause(teamId: string): Promise<void>;
+  goOn(teamId: string): Promise<void>;
+  tryAgain(teamId: string, taskId: string, engineId: string): Promise<void>;
+  accept(teamId: string, taskId: string): Promise<void>;
+  onChanged(callback: (team: Team | { id: string; isGone: true }) => void): Unsubscribe;
+  onMessage(callback: (message: TeamMessage) => void): Unsubscribe;
 }
 
 /** Separate copies of a project. `seen` comes from the last look, and names what the user agreed to. */
@@ -321,6 +337,7 @@ export interface DramBridgeApi {
   checks: ChecksApi;
   handover: HandoverApi;
   compare: CompareApi;
+  teams: TeamsApi;
   worktrees: WorktreesApi;
   tools: ToolsApi;
   keys: KeysApi;

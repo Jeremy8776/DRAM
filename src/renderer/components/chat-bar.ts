@@ -13,6 +13,7 @@ import { humanizeError } from '../modules/errors.js';
 import { otherSide } from '../modules/pairs.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
+import { membershipOf, TEAM_EVENT } from '../modules/teams.js';
 import { isWaiting } from '../modules/turns.js';
 import { addSystemMessage } from '../modules/utils.js';
 import { NO_SANDBOX } from '../modules/worktree-text.js';
@@ -21,6 +22,7 @@ import { showAgents } from './agents-window.js';
 import { showBringBack } from './bring-back.js';
 import { toggleChanges } from './changes-panel.js';
 import { toggleTree } from './tree-panel.js';
+import { toggleTeam } from './team-panel.js';
 import { showCheckDialog } from './check-dialog.js';
 import { showCompare } from './compare-dialog.js';
 import { showChoiceDialog } from './dialog-choice.js';
@@ -33,8 +35,10 @@ import { askToMakeWorktree, mayLeaveWorktree } from './worktree-dialogs.js';
 const STARTED = 'This chat has started. Open a new chat to use another agent or folder.';
 const COMPARED = 'This chat is one side of a comparison, so its agent and folder stay as they are.';
 
+const IN_TEAM = 'This chat is part of a team, so its agent and folder stay as they are.';
+
 /** Why the agent and the folder cannot change, or null. */
-const lockOf = ({ started, pair }: ChatRecord) => (pair ? COMPARED : started ? STARTED : null);
+const lockOf = ({ id, started, pair }: ChatRecord) => (pair ? COMPARED : membershipOf(id) ? IN_TEAM : started ? STARTED : null);
 
 const current = () => state.sessions.find(({ id }) => id === state.currentSessionId);
 const lastPart = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
@@ -168,13 +172,17 @@ function render() {
         done.addEventListener('click', () => showCheckDialog(chat.id));
     }
     const actions = add(bar, 'div', 'chat-bar-actions');
+    const member = membershipOf(chat.id);
+    if (member) addAction(actions, 'team', 'Team', `Show what each agent of this team does.\nGoal: ${member.team.goal.slice(0, 300)}`, () => toggleTeam(chat.id));
+    else if (!chat.pair) addAction(actions, 'start-team', 'Team', 'Split a goal over several agents that work at the same time', async () => (await import('./team-dialog.js')).showTeamDialog(chat.id));
     if (engine?.usesFolder) addAction(actions, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
     if (chat.started || chat.from) addAction(actions, 'tree', 'Tree', 'Show what was asked here, and the chats that came from each other. Jump back to a message, and branch', () => toggleTree(chat.id));
     const { worktree, pair } = chat;
     const isBeside = otherSide(chat.id) !== null;
     if (pair && !isBeside) addAction(actions, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));
     // While both sides are shown, each one has "Keep this one".
-    if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview) {
+    // DRAM brings the work of a worker back to the team by itself.
+    if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview && !member?.task) {
         addAction(actions, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
     }
     if (chat.started && isReview) {
@@ -189,6 +197,7 @@ export function initChatBar() {
     window.addEventListener('dram:session:changed', () => { forgetReasons(); render(); });
     window.addEventListener('dram:chat:changed', render);
     window.addEventListener(CHECK_EVENT, render);
+    window.addEventListener(TEAM_EVENT, render);
     render();
     const problem = getProblem();
     if (problem) addSystemMessage(elements, problem);

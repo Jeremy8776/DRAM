@@ -25,9 +25,11 @@ import { initChatList } from './components/chat-list.js';
 import { initWidthHandles } from './components/width-handle.js';
 import { initChangesPanel } from './components/changes-panel.js';
 import { initTreePanel } from './components/tree-panel.js';
+import { initTeamPanel } from './components/team-panel.js';
 import { initPanelPlace, reopenOwnPanel } from './components/panel-place.js';
 import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
+import { initTeams } from './modules/teams.js';
 import { initCheckRow } from './components/check-row.js';
 import { initCompareHeads } from './components/compare-heads.js';
 import { watchSizes } from './modules/list-end.js';
@@ -214,6 +216,7 @@ async function init() {
     initTabs();
     // Before the watch begins, because a result from before the start is not news.
     await initChecks();
+    await initTeams();
     initChatWatch();
     initQuestionCard();
     initWidthHandles();
@@ -222,6 +225,7 @@ async function init() {
     initChanges();
     initChangesPanel();
     initTreePanel();
+    initTeamPanel();
     initCheckRow();
     initCompareHeads();
     watchSizes(allLists());

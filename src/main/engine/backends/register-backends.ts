@@ -37,6 +37,8 @@ import type { KeyDeps } from '../../ipc/keys.js';
 import type { ToolDeps } from '../../ipc/tools.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
+import { createTeamFile } from '../../teams/team-file.js';
+import { Teams } from '../../teams/teams.js';
 import { Worktrees } from '../../worktrees/worktrees.js';
 import { getDramEngine, killGatewayProcessesOnPort } from '../core.js';
 import { ACP_AGENTS, readAddedAgents } from './acp-agents.js';
@@ -106,7 +108,7 @@ async function askSecret(stateManager, windowManager, name: string, title: strin
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; brain: BrainDeps; keys: KeyDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; brain: BrainDeps; keys: KeyDeps; handovers: Handovers; comparisons: Comparisons; teams: Teams; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -167,10 +169,25 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     run: (command, folder, signal, options) => runCommand(command, folder, signal, env, options),
     readPrints,
     send: (message) => windowManager.sendToRenderer('checks:message', message),
-    tell: (news) => windowManager.sendToRenderer('checks:changed', news),
+    tell: (news) => {
+      windowManager.sendToRenderer('checks:changed', news);
+      teams.noteCheck(news.chatId, news.result?.phase, news.result?.why);
+    },
+    debugLog
+  });
+  const teams = new Teams({
+    index,
+    registry: backendRegistry,
+    worktrees,
+    checks: doneChecks,
+    getDefaultFolder: () => getWorkingFolder(stateManager),
+    file: createTeamFile(path.join(app.getPath('userData'), 'teams.json'), debugLog),
+    send: (message) => windowManager.sendToRenderer('teams:message', message),
+    tell: (news) => windowManager.sendToRenderer('teams:changed', news),
     debugLog
   });
   index.on('removed', ({ id, folder, worktree }) => {
+    teams.forgetChat(id);
     doneChecks.forget(id).catch((err) => debugLog('[Checks] Could not forget a check:', err.message));
     if (folder) turnRecorder.forgetChat(folder, id).catch((err) => debugLog('[Copies] Could not forget a chat:', err.message));
     if (worktree) void worktrees.letGo(worktree.id);
@@ -189,7 +206,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const keyEngines = (isTaker: boolean) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine).takesKeys === isTaker).map((engine) => ({ id: engine.id, name: engine.name, isRunning: engine.isConnected() }));
   const agentKeys = new AgentKeys({ stateManager, secrets: { get: (name) => secureStorage.getSecret(name), names: secretNames }, engines: () => keyEngines(true), ask });
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
-    send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
+    send: (channel, data) => {
+      windowManager.sendToRenderer(channel, data, agent.id);
+      teams.hear(data);
+    },
     askUser: withReviewRules((question, signal) => {
       doneChecks.noteQuestion(question.sessionKey);
       return ask(question, signal);
@@ -205,7 +225,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     nameChat: (chatId, title) => index.nameByEngine(chatId, agent.id, title),
     savedSessions: createSavedSessions(stateManager, agent.id),
     memory: new AgentMemory(path.join(app.getPath('userData'), 'agent-memory', `${agent.id}.json`), debugLog),
-    turnRecorder: worktrees.watch(withChecks(turnRecorder, doneChecks)),
+    turnRecorder: teams.watch(worktrees.watch(withChecks(turnRecorder, doneChecks))),
     env,
     takeKeys: () => agentKeys.take(agent.id),
     hideKeys: (text) => agentKeys.hide(text),
@@ -302,5 +322,5 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     without: (part) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine)[part] !== 'shared').map(({ name }) => name),
     open: (file) => shell.openPath(file)
   };
-  return { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees };
+  return { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, teams, worktrees };
 }

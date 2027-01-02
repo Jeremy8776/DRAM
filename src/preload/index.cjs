@@ -124,6 +124,26 @@ const dramApi = {
         tree: (chatId) => safeInvoke('handover:tree', chatId)
     },
 
+    teams: {
+        list: () => safeInvoke('teams:list'),
+        start: (request) => safeInvoke('teams:start', request),
+        run: (teamId, tasks) => safeInvoke('teams:run', teamId, tasks),
+        pause: (teamId) => safeInvoke('teams:pause', teamId),
+        goOn: (teamId) => safeInvoke('teams:goOn', teamId),
+        tryAgain: (teamId, taskId, engineId) => safeInvoke('teams:tryAgain', teamId, taskId, engineId),
+        accept: (teamId, taskId) => safeInvoke('teams:accept', teamId, taskId),
+        onChanged: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('teams:changed', handler);
+            return () => ipcRenderer.removeListener('teams:changed', handler);
+        },
+        onMessage: (callback) => {
+            const handler = (event, message) => callback(message);
+            ipcRenderer.on('teams:message', handler);
+            return () => ipcRenderer.removeListener('teams:message', handler);
+        }
+    },
+
     compare: {
         start: (chatId, left, right) => safeInvoke('compare:start', chatId, left, right)
     },
