@@ -1,4 +1,7 @@
 /** What a new agent reads about the images of the chat before, at a hand-over. Main writes it, and the interface changes it. Pure. */
+/** What a message shows in place of an image when there are no words with it. */
+export const IMAGE_MARK = '[image]';
+
 const BEFORE = 'The user sent images in the chat before.';
 
 /** `attached` is how many of them go along. */

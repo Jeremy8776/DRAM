@@ -2,7 +2,7 @@ import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress
 import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
 import type { AgentChatList, ChatEngine, ChatMatch, ChatMessage, ChatNews, ChatRecord, StartedComparison } from './chat.js';
-import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
+import type { Brief, ChatTree, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
@@ -132,10 +132,12 @@ export interface ChecksApi {
 
 /** Moves the work of a chat to a new one. */
 export interface HandoverApi {
-  /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. */
-  build(chatId: string, kind: HandoverKind): Promise<Brief>;
+  /** Makes what the new agent is told, from DRAM's own record. Nothing is sent. `at` is the number of turns to tell. */
+  build(chatId: string, kind: HandoverKind, at?: number): Promise<Brief>;
   /** Starts the agent and adds the new chat, which is empty. Returns its id. */
   start(chatId: string, kind: HandoverKind, engineId: string, options: HandoverOptions): Promise<string>;
+  /** This chat with all that it came from, and all that came from those. */
+  tree(chatId: string): Promise<ChatTree>;
 }
 
 export interface CompareApi {

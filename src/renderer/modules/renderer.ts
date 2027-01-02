@@ -14,6 +14,7 @@ import { renderMarkdown } from './markdown.js';
 import { noticeHtml, noticeTone } from './notice-text.js';
 import { announceActivity } from './chat-activity.js';
 import { rememberChat } from './chats.js';
+import { drawTold, makeBranchButton } from './branches.js';
 import { readPictures } from './saved-images.js';
 import { engineOf } from './chat-engines.js';
 import { goToEnd, keepEnd } from './list-end.js';
@@ -38,8 +39,8 @@ function speakerLabel(msg) {
 }
 
 /** What an agent proposes, for the memory or as a skill, has rows of its own. `displayedContent` is for a voice that is behind. */
-function shownText({ role, displayedContent, content }) {
-    const text = (typeof displayedContent === 'string' ? displayedContent : content) || '';
+function shownText({ role, displayedContent, content, meta }) {
+    const text = (typeof displayedContent === 'string' ? displayedContent : meta?.asked ?? content) || '';
     return role === 'assistant' ? splitProposals(text).text : text;
 }
 
@@ -89,6 +90,9 @@ export function renderMessage(msg) {
     if (msg.usage) updateMessageCost(msg, msg.usage);
     updateChangesButton(msg);
     updateRecord(msg);
+    drawTold(div, msg);
+    const branch = makeBranchButton(msg, chatOf(msg));
+    if (branch) div.querySelector('.message-meta')?.append(branch);
     if (!images && msg.meta?.imageFiles?.length) void drawSavedImages(msg, div);
 }
 

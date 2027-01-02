@@ -156,7 +156,7 @@ test('a new chat works in the same folder, and its agent gets the text word for 
     const { text } = await handovers.build('a', 'continue');
     const id = await handovers.start('a', 'continue', 'two');
     const { title, engineId, started, from, folder: where } = index.get(id);
-    assert.deepEqual({ title, engineId, started, from, where }, { title: 'Doors', engineId: 'two', started: false, from: { chatId: 'a', kind: 'continue' }, where: folder });
+    assert.deepEqual({ title, engineId, started, from, where }, { title: 'Doors', engineId: 'two', started: false, from: { chatId: 'a', kind: 'continue', at: 1 }, where: folder });
     assert.deepEqual(JSON.parse(await send(id, text)), [{ type: 'text', text }]);
 });
 

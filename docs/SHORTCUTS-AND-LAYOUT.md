@@ -23,7 +23,7 @@ one, the other one has none.
 
 | Group | Names |
 | --- | --- |
-| Chat | `new-chat`, `close-chat`, `next-chat`, `previous-chat`, `saved-chats`, `write-message`, `stop-answer`, `remember`, `make-skill`, `attach-file`, `show-changes`, `canvas-comment`, `set-check`, `compare`, `hand-over`, `bring-back` |
+| Chat | `new-chat`, `close-chat`, `next-chat`, `previous-chat`, `saved-chats`, `write-message`, `stop-answer`, `remember`, `make-skill`, `attach-file`, `show-changes`, `show-tree`, `canvas-comment`, `set-check`, `compare`, `hand-over`, `bring-back` |
 | Go to | `show-chat`, `show-usage`, `show-memory`, `show-settings`, `show-agents`, `chat-list`, `canvas`, `voice` |
 | Look | `larger`, `smaller`, `normal-size`, `reset-theme` |
 | DRAM | `commands`, `safe-mode`, `leave-safe-mode` |

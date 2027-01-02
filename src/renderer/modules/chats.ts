@@ -40,9 +40,9 @@ function toSession({ id, title, engineId, folder, started, from, worktree, pair,
     };
 }
 
-const fromSaved = ({ role, content, failed, parts, changes, byDram, images, imageFiles, usage }: ChatMessage) => ({
+const fromSaved = ({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage }: ChatMessage) => ({
     id: crypto.randomUUID(), role, content: imageFiles?.length && content === IMAGE_MARK ? '' : content, parts, changes, usage, streaming: false,
-    meta: { failed, byDram, savedImages: images, imageFiles }
+    meta: { failed, byDram, asked, savedImages: images, imageFiles }
 });
 
 async function open(chat: ChatRecord) {
@@ -152,6 +152,7 @@ const toSaved = ({ role, content, meta, parts, changes, usage }: any): ChatMessa
     ...(countImages(meta) ? { images: countImages(meta) } : {}),
     ...(meta?.imageFiles?.length ? { imageFiles: meta.imageFiles } : {}),
     ...(meta?.byDram ? { byDram: meta.byDram } : {}),
+    ...(meta?.asked !== undefined ? { asked: meta.asked } : {}),
     ...(meta?.failed ? { failed: true } : {}),
     ...(hasWork(parts) ? { parts } : {}),
     ...(changes ? { changes } : {}),

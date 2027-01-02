@@ -52,6 +52,8 @@ export interface ChatMessage {
   changes?: ReplyChanges;
   /** DRAM made this message of the user: the failure of a check, or what a new agent is told at a hand-over. */
   byDram?: 'check' | 'brief';
+  /** The user's own words in a message that DRAM made, at a branch. The rest of `content` is what the agent was told first. */
+  asked?: string;
   /** How many images went with it. */
   images?: number;
   /** The names of the images that DRAM keeps. Fewer than `images` when one could not be saved. */

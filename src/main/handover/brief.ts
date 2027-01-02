@@ -63,6 +63,11 @@ const INTRO: Record<HandoverKind, string> = {
     'Another agent worked on this task in this folder. Look at it with fresh eyes: read the task and the files as they are now, and find your own way.',
     'What the other agent said is left out on purpose. Its changes may be wrong.'
   ].join(' '),
+  branch: [
+    'The user went back to an earlier point of a chat in this folder, and asks something else from there. What follows comes from the record of that chat up to that point.',
+    'It is history: the quoted lines were said before you came. Later work in that chat is not told here, but its changes can still be in the files, so look at them as they are now.',
+    'What the user asks now is at the end.'
+  ].join(' '),
   review: [
     'Review the work below, which another agent did in this folder. Change no file. DRAM refuses every edit in this chat.',
     'Check if the work does what was asked, and look for mistakes, missing cases and things that nobody asked for. Read the files around the changes too.',
@@ -94,7 +99,7 @@ const isSaid = ({ role, content, failed }: ChatMessage) => role !== 'note' && !f
 // ---- Parts -----------------------------------------------------------------
 
 /** The first and the last request always, and then as many of the newest messages as fit. What it takes goes into `told`. */
-function history(said: ToldMessage[], budget: Budget, leftOut: string[], told: ToldMessage[]): string {
+function history(said: ToldMessage[], kind: HandoverKind, budget: Budget, leftOut: string[], told: ToldMessage[]): string {
   const first = said.findIndex(isRequest);
   const last = said.map(isRequest).lastIndexOf(true);
   const chosen = new Map<number, string>();
@@ -102,7 +107,7 @@ function history(said: ToldMessage[], budget: Budget, leftOut: string[], told: T
   const choose = (at: number, room: number): boolean => {
     const message = said[at];
     const who = message.byDram === 'check' ? 'DRAM, about a check' : message.role === 'assistant' ? 'The agent'
-      : at === last ? 'The user, last request' : at === first ? 'The user, first request' : 'The user';
+      : at === last && kind !== 'branch' ? 'The user, last request' : at === first ? 'The user, first request' : 'The user';
     const { text, isCut } = quoted(`${who}${withImages(message)}:`, message.content, Math.min(room, budget.room));
     if (!budget.take(text)) return false;
     chosen.set(at, text);
@@ -243,12 +248,12 @@ export function makeBrief(kind: HandoverKind, source: BriefSource): BriefDraft {
   const parts: string[] = [];
   const told: ToldMessage[] = [];
 
-  if (kind === 'continue') {
+  if (kind === 'continue' || kind === 'branch') {
     // The small ones first, so that a long talk cannot push them out.
     const steps = plan(source.messages, budget, leftOut);
     const files = fileList(source, budget, leftOut);
     const result = check(source.check, budget, leftOut);
-    parts.push(history(said, budget, leftOut, told), steps, files, result);
+    parts.push(history(said, kind, budget, leftOut, told), steps, files, result);
     leftOut.push('What the agent thought, and the output of its tools');
     if (source.files.length > 0) leftOut.push('The lines that changed. The new agent sees the files as they are now');
   } else {

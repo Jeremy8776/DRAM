@@ -23,6 +23,7 @@ import { initChatBar } from './components/chat-bar.js';
 import { initChatList } from './components/chat-list.js';
 import { initWidthHandles } from './components/width-handle.js';
 import { initChangesPanel } from './components/changes-panel.js';
+import { initTreePanel } from './components/tree-panel.js';
 import { initPanelPlace, reopenOwnPanel } from './components/panel-place.js';
 import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
@@ -245,6 +246,7 @@ async function init() {
     initChatBar();
     initChanges();
     initChangesPanel();
+    initTreePanel();
     initCheckRow();
     initCompareHeads();
     watchSizes(allLists());

@@ -35,14 +35,15 @@ function readUsage(value: any): ReplyUsage | null {
 }
 
 /** Only what belongs in the file. */
-function keep({ role, content, failed, parts, changes, byDram, images, imageFiles, usage }: ChatMessage): ChatMessage {
+function keep({ role, content, failed, parts, changes, byDram, asked, images, imageFiles, usage }: ChatMessage): ChatMessage {
   const known = readParts(parts);
   const changed = readChanges(changes);
   const names = Array.isArray(imageFiles) ? imageFiles.filter(isImageName) : [];
   const used = readUsage(usage);
   return {
     role, content, ...(failed ? { failed: true } : {}), ...(hasWork(known) ? { parts: known } : {}), ...(changed ? { changes: changed } : {}),
-    ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(Number.isInteger(images) && images! > 0 ? { images } : {}),
+    ...(byDram === 'check' || byDram === 'brief' ? { byDram } : {}), ...(typeof asked === 'string' ? { asked } : {}),
+    ...(Number.isInteger(images) && images! > 0 ? { images } : {}),
     ...(names.length > 0 ? { imageFiles: names } : {}), ...(used ? { usage: used } : {})
   };
 }

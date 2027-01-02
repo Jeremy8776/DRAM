@@ -20,6 +20,7 @@ import { forgetReasons, isMaking, whyNoWorktree } from '../modules/worktrees.js'
 import { showAgents } from './agents-window.js';
 import { showBringBack } from './bring-back.js';
 import { toggleChanges } from './changes-panel.js';
+import { toggleTree } from './tree-panel.js';
 import { showCheckDialog } from './check-dialog.js';
 import { showCompare } from './compare-dialog.js';
 import { showChoiceDialog } from './dialog-choice.js';
@@ -168,6 +169,7 @@ function render() {
     }
     const actions = add(bar, 'div', 'chat-bar-actions');
     if (engine?.usesFolder) addAction(actions, 'changes', 'Changes', 'Show what each turn changed in the folder, and undo it', () => toggleChanges(chat.id));
+    if (chat.started || chat.from) addAction(actions, 'tree', 'Tree', 'Show what was asked here, and the chats that came from each other. Jump back to a message, and branch', () => toggleTree(chat.id));
     const { worktree, pair } = chat;
     const isBeside = otherSide(chat.id) !== null;
     if (pair && !isBeside) addAction(actions, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));

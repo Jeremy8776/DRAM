@@ -7,8 +7,7 @@
  */
 const api = () => window.dram?.chats;
 
-/** What a message shows in place of an image when there are no words with it. */
-export const IMAGE_MARK = '[image]';
+export { IMAGE_MARK } from '../../shared/image-words.js';
 
 const ALT = 'Image in this message';
 

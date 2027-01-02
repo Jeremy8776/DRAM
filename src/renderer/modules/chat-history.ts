@@ -22,7 +22,7 @@ export function expectHistory() {
 }
 
 /** What DRAM knows about a message beyond its words. */
-const hasRecord = ({ role, parts, changes, usage, meta }: any) => (role === 'assistant' && Boolean(hasWork(parts) || changes || usage)) || countImages(meta) > 0;
+const hasRecord = ({ role, parts, changes, usage, meta }: any) => (role === 'assistant' && Boolean(hasWork(parts) || changes || usage)) || Boolean(meta?.byDram) || countImages(meta) > 0;
 
 /** Takes the record of the message with these words, so that the same words later get the next one. */
 function takeRecord(role: string, text: string, withRecord: any[]): any {
@@ -37,8 +37,11 @@ function takeRecord(role: string, text: string, withRecord: any[]): any {
  */
 function recordOf(role: string, text: string, parts: MessagePart[], images: string[], withRecord: any[]): { parts?: MessagePart[]; changes?: ReplyChanges; usage?: ReplyUsage; meta: any } {
     const known = takeRecord(role, text, withRecord);
-    const { savedImages, imageFiles, images: shown } = known?.meta ?? {};
-    const meta = images.length > 0 ? { images } : countImages(known?.meta) > 0 ? { savedImages, imageFiles, images: shown } : {};
+    const { savedImages, imageFiles, images: shown, byDram, asked } = known?.meta ?? {};
+    const meta = {
+        ...(byDram ? { byDram, asked } : {}),
+        ...(images.length > 0 ? { images } : countImages(known?.meta) > 0 ? { savedImages, imageFiles, images: shown } : {})
+    };
     if (role !== 'assistant') return { meta };
     return { parts: hasWork(parts) || !known ? parts : known.parts, changes: known?.changes, usage: known?.usage, meta };
 }

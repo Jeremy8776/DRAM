@@ -323,12 +323,12 @@ export class TurnRecorder {
    * From before the first turn of these chats until now, so that an undo and later edits count too. All of them work in
    * the folder of the last one. Files that no turn changed are left out.
    */
-  async workOf(chatIds: string[]): Promise<Work> {
+  async workOf(chatIds: string[], without: string[] = []): Promise<Work> {
     if (!this.deps.isOn()) throw new NoCopies(OFF);
     const store = await this.storeOf(chatIds.at(-1)!);
     const now = await this.take(store);
     return store.inTurn(async () => {
-      const turns = (await readTurns(store.place)).filter(({ chatId }) => chatIds.includes(chatId));
+      const turns = (await readTurns(store.place)).filter(({ id, chatId }) => chatIds.includes(chatId) && !without.includes(id));
       if (turns.length === 0) return { turnIds: [], files: [], unread: 0, notCopied: [] };
       const touched = new Set<string>();
       for (const { before, after } of turns) for (const { path: file } of await store.changes(before, after)) touched.add(file);

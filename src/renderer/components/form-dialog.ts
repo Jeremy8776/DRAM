@@ -28,7 +28,8 @@ export interface FormDialog {
     open(action: string, first: HTMLElement, onClose: () => void): { next: HTMLButtonElement; say(text: string, tone?: '' | 'bad'): void };
 }
 
-export function createFormDialog(title: string, about: string): FormDialog {
+/** With `isKept`, a press beside the dialog does not close it, because that would lose what the user wrote. */
+export function createFormDialog(title: string, about: string, { isKept = false } = {}): FormDialog {
     closeDialog();
     const overlay = createDialogOverlay();
     const box = add(overlay, 'div', 'dialog-box dialog-choice');
@@ -53,7 +54,7 @@ export function createFormDialog(title: string, about: string): FormDialog {
             next.type = 'submit';
 
             const opener = document.activeElement as HTMLElement | null;
-            overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) closeDialog(); });
+            overlay.addEventListener('mousedown', (event) => { if (event.target === overlay && !isKept) closeDialog(); });
             const handleEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDialog(); };
             document.addEventListener('keydown', handleEscape);
             ensureDialogAnimations();
