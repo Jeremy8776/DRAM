@@ -3,12 +3,12 @@
  * never starts anything.
  *
  * The registry names a package or a download, not the command a user ends up with:
- * - npm: the installed package itself names its command, so a match is certain.
+ * - npm and pnpm: the installed package itself names its command, so a match is certain.
  * - Everything else: a program on the PATH with the expected name. Another product can have the same
  *   name, so show the user the full path before running it.
  *
- * shortcut: npm's own global folder only. Packages installed globally with pnpm, bun, yarn or volta
- * live elsewhere and show as not installed. Add their folders when a user needs one.
+ * shortcut: the global folders of npm and pnpm 10 only. Packages installed globally with bun, yarn or volta
+ * live elsewhere and show as not installed. Add their folders once they are checked on a real install.
  */
 import fs from 'fs/promises';
 import path from 'path';
@@ -26,6 +26,8 @@ export interface InstalledAgent {
 }
 
 const PLAIN_NAME = /^[\w+-][\w.+-]*$/;
+/** The end of a download's program name that says what computer it is for, such as `-windows-x64-baseline`. */
+const PLATFORM = /[-_](windows|win32|win|darwin|macos|linux)[-_](x64|x86_64|amd64|arm64|aarch64)([-_](baseline|musl))?$/i;
 
 /** The command npx would run for a package, by npx's own rules. */
 function commandOf(manifest: any, packageName: string): string | null {
@@ -50,31 +52,50 @@ export async function findPackageProgram(modules: string, packageName: string, c
   }
 }
 
+/** Where the packages can be whose commands are in this folder of the PATH. */
+const modulesOf = (folder: string): string[] => [
+  // npm puts commands beside `node_modules` on Windows, and in `bin` beside `lib` elsewhere.
+  process.platform === 'win32' ? path.join(folder, 'node_modules') : path.join(folder, '..', 'lib', 'node_modules'),
+  // pnpm 10 puts commands in its home folder. The 5 is the version of its layout, not of pnpm.
+  path.join(folder, 'global', '5', 'node_modules')
+];
+
 async function findNpmProgram(packageName: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   for (const folder of pathFolders(env)) {
-    // npm puts commands beside `node_modules` on Windows, and in `bin` beside `lib` elsewhere.
-    const modules = process.platform === 'win32' ? path.join(folder, 'node_modules') : path.join(folder, '..', 'lib', 'node_modules');
-    const program = await findPackageProgram(modules, packageName, folder);
-    if (program) return program;
+    for (const modules of modulesOf(folder)) {
+      const program = await findPackageProgram(modules, packageName, folder);
+      if (program) return program;
+    }
   }
   return null;
 }
 
-async function findSource(source: AgentSource, env: NodeJS.ProcessEnv): Promise<InstalledAgent | null> {
+/**
+ * What the program of a download can be called once it is installed. People drop the platform from the name,
+ * so the short name counts too, but only when it is part of the agent's own id: `cli` could be anything.
+ */
+export function namesOf(cmd: string, agentId: string): string[] {
+  const name = cmd.split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|com)$/i, '');
+  const short = name.replace(PLATFORM, '');
+  return short !== name && short.length > 2 && agentId.toLowerCase().includes(short.toLowerCase()) ? [name, short] : [name];
+}
+
+async function findSource(source: AgentSource, agentId: string, env: NodeJS.ProcessEnv): Promise<InstalledAgent | null> {
   const { args, env: agentEnv } = source;
   if (source.kind === 'npx') {
     const program = await findNpmProgram(source.package.replace(/(?!^)@.*$/, ''), env);
     return program && { program, args, env: agentEnv, match: 'package' };
   }
-  const name = source.kind === 'binary'
-    ? source.cmd.split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|com)$/i, '')
-    : source.package.replace(/(==|@).*$/, '');
-  const program = await findProgram(name, env);
-  return program && { program, args, env: agentEnv, match: 'name' };
+  const names = source.kind === 'binary' ? namesOf(source.cmd, agentId) : [source.package.replace(/(==|@).*$/, '')];
+  for (const name of names) {
+    const program = await findProgram(name, env);
+    if (program) return { program, args, env: agentEnv, match: 'name' };
+  }
+  return null;
 }
 
 /** The installed program, or null. A certain match wins over a matching name. */
 export async function findInstalled(agent: RegistryAgent, env: NodeJS.ProcessEnv): Promise<InstalledAgent | null> {
-  const found = (await Promise.all(agent.sources.map((source) => findSource(source, env)))).filter(Boolean);
+  const found = (await Promise.all(agent.sources.map((source) => findSource(source, agent.id, env)))).filter(Boolean);
   return found.find(({ match }) => match === 'package') ?? found[0] ?? null;
 }

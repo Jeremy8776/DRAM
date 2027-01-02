@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { findInstalled } from '../runtime/main/engine/backends/acp-installed.js';
+import { findInstalled, namesOf } from '../runtime/main/engine/backends/acp-installed.js';
 import { listAgentOffers, REGISTRY_URL } from '../runtime/main/engine/backends/acp-registry.js';
 import { parseRegistry, registryPlatform } from '../runtime/main/engine/backends/acp-registry-format.js';
 
@@ -155,6 +155,32 @@ test('an npm agent is installed when its package is, whatever its command is cal
     const program = path.join(folder, IS_WINDOWS ? 'smp.cmd' : 'smp');
     const env = { PATH: [empty, folder].join(path.delimiter) };
     assert.deepEqual(await findInstalled(agent, env), { program, args: ['--acp'], env: { A: '1' }, match: 'package' });
+});
+
+test('a package from pnpm is found too, in the folders that pnpm 10 makes', async (t) => {
+    const home = await tempFolder(t);
+    const modules = path.join(home, 'global', '5', 'node_modules', '@scope', 'sample');
+    await fs.mkdir(modules, { recursive: true });
+    await fs.writeFile(path.join(modules, 'package.json'), JSON.stringify({ name: '@scope/sample', bin: { smp: 'cli.js' } }));
+    const agent = agentWith({ npx: { package: '@scope/sample' } });
+    assert.equal(await findInstalled(agent, { PATH: home }), null, 'a package without its command cannot be started');
+    const program = await addProgram(home, 'smp');
+    assert.deepEqual(await findInstalled(agent, { PATH: home }), { program, args: [], env: {}, match: 'package' });
+});
+
+test('a download whose name has the platform is found by its short name', async (t) => {
+    assert.deepEqual(namesOf('./duo-windows-x64-baseline.exe', 'gitlab-duo'), ['duo-windows-x64-baseline', 'duo']);
+    assert.deepEqual(namesOf('./pool-darwin-arm64', 'poolside'), ['pool-darwin-arm64', 'pool']);
+    assert.deepEqual(namesOf('.\\sigit-win-amd64.exe', 'sigit'), ['sigit-win-amd64', 'sigit']);
+    assert.deepEqual(namesOf('./cli_windows_x64.exe', 'antigravity-acp'), ['cli_windows_x64'], 'a word that fits any product');
+    assert.deepEqual(namesOf('dist/vibe-acp', 'mistral-vibe'), ['vibe-acp']);
+
+    const folder = await tempFolder(t);
+    const agent = agentWith({ binary: { [HERE]: { archive: 'https://example.com/a.zip', cmd: './sample-linux-x64', args: [] } } });
+    const short = await addProgram(folder, 'sample');
+    assert.deepEqual([(await findInstalled(agent, { PATH: folder })).program, (await findInstalled(agent, { PATH: folder })).match], [short, 'name']);
+    const whole = await addProgram(folder, 'sample-linux-x64');
+    assert.equal((await findInstalled(agent, { PATH: folder })).program, whole, 'the exact name comes first');
 });
 
 test('the command of a package is chosen as npx chooses it', async (t) => {
