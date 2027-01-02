@@ -14,6 +14,8 @@ import { Skills } from '../../brain/skills.js';
 import { isSecretName } from '../../brain/tool-server-list.js';
 import { ToolServerFile } from '../../brain/tool-server-file.js';
 import { ToolTests } from '../../brain/tool-server-test.js';
+import { AgentKeys } from '../../brain/agent-keys.js';
+import type { PermissionQuestion } from './acp-permission.js';
 import { createToolServers } from '../../brain/tool-servers.js';
 import { TurnRecorder } from '../../checkpoints/turn-recorder.js';
 import { ChatIndex, importChats } from '../../chats/chat-index.js';
@@ -30,6 +32,7 @@ import { withReviewRules } from '../../handover/review-rules.js';
 import { STILL_MAKING } from '../../ipc/chats.js';
 import type { ChatDeps } from '../../ipc/chats.js';
 import type { BrainDeps } from '../../ipc/brain.js';
+import type { KeyDeps } from '../../ipc/keys.js';
 import type { ToolDeps } from '../../ipc/tools.js';
 import { setupConfigSync } from '../../state/config-sync.js';
 import { requestUiPrompt } from '../../ui-prompt.js';
@@ -101,14 +104,14 @@ async function askSecret(stateManager, windowManager, name: string, title: strin
     kind: 'secret',
     sessionKey,
     title,
-    message: `Type the value of ${name}. DRAM keeps it encrypted on this computer, and gives it to an agent together with the tool servers that need it.`,
+    message: `Type the value of ${name}. DRAM keeps it encrypted on this computer. An agent gets it only with a tool server that needs it, or after you gave the key to that agent.`,
     confirmText: 'Save'
   }, signal).catch(() => null);
   const value = typeof answer?.value === 'string' && !answer.cancelled ? answer.value.trim() : '';
   return value && await secureStorage.setSecret(name, value) ? value : null;
 }
 
-export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; brain: BrainDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
+export function registerBackends(stateManager, windowManager, debugLog): { chats: ChatDeps; library: AgentLibrary; modelServers: ModelServerLibrary; turnRecorder: TurnRecorder; doneChecks: DoneChecks; tools: ToolDeps; brain: BrainDeps; keys: KeyDeps; handovers: Handovers; comparisons: Comparisons; worktrees: Worktrees } {
   const chatFolder = path.join(app.getPath('userData'), 'chats');
   const index = new ChatIndex(path.join(chatFolder, 'index.json'));
   backendRegistry.registerEngine(new OpenClawBackend(
@@ -182,12 +185,19 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     void turnRecorder.cleanUp();
     void worktrees.cleanUp();
   }, CLEAN_UP_AFTER_MS).unref();
+  const ask = async (question: PermissionQuestion, signal?: AbortSignal): Promise<string | null> => {
+    const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
+    return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
+  };
+  const { secureStorage } = stateManager;
+  const secretNames = () => secureStorage.secretNames().filter(isSecretName);
+  const keyEngines = (isTaker: boolean) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine).takesKeys === isTaker).map((engine) => ({ id: engine.id, name: engine.name, isRunning: engine.isConnected() }));
+  const agentKeys = new AgentKeys({ stateManager, secrets: { get: (name) => secureStorage.getSecret(name), names: secretNames }, engines: () => keyEngines(true), ask });
   const createEngine = (agent: AcpAgent) => new AcpBackend(agent, {
     send: (channel, data) => windowManager.sendToRenderer(channel, data, agent.id),
-    askUser: withReviewRules(async (question, signal) => {
+    askUser: withReviewRules((question, signal) => {
       doneChecks.noteQuestion(question.sessionKey);
-      const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
-      return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
+      return ask(question, signal);
     }, {
       isReview: (chatId) => index.get(chatId)?.from?.kind === 'review',
       tell: (chatId, text) => windowManager.sendToRenderer('socket:data', noteFrame(chatId, text), agent.id)
@@ -202,6 +212,8 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     memory: new AgentMemory(path.join(app.getPath('userData'), 'agent-memory', `${agent.id}.json`), debugLog),
     turnRecorder: worktrees.watch(withChecks(turnRecorder, doneChecks)),
     env,
+    takeKeys: () => agentKeys.take(agent.id),
+    hideKeys: (text) => agentKeys.hide(text),
     version: app.getVersion(),
     debugLog
   });
@@ -210,6 +222,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
   const library = new AgentLibrary({
     engines: backendRegistry,
     createEngine,
+    beforeRemove: (engineId) => agentKeys.forgetAgent(engineId),
     saved: { get: getAddedAgents, set: (agents) => stateManager.set(ADDED_AGENTS_KEY, agents) },
     programsFolder: path.join(app.getPath('userData'), 'agent-programs'),
     cacheFile: path.join(app.getPath('userData'), 'agent-registry.json'),
@@ -258,11 +271,10 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     worktrees,
     moving
   };
-  const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => toolServers.hide(text) });
+  const handovers = new Handovers({ ...chats, recorder: turnRecorder, checks: doneChecks, hide: (text) => agentKeys.hide(toolServers.hide(text)) });
   const comparisons = new Comparisons({ ...chats, worktrees, checks: doneChecks });
-  const { secureStorage } = stateManager;
   const secrets = {
-    names: () => secureStorage.secretNames().filter(isSecretName),
+    names: secretNames,
     canKeep: () => secureStorage.isEncryptionAvailable(),
     set: (name: string, value: string) => secureStorage.setSecret(name, value),
     replace: async (name: string) => await askSecret(stateManager, windowManager, name, `Secret ${name}`) !== null,
@@ -272,11 +284,16 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     open: (file) => shell.openPath(file),
     servers: toolServers,
     list: new ToolServerFile({ file: toolFile, askAgain: (name) => toolServers.askAgain(name), secrets }),
-    tests: new ToolTests(toolServers, async (question, signal) => {
-      const answer = await requestUiPrompt(windowManager, { ...question, kind: 'choice' }, signal);
-      return typeof answer.value === 'string' && !answer.cancelled ? answer.value : null;
-    }, { version: app.getVersion(), env, folder: os.homedir(), hide: (text) => toolServers.hide(text), debugLog }),
-    secrets
+    tests: new ToolTests(toolServers, ask, { version: app.getVersion(), env, folder: os.homedir(), hide: (text) => toolServers.hide(text), debugLog }),
+    canKeepSecrets: secrets.canKeep
+  };
+  const keys: KeyDeps = {
+    secrets,
+    servers: toolServers,
+    agentKeys,
+    agents: () => keyEngines(true).map(({ id, name }) => ({ id, name })),
+    others: () => keyEngines(false).map(({ name }) => name),
+    restart: (engineId) => backendRegistry.restartEngine(engineId)
   };
   const brain: BrainDeps = {
     rules,
@@ -285,5 +302,5 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     without: (part) => backendRegistry.getRegisteredEngines().filter((engine) => capabilitiesOf(engine)[part] !== 'shared').map(({ name }) => name),
     open: (file) => shell.openPath(file)
   };
-  return { chats, library, modelServers, tools, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees };
+  return { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees };
 }

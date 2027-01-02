@@ -6,11 +6,13 @@ import { app, BrowserWindow, ipcMain, protocol } from 'electron';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { serveApp } from '../../runtime/main/app-protocol.js';
+import { AgentKeys } from '../../runtime/main/brain/agent-keys.js';
 import { Memory } from '../../runtime/main/brain/memory.js';
 import { Rules } from '../../runtime/main/brain/rules.js';
 import { Skills } from '../../runtime/main/brain/skills.js';
 import { createIpcOrchestrator } from '../../runtime/main/ipc-sender.js';
 import { registerBrainHandlers } from '../../runtime/main/ipc/brain.js';
+import { registerKeyHandlers } from '../../runtime/main/ipc/keys.js';
 
 const root = process.argv.at(-1);
 const runtime = path.resolve(import.meta.dirname, '../../runtime');
@@ -41,6 +43,7 @@ setupSettingsListeners((target, event, run) => target?.addEventListener(event, r
 addMessageTo('a', 'assistant', 'It is done.\\n\\n[memory] You write dates as dd/mm/yyyy.\\n\\n\`\`\`\`skill\\n---\\nname: write-notes\\ndescription: Writes release notes.\\n---\\n1. Look at <b>the log</b>.\\n\`\`\`\`');
 const shown = (selector) => [...document.querySelectorAll(selector)].filter((each) => each.offsetParent);
 window.seen = () => ({
+  keys: [...document.querySelectorAll('#key-list li')].map((each) => each.innerText.split('\\n').map((text) => text.trim()).filter(Boolean)), typed: [...document.querySelectorAll('input[type=password]')].map(({ value }) => value).join(''),
   page: shown('.settings-tab-content').map(({ id }) => id), title: document.getElementById('dashboard-title').textContent,
   marked: [...document.querySelectorAll('.nav-item.active')].map(({ id }) => id), heads: shown('.settings-tab-content h2').map((each) => each.textContent),
   memory: document.getElementById('memory-state').textContent, reply: document.querySelector('.message-content').textContent.trim(), rows: [...document.querySelectorAll('.memory-rows .memory-row')].map((each) => each.innerText.split('\\n').map((text) => text.trim()).filter(Boolean)),
@@ -64,6 +67,12 @@ async function start() {
   registerBrainHandlers(ipc, {
     rules: new Rules(path.join(folder, 'AGENTS.md')), skills: new Skills({ places: [{ id: 'dram', folder: path.join(folder, 'skills') }], settings }), memory,
     without: () => [], open: async (file) => { opened.push(path.relative(root, file).replaceAll(path.sep, '/')); return ''; }
+  });
+  const values = {};
+  const secrets = { get: (name) => values[name] ?? null, names: () => Object.keys(values), canKeep: () => true, set: async (name, value) => { values[name] = value; return true; }, replace: async () => true, forget: async (name) => delete values[name] };
+  const agentKeys = new AgentKeys({ stateManager: settings, secrets, engines: () => [{ id: 'one', name: 'One', isRunning: false }], ask: async () => 'give' });
+  registerKeyHandlers(ipc, {
+    secrets, agentKeys, servers: { describe: async () => ({ usedSecrets: {} }) }, agents: () => [{ id: 'one', name: 'One' }], others: () => ['Gate'], restart: async () => {}
   });
   const window = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(runtime, 'preload/index.cjs') } });
   const problems = [];
@@ -101,6 +110,19 @@ async function start() {
   await page("document.querySelector('[role=dialog] input').value = 'I like tea'; document.querySelector('[role=dialog] form').requestSubmit(); 0");
   await step('typed', ({ dialog }) => dialog === null);
   result.fileAtLast = readFileSync(memory.file, 'utf8');
+
+  await press('#btn-add-key');
+  await step('keyForm', ({ dialog }) => dialog === 'Add a key');
+  await page("document.querySelectorAll('[role=dialog] input').forEach((each, i) => { each.value = ['MAPS', 'made-up-key-0001'][i]; }); document.querySelector('[role=dialog] form').requestSubmit(); 0");
+  await step('keySaved', ({ keys }) => keys[0]?.[0] === 'MAPS');
+  await press('#key-list button');
+  await step('giving', ({ dialog }) => dialog === 'Give MAPS to an agent');
+  await page("document.querySelectorAll('[role=dialog] input')[0].value = 'MAPS_API_KEY'; document.querySelector('[role=dialog] form').requestSubmit(); 0");
+  await step('given', ({ keys }) => keys.length === 2);
+  result.gets = agentKeys.take('one');
+  result.isShown = await page("document.documentElement.outerHTML.includes('made-up')");
+  await press('#key-list li:nth-child(2) button');
+  await step('takenBack', ({ keys }) => keys.length === 1);
 
   await press('#btn-show-settings');
   await step('settings', ({ page: open }) => open[0] === 'tab-workspace');

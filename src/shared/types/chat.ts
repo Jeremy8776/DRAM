@@ -113,6 +113,8 @@ export interface EngineCapabilities {
   readsImages: boolean | null;
   /** It can be held to reading: DRAM answers each of its requests to change a file, or it has no tools at all. */
   canReview: boolean;
+  /** DRAM can give it the user's saved keys, each after a yes. */
+  takesKeys: boolean;
   /** It answers these pages in Settings. The others are hidden while new chats use it. */
   pages: EnginePage[];
 }

@@ -207,7 +207,7 @@ agent that it runs over ACP. The shape is the `mcpServers` list that many tools 
 - DRAM shows each entry and asks before its first use, and again after any change to it.
 - Do not write a key in the file. Write `${secret:NAME}` in `env` or `headers`. DRAM asks for the value once and keeps it
   encrypted.
-- Settings, under One brain, shows the list and its secrets. There you can add, change, turn off or remove a server,
+- Settings, under One brain, shows the list, and the secrets at Your keys. There you can add, change, turn off or remove a server,
   replace or delete a secret, and take back your approval of a server. "Test" shows the tools of a server. DRAM writes it to the same file, and leaves the
   rest of the file as it is.
 - A saved change counts for the next chat that opens. An open chat keeps the servers it has.

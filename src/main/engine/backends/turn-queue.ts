@@ -13,13 +13,20 @@ interface Lane {
 
 export class TurnQueue {
   private lanes = new Map<string, Lane>();
+  private open = 0;
+
+  /** True while a turn runs or waits. */
+  get isBusy(): boolean {
+    return this.open > 0;
+  }
 
   /** Resolves when this turn is over. `isCancelled` turns true when the chat is cancelled. */
   add<T>(sessionKey: string, run: (isCancelled: () => boolean) => Promise<T>): Promise<T> {
     const lane = this.lane(sessionKey);
     const { generation } = lane;
     const turn = lane.tail.then(() => run(() => lane.generation !== generation));
-    lane.tail = turn.catch(() => undefined);
+    this.open++;
+    lane.tail = turn.catch(() => undefined).then(() => { this.open--; });
     return turn;
   }
 

@@ -41,6 +41,11 @@
     padding: 8px 0;
 }
 
+/* An agent that gets the key above it (components/settings/keys.ts) */
+.key-holder {
+    margin-left: 20px;
+}
+
 .saved-chat.worktree-row .dialog-choice-button {
     flex-shrink: 0;
     white-space: nowrap;

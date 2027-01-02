@@ -11,6 +11,7 @@ import { showConfirmDialog, showToast } from '../../components/dialog.js';
 import { setupChatImages } from '../../components/settings/chat-images.js';
 import { setupCopies } from '../../components/settings/copies.js';
 import { setupModelServers } from '../../components/settings/model-servers.js';
+import { setupKeys } from '../../components/settings/keys.js';
 import { setupLayout } from '../../components/settings/layout.js';
 import { setupOwnCommands } from '../../components/settings/own-commands.js';
 import { setupPanels } from '../../components/settings/panels.js';
@@ -261,6 +262,7 @@ export function setupSettingsListeners(on) {
     setupSkills(on);
     setupMemory(on);
     setupToolServers(on);
+    setupKeys(on);
     setupWorktrees(on);
     setupChatImages(on);
 

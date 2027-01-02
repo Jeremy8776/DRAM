@@ -21,6 +21,8 @@ export interface LibraryDeps {
   createEngine(agent: AddedAgent): GatewayEngine;
   /** The agents that the user added, by id. */
   saved: { get(): AddedAgent[]; set(agents: Record<string, AddedAgent>): Promise<boolean> };
+  /** Comes before an agent is gone, so that another one with its id gets nothing of it. */
+  beforeRemove?(engineId: string): Promise<void>;
   /** Where DRAM keeps the agents that it got, and its copy of the public list. */
   programsFolder: string;
   cacheFile: string;
@@ -195,7 +197,7 @@ export class AgentLibrary {
     const saved = this.deps.saved.get();
     const agent = saved.find(({ id }) => id === engineId);
     if (!agent) throw new Error('Only an agent that you added can be removed.');
-    await this.deps.engines.removeEngine(engineId);
+    await this.deps.engines.removeEngine(engineId, () => this.deps.beforeRemove?.(engineId));
     await this.save(saved.filter(({ id }) => id !== engineId));
     if (agent.offer) await this.tidy(agent.offer.id);
   }

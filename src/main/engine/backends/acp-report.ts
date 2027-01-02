@@ -27,6 +27,10 @@ export function signInText(ways: SignInWay[]): string {
   return `It offers: ${ways.map(({ name, description }) => (description ? `${name} (${description})` : name)).join('; ')}. Sign in there, then try again.`;
 }
 
+/** What to do when the agent refuses because nobody is signed in. */
+export const askToSignIn = (name: string, ways: string | undefined, reason: string): string =>
+  `${name} needs you to sign in. For an agent that you added, press Agent above the chat, and then its name. ${ways || 'Set it up in its own app or terminal, then try again.'} (${reason})`;
+
 /** `authState` is the answer to `auth/status`, or null when the agent cannot be asked. */
 export function readReport(hello: any, authState: unknown, now: Date): AgentReport {
   const { agentInfo, agentCapabilities, authMethods } = hello ?? {};

@@ -204,9 +204,16 @@ const dramApi = {
         turn: (name, isOn) => safeInvoke('tools:turn', name, isOn),
         remove: (name) => safeInvoke('tools:remove', name),
         test: (name) => safeInvoke('tools:test', name),
-        stopTest: (name) => safeInvoke('tools:stopTest', name),
-        replaceSecret: (name) => safeInvoke('tools:replaceSecret', name),
-        forgetSecret: (name) => safeInvoke('tools:forgetSecret', name)
+        stopTest: (name) => safeInvoke('tools:stopTest', name)
+    },
+    keys: {
+        list: () => safeInvoke('keys:list'),
+        add: (name, value) => safeInvoke('keys:add', name, value),
+        replace: (name) => safeInvoke('keys:replace', name),
+        forget: (name) => safeInvoke('keys:forget', name),
+        give: (name, engineId, variable) => safeInvoke('keys:give', name, engineId, variable),
+        takeBack: (name, engineId, variable) => safeInvoke('keys:takeBack', name, engineId, variable),
+        restart: (engineId) => safeInvoke('keys:restart', engineId)
     },
     themes: {
         list: () => safeInvoke('themes:list'),

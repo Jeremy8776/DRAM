@@ -64,8 +64,8 @@ test('chats, their messages and the open tabs are there after a restart', async 
     const { createdAt, updatedAt, ...two } = saved.chats.find(({ id }) => id === 'two');
     assert.ok(createdAt <= updatedAt);
     assert.deepEqual(two, { id: 'two', title: 'Fix the door', engineId: 'b', folder: root, started: true });
-    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', canReview: false, usesFolder: true, sharesChats: false, listsChats: false, readsImages: null, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', pages: [] });
-    assert.deepEqual(saved.engines[1], { id: 'b', name: 'B', canReview: false, usesFolder: false, sharesChats: false, listsChats: false, readsImages: null, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', pages: [] });
+    assert.deepEqual(saved.engines[0], { id: 'a', name: 'A', canReview: false, takesKeys: false, usesFolder: true, sharesChats: false, listsChats: false, readsImages: null, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', pages: [] });
+    assert.deepEqual(saved.engines[1], { id: 'b', name: 'B', canReview: false, takesKeys: false, usesFolder: false, sharesChats: false, listsChats: false, readsImages: null, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', pages: [] });
     assert.deepEqual(await second.invoke('getMessages', 'two'), [say('user', 'hello'), say('note', 'by DRAM'), say('assistant', 'hi')]);
     assert.deepEqual(await second.invoke('getMessages', 'one'), []);
 });

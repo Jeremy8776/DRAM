@@ -6,6 +6,14 @@ import path from 'path';
 import fsPromises from 'fs/promises';
 import { validateSettingsKey } from '../ipc-validation.js';
 
+/** What the user said yes to, and what is encrypted. Only the parts that ask the user write these. */
+const NOT_FROM_THE_INTERFACE = ['keyGrants', 'toolApprovals', 'folderApprovals', 'addedAgents', 'secrets', 'interface.panels'];
+
+/** The same key, one inside it, or one around it. */
+function checkWritable(key: string): void {
+    if (NOT_FROM_THE_INTERFACE.some((own) => key === own || key.startsWith(`${own}.`) || own.startsWith(`${key}.`))) throw new Error(`${key} cannot be changed here`);
+}
+
 export function registerStorageHandlers(ipc, stateManager, windowManager, debugLog) {
     /**
      * Get a setting value
@@ -27,6 +35,7 @@ export function registerStorageHandlers(ipc, stateManager, windowManager, debugL
     ipc.handle('storage:set', async (_event, key, value) => {
         try {
             validateSettingsKey(key);
+            checkWritable(key);
             return await stateManager.set(key, value);
         } catch (err) {
             debugLog('storage:set error:', err.message);
@@ -40,6 +49,7 @@ export function registerStorageHandlers(ipc, stateManager, windowManager, debugL
     ipc.handle('storage:delete', async (_event, key) => {
         try {
             validateSettingsKey(key);
+            checkWritable(key);
             return await stateManager.delete(key);
         } catch (err) {
             console.error('storage:delete error:', err);

@@ -1,10 +1,9 @@
 /**
- * DRAM IPC - The user's list of tool servers and the secrets in it. A secret's value can come in with a form, and
- * never goes back to the interface.
+ * DRAM IPC - The user's list of tool servers. A secret's value can come in with a form, and never goes back to the
+ * interface. The list of saved secrets is in `keys.ts`.
  */
 import type { ToolOverview, ToolServerForm, ToolValue } from '../../shared/types/tools.js';
 import type { ToolServerFile } from '../brain/tool-server-file.js';
-import { isSecretName } from '../brain/tool-server-list.js';
 import type { ToolTests } from '../brain/tool-server-test.js';
 import type { ToolServers } from '../brain/tool-servers.js';
 import { validateArray, validateString } from '../ipc-validation.js';
@@ -19,13 +18,7 @@ export interface ToolDeps {
   servers: Pick<ToolServers, 'describe' | 'askAgain' | 'makeFile'>;
   list: Pick<ToolServerFile, 'form' | 'save' | 'turn' | 'remove'>;
   tests: Pick<ToolTests, 'run' | 'stop' | 'stopAll'>;
-  secrets: {
-    names(): string[];
-    canKeep(): boolean;
-    /** Asks the user for a new value. False when they gave none. */
-    replace(name: string): Promise<boolean>;
-    forget(name: string): Promise<boolean>;
-  };
+  canKeepSecrets(): boolean;
 }
 
 function readValue(value: any): ToolValue {
@@ -47,22 +40,10 @@ function readForm(form: any): ToolServerForm {
   };
 }
 
-export function registerToolHandlers(ipc, { open, servers, list, tests, secrets }: ToolDeps) {
-  const secretName = (value: unknown): string => {
-    const name = validateString(value, MAX_NAME);
-    if (!isSecretName(name)) throw new Error('This is not the name of a secret.');
-    return name;
-  };
-
+export function registerToolHandlers(ipc, { open, servers, list, tests, canKeepSecrets }: ToolDeps) {
   ipc.handle('tools:list', async (): Promise<ToolOverview> => {
-    const { usedSecrets, ...overview } = await servers.describe();
-    const saved = secrets.names();
-    const names = [...new Set([...Object.keys(usedSecrets), ...saved])].sort();
-    return {
-      ...overview,
-      secrets: names.map((name) => ({ name, isSaved: saved.includes(name), usedBy: Object.hasOwn(usedSecrets, name) ? usedSecrets[name] : [] })),
-      canKeepSecrets: secrets.canKeep()
-    };
+    const { file, mistake, servers: all } = await servers.describe();
+    return { file, mistake, servers: all, canKeepSecrets: canKeepSecrets() };
   });
 
   ipc.handle('tools:askAgain', async (_event, name) => servers.askAgain(validateString(name, MAX_NAME)));
@@ -77,11 +58,5 @@ export function registerToolHandlers(ipc, { open, servers, list, tests, secrets 
   ipc.handle('tools:openFile', async () => {
     const problem = await open(await servers.makeFile());
     if (problem) throw new Error(problem);
-  });
-
-  ipc.handle('tools:replaceSecret', async (_event, name) => secrets.replace(secretName(name)));
-
-  ipc.handle('tools:forgetSecret', async (_event, name) => {
-    if (!await secrets.forget(secretName(name))) throw new Error('DRAM could not delete this secret. It is still saved.');
   });
 }

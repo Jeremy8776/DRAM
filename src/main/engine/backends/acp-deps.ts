@@ -16,6 +16,10 @@ export interface AcpDeps extends OpeningDeps {
   /** Hears when a turn begins and ends, and when the agent goes on after one. */
   turnRecorder?: TurnHooks;
   env: NodeJS.ProcessEnv;
+  /** The user's own keys for this agent, for a program that is about to start. Never show or log these. */
+  takeKeys?(): Record<string, string>;
+  /** Takes the values of those keys out of what the agent says. */
+  hideKeys?(text: string): string;
   version: string;
   cancelTimeoutMs?: number;
   lateQuietMs?: number;

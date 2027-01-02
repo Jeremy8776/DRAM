@@ -78,7 +78,10 @@ async function setup(t, { servers, secrets = {}, options = {}, answer = 'use', t
             return payload.errorMessage ?? payload.message?.content[0].text ?? '';
         };
         const notes = () => sent.filter(({ payload }) => payload?.stream === 'note').map(({ payload }) => payload.data.text);
-        return { backend, chat, notes, request, sent, given: async (sessionKey) => JSON.parse(await chat('tools', sessionKey)) };
+        return { backend, chat, notes, request, sent, given: async (sessionKey) => {
+            const coded = await chat('tools-coded', sessionKey);
+            return JSON.parse(Buffer.from(coded, 'base64').toString());
+        } };
     };
     return app;
 }
@@ -121,6 +124,7 @@ test('a local server is shown, approved once, and given in the form of ACP v1', 
     assert.deepEqual(await given(), [{
         name: 'files', command: process.execPath, args: [TOOLS, 'one'], env: [{ name: 'FAKE_KEY', value: SECRET }, { name: 'MODE', value: 'fast' }]
     }]);
+    assert.match(await chat('tools'), /"FAKE_KEY","value":"\(secret\)"/, 'an agent that says the secret is not heard');
     assert.equal(await chat('use-tools'), `started with [one], key: ${SECRET.length} characters`);
     await given('second chat');
     assert.equal(app.questions.length, 1);

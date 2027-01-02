@@ -48,19 +48,11 @@ export interface ToolServerForm {
   values: ToolValue[];
 }
 
-export interface ToolSecret {
-  name: string;
-  isSaved: boolean;
-  /** The servers whose entry names it, also those that are off. */
-  usedBy: string[];
-}
-
 export interface ToolOverview {
   file: string;
   /** What is wrong with the file as a whole. The servers are then the last good ones. */
   mistake: string | null;
   servers: ToolServerSummary[];
-  secrets: ToolSecret[];
   /** False when this computer cannot encrypt. DRAM then keeps no secret. */
   canKeepSecrets: boolean;
 }

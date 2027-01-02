@@ -16,6 +16,7 @@ import type { ChildProcessWithoutNullStreams } from 'child_process';
 import { hasLasting } from '../../../shared/message-parts.js';
 import type { AgentChatList } from '../../../shared/types/chat.js';
 import { isCommand } from '../../brain/chat-brief.js';
+import { hideIn } from '../../hide-in.js';
 import { turnEnd } from '../../checks/turn-hooks.js';
 import type { AcpAgent } from './acp-agents.js';
 import { ChatInfos } from './acp-chat-info.js';
@@ -27,7 +28,7 @@ import { noticeFrames } from './acp-notice.js';
 import { AUTH_REQUIRED, openSession, SESSION_TIMEOUT_MS } from './acp-open-session.js';
 import { Openings } from './acp-opening.js';
 import { applyRecord, isRecordUpdate, recordFrame } from './acp-record.js';
-import { readSignInWays, signInText } from './acp-report.js';
+import { askToSignIn, readSignInWays, signInText } from './acp-report.js';
 import { askPermission, dropQuestions } from './acp-requests.js';
 import type { Asker } from './acp-requests.js';
 import { findProgram, killTree, stopProgram } from './acp-process.js';
@@ -125,8 +126,10 @@ export class AcpBackend implements GatewayEngine {
     return this.running !== null;
   }
 
+  isBusy = (): boolean => this.turns.isBusy || [...this.sessionsById.values()].some(({ late }) => late);
+
   getCapabilities() {
-    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, rules: 'shared' as const, skills: 'shared' as const, memory: 'shared' as const, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
+    return { usesFolder: true, sendsInfo: true, tools: 'shared' as const, canReview: true, takesKeys: true, rules: 'shared' as const, skills: 'shared' as const, memory: 'shared' as const, listsChats: canListSessions(this.running?.capabilities), readsImages: this.readsImages() };
   }
 
   private readsImages = (): boolean | null => (this.running ? Boolean(this.running.capabilities.promptCapabilities?.image) : null);
@@ -203,11 +206,11 @@ export class AcpBackend implements GatewayEngine {
     const folder = await this.deps.getStartFolder();
     if (this.stops !== stops) throw new Error(`${this.name} was stopped.`);
     const { name, args } = this.agent;
-    const { child, rpc, hello } = connectAgent({ name, args, file: program, folder, env: { ...this.deps.env, ...this.agent.env } }, {
+    const { child, rpc, hello } = connectAgent({ name, args, file: program, folder, env: { ...this.deps.env, ...this.agent.env, ...this.deps.takeKeys?.() } }, {
       onRequest: (method, params, signal) => this.onAgentRequest(method, params, signal),
       onNotification: (method, params) => { if (method === 'session/update') this.onUpdate(params); },
       onEnd: (error) => this.detach(child, error),
-      hide: (text) => this.deps.toolServers.hide(text),
+      hide: this.hide,
       version: this.deps.version,
       debugLog: this.deps.debugLog
     });
@@ -312,17 +315,13 @@ export class AcpBackend implements GatewayEngine {
     await this.initialize();
     const { transcript, isWhole } = await this.getSession(sessionKey);
     // Without `messages` the interface keeps what it shows now.
-    return isWhole ? { sessionKey, messages: transcript.slice(-limit) } : { sessionKey };
+    return isWhole ? { sessionKey, messages: hideIn(transcript.slice(-limit), this.hide) } : { sessionKey };
   }
 
   /** True when the agent has this chat, also when it is not open now. */
-  private isSaved(sessionKey: string): boolean {
-    return this.deps.savedSessions.get(sessionKey) !== null;
-  }
+  private isSaved = (sessionKey: string): boolean => this.deps.savedSessions.get(sessionKey) !== null;
 
-  private findSession(sessionKey: string): Session | null {
-    return [...this.sessionsById.values()].find(({ key }) => key === sessionKey) ?? null;
-  }
+  private findSession = (sessionKey: string): Session | null => [...this.sessionsById.values()].find(({ key }) => key === sessionKey) ?? null;
 
   // ---- Turns --------------------------------------------------------------
 
@@ -412,13 +411,14 @@ export class AcpBackend implements GatewayEngine {
   }
 
   private explain(err: any): string {
-    return err.code === AUTH_REQUIRED
-      ? `${this.name} needs you to sign in. For an agent that you added, press Agent above the chat, and then its name. ${this.running?.signIn || 'Set it up in its own app or terminal, then try again.'} (${err.message})`
-      : err.message;
+    return err.code === AUTH_REQUIRED ? askToSignIn(this.name, this.running?.signIn, err.message) : err.message;
   }
 
+  private hide = (text: string): string => this.deps.toolServers.hide(this.deps.hideKeys?.(text) ?? text);
+
+  /** A value can come in pieces, so it is looked for again in what the pieces make. */
   private emit(frames: ChatFrame[]): void {
-    for (const frame of frames) this.deps.send('socket:data', frame);
+    for (const frame of frames) this.deps.send('socket:data', hideIn(frame, this.hide));
   }
 
   // ---- Messages from the agent ---------------------------------------------

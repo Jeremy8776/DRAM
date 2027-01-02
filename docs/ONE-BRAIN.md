@@ -103,3 +103,23 @@ Agents, and model servers, get the memory in the same way as your rules, so a ne
 ## Your tools
 
 One list of tool servers (MCP), in `.dram/mcp.json`. See [the README](../README.md#tool-servers-mcp).
+
+## Your keys
+
+A key is a password for a service, for example for a model or a map. DRAM keeps each one once, encrypted on this
+computer. Your tool servers and your agents both use this one list.
+
+1. Open Settings, One brain, and press **Add...** at Your keys. Type a name and the key.
+2. Press **Give to an agent...** beside it. Choose the agent, and the name of the variable in which it looks for the key.
+   The documents of the agent say which name that is, for example `SERVICE_API_KEY`.
+3. DRAM shows the key's name, the agent and the variable, and asks. Press **Give it**.
+
+The agent gets the key each time that DRAM starts it. If it runs already, press **Start it again...** beside its name.
+
+- **Take back** stops it from the next start. **Delete** takes the key from everyone. The key itself still works at the
+  service, so turn it off there too if someone else may have it.
+- DRAM never shows a key again after you save it, and it takes a key out of what an agent says.
+- The agent, and each program that it runs, can read its keys and use them. DRAM cannot stop an agent from sending one
+  somewhere, or from writing it in another form. Give a key only to an agent that you trust with it.
+- An agent that runs in DRAM through its own program can get one. A model server and OpenClaw keep their own keys, and
+  the page says which those are.

@@ -1,5 +1,5 @@
-/** Settings: the user's one list of tool servers, and the secrets that it names. The form is in `tool-server-dialog.ts`. */
-import type { ToolOverview, ToolSecret, ToolServerForm, ToolServerSummary } from '../../../shared/types/tools.js';
+/** Settings: the user's one list of tool servers. The form is in `tool-server-dialog.ts`, and the keys in `keys.ts`. */
+import type { ToolOverview, ToolServerForm, ToolServerSummary } from '../../../shared/types/tools.js';
 import { plainError } from '../../modules/agent-text.js';
 import { renderActionButton, renderSection } from '../../modules/ui-components.js';
 import { showToast } from '../dialog-toast.js';
@@ -30,10 +30,6 @@ export function stateText({ state, why }: Pick<ToolServerSummary, 'state' | 'why
         case 'off': return 'Turned off, so no new chat gets it';
         case 'unusable': return `Cannot be used: ${why ?? 'DRAM does not know why'}`;
     }
-}
-
-export function secretText({ isSaved, usedBy }: Pick<ToolSecret, 'isSaved' | 'usedBy'>): string {
-    return `${isSaved ? 'Saved, encrypted' : 'Not saved. DRAM asks for it when a chat needs it'} · ${usedBy.length ? `Used by ${usedBy.join(', ')}` : 'No server in the list uses it'}`;
 }
 
 /** The list is drawn again, so the button that was pressed is gone. */
@@ -106,27 +102,7 @@ function addTest(row: HTMLElement, { name, can }: ToolServerSummary): void {
     else if (can.includes('test')) addRowButton(row, 'Test', name, () => runTest(name));
 }
 
-async function replaceSecret({ name, isSaved }: ToolSecret): Promise<void> {
-    if (await window.dram.tools.replaceSecret(name)) showToast({ message: `${name} is ${isSaved ? 'replaced' : 'saved'}. ${OPEN_CHATS}`, type: 'success' });
-    await showToolServers();
-}
-
-async function askToForget({ name, usedBy }: ToolSecret): Promise<void> {
-    const isSure = await showConfirmDialog({
-        type: 'danger', title: `Delete the secret ${name}?`,
-        message: `${usedBy.length ? `DRAM asks for it again when a new chat needs ${usedBy.join(', ')}.` : 'No server in the list uses it.'} ${OPEN_CHATS}`,
-        detail: 'The key itself still works where you got it. Turn it off there if someone else may have it.',
-        confirmText: 'Delete', cancelText: 'Keep'
-    });
-    if (!isSure) return;
-    try {
-        await window.dram.tools.forgetSecret(name);
-    } finally {
-        await showToolServers();
-    }
-}
-
-function draw(box: HTMLElement, { mistake, servers, secrets, canKeepSecrets }: ToolOverview): void {
+function draw(box: HTMLElement, { mistake, servers, canKeepSecrets }: ToolOverview): void {
     box.replaceChildren();
     if (mistake) add(box, 'p', 'saved-chat-about', mistake).setAttribute('role', 'alert');
     if (servers.length === 0 && !mistake) add(box, 'p', 'saved-chat-about', 'There are no tool servers yet.');
@@ -146,15 +122,6 @@ function draw(box: HTMLElement, { mistake, servers, secrets, canKeepSecrets }: T
             if (server.can.includes('remove')) addRowButton(row, 'Remove', server.name, () => askToRemove(server.name));
         }
     }
-    if (secrets.length === 0) return;
-    add(box, 'p', 'saved-chat-title', 'Secrets');
-    if (!canKeepSecrets) add(box, 'p', 'saved-chat-about', 'This computer cannot encrypt now, so DRAM keeps no secrets.');
-    const list = add(box, 'ul', 'saved-chats-list');
-    for (const secret of secrets) {
-        const row = addListRow(list, secret.name, [secretText(secret)]);
-        if (canKeepSecrets) addRowButton(row, secret.isSaved ? 'Replace' : 'Save it now', secret.name, () => replaceSecret(secret));
-        if (secret.isSaved) addRowButton(row, 'Delete', secret.name, () => askToForget(secret));
-    }
 }
 
 let drawn = '';
@@ -168,7 +135,10 @@ async function showToolServers(): Promise<void> {
         if (file) file.textContent = overview.file;
         // The same again would take away the button that the user is about to press.
         const now = JSON.stringify([overview, [...tests]]);
-        if (now !== drawn || !box.hasChildNodes()) draw(box, overview);
+        if (now !== drawn || !box.hasChildNodes()) {
+            draw(box, overview);
+            window.dispatchEvent(new CustomEvent('dram:keys:changed'));
+        }
         drawn = now;
     } catch (err) {
         drawn = '';

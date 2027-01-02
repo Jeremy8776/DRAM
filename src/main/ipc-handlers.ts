@@ -30,6 +30,7 @@ import { registerOwnCommandHandlers } from './ipc/own-commands.js';
 import { registerPanelHandlers } from './ipc/panels.js';
 import { registerThemeHandlers } from './ipc/themes.js';
 import { registerBrainHandlers } from './ipc/brain.js';
+import { registerKeyHandlers } from './ipc/keys.js';
 import { registerToolHandlers } from './ipc/tools.js';
 import { registerYoursHandlers } from './ipc/yours.js';
 import { registerWorktreeHandlers } from './ipc/worktrees.js';
@@ -74,7 +75,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
 
   // Gateway engines, and the chats that each belong to one.
-  const { chats, library, modelServers, tools, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees } = registerBackends(stateManager, windowManager, debugLog);
+  const { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, worktrees } = registerBackends(stateManager, windowManager, debugLog);
   const notices = new ChatNotices({
     create: (options) => new Notification(options),
     getSound: () => stateManager.get(CHAT_SOUND_KEY),
@@ -94,6 +95,7 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look
   registerCompareHandlers(ipc, comparisons);
   registerModelServerHandlers(ipc, modelServers);
   registerToolHandlers(ipc, tools);
+  registerKeyHandlers(ipc, keys);
   registerBrainHandlers(ipc, brain);
   registerThemeHandlers(ipc, look);
   registerYoursHandlers(ipc, yours);

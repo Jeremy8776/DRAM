@@ -17,11 +17,14 @@ test('one page has all that every agent gets, and a line gets into the memory on
     assert.equal(seen.noSkillYet, true, 'opening it saves nothing');
     assert.match(seen.skillFile, /^---\nname: write-notes\n[\s\S]*1\. Look at <b>the log<\/b>\.\n$/);
 
-    assert.deepEqual(seen.brain.heads, ['Your rules', 'Your skills', 'Your memory', 'Tool servers']);
+    assert.deepEqual(seen.brain.heads, ['Your rules', 'Your skills', 'Your memory', 'Tool servers', 'Your keys']);
     assert.deepEqual([seen.brain.title, seen.brain.page, seen.brain.marked], ['One brain', ['tab-brain'], ['btn-show-memory']]);
     assert.deepEqual(seen.brain.twice, [], 'no two elements have one id');
     assert.deepEqual(seen.opened, ['.dram/AGENTS.md']);
     assert.match(seen.fileAtLast, /\n- I like tea\n$/);
+    assert.deepEqual(seen.keySaved.keys, [['MAPS', 'Saved, encrypted · Nobody gets it', 'Give to an agent...', 'Replace', 'Delete']]);
+    assert.deepEqual(seen.given.keys[1], ['One', 'Gets it as MAPS_API_KEY', 'Take back']);
+    assert.deepEqual([seen.gets, seen.isShown, seen.given.typed], [{ MAPS_API_KEY: 'made-up-key-0001' }, false, '']);
     assert.deepEqual([seen.settings.page, seen.settings.marked], [['tab-workspace'], ['btn-show-settings']]);
     assert.deepEqual(seen.brainFromMenu.marked, ['btn-show-memory'], 'the button follows the page');
 });

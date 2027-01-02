@@ -90,6 +90,9 @@ export interface GatewayEngine {
    */
   isConnected(): boolean;
 
+  /** True while a turn runs or waits, so that stopping it now would lose work. */
+  isBusy?(): boolean;
+
   /**
    * Explains why `isConnected()` is false, when the engine knows more than "not ready".
    */
@@ -133,7 +136,7 @@ export interface GatewayEngine {
   getEmbeddedToken?(): string | null;
 }
 
-const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', listsChats: false, readsImages: null, canReview: false, pages: [] };
+const NO_CAPABILITIES: EngineCapabilities = { usesFolder: false, sharesChats: false, usesDramModel: false, sendsInfo: false, tools: 'none', rules: 'none', skills: 'none', memory: 'none', listsChats: false, readsImages: null, canReview: false, takesKeys: false, pages: [] };
 
 export const capabilitiesOf = (engine: GatewayEngine): EngineCapabilities => ({ ...NO_CAPABILITIES, ...engine.getCapabilities?.() });
 
@@ -160,13 +163,25 @@ export class BackendRegistry extends EventEmitter {
     });
   }
 
-  /** Stops an engine and forgets it. The one for new chats has to stay. */
-  removeEngine(engineId: string): Promise<void> {
+  /** Stops an engine and forgets it. The one for new chats has to stay. When `before` fails, nothing changes. */
+  removeEngine(engineId: string, before?: () => Promise<void> | undefined): Promise<void> {
     return this.inTurn(async () => {
       const engine = this.requireEngine(engineId);
       if (engine === this.currentEngine) throw new Error(`New chats use ${engine.name}. Choose another agent for them first.`);
+      await before?.();
       await this.retire(engine);
       this.engines.delete(engineId);
+    });
+  }
+
+  /** For a change that a program gets only when it starts. Does nothing when the engine is not running. */
+  restartEngine(engineId: string): Promise<void> {
+    return this.inTurn(async () => {
+      const engine = this.requireEngine(engineId);
+      if (!engine.isConnected()) return;
+      if (engine.isBusy?.()) throw new Error(`${engine.name} is at work. Try again when it has finished.`);
+      await engine.shutdown();
+      await this.startEngine(engine);
     });
   }
 

@@ -1,3 +1,4 @@
+import type { KeyOverview } from './keys.js';
 import type { AgentLaunch, AgentReport, AgentsView, AgentTarget, InstallProgress } from './agents.js';
 import type { ChangesOverview, CopyNews, FileLines, TurnChanges, TurnNews, UndoResult } from './changes.js';
 import type { ChatCheck, CheckMessage, DoneCheck } from './checks.js';
@@ -203,9 +204,20 @@ export interface ToolsApi {
   test(name: string): Promise<string[] | null>;
   stopTest(name: string): Promise<void>;
   remove(name: string): Promise<void>;
+}
+
+/** The user's saved keys. No value ever comes back. */
+export interface KeysApi {
+  list(): Promise<KeyOverview>;
+  add(name: string, value: string): Promise<void>;
   /** Main asks for the value. False when the user gave none. */
-  replaceSecret(name: string): Promise<boolean>;
-  forgetSecret(name: string): Promise<void>;
+  replace(name: string): Promise<boolean>;
+  forget(name: string): Promise<void>;
+  /** Main asks first. False when the user said no. */
+  give(name: string, engineId: string, variable: string): Promise<boolean>;
+  takeBack(name: string, engineId: string, variable: string): Promise<void>;
+  /** Stops the agent and starts it, so that it has the keys as they are now. Fails while it is at work. */
+  restart(engineId: string): Promise<void>;
 }
 
 /** The look of DRAM. A theme is named by its id, and only main knows the files. */
@@ -311,6 +323,7 @@ export interface DramBridgeApi {
   compare: CompareApi;
   worktrees: WorktreesApi;
   tools: ToolsApi;
+  keys: KeysApi;
   brain: BrainApi;
   themes: ThemesApi;
   yours: YoursApi;

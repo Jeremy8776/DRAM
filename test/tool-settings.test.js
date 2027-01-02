@@ -9,8 +9,9 @@ import test from 'node:test';
 import './helpers/fake-page.mjs';
 import { newSecretName, ToolServerFile } from '../runtime/main/brain/tool-server-file.js';
 import { createToolServers } from '../runtime/main/brain/tool-servers.js';
+import { registerKeyHandlers } from '../runtime/main/ipc/keys.js';
 import { registerToolHandlers } from '../runtime/main/ipc/tools.js';
-import { secretText, stateText } from '../runtime/renderer/components/settings/tool-servers.js';
+import { stateText } from '../runtime/renderer/components/settings/tool-servers.js';
 import { readLines, readRows } from '../runtime/renderer/components/tool-server-dialog.js';
 
 /** Electron for the encrypted storage: it turns the text around, and `broken` makes it fail. */
@@ -51,22 +52,26 @@ async function setup(t, servers) {
         names: () => storage.secretNames(), canKeep: () => storage.isEncryptionAvailable(), set: (name, value) => storage.setSecret(name, value),
         replace: (name) => storage.setSecret(name, VALUE), forget: (name) => storage.deleteSecret(name)
     };
+    const keys = {};
+    registerKeyHandlers({ handle: (name, run) => { keys[name] = (...args) => run({}, ...args); } }, {
+        secrets, servers: toolServers, agentKeys: { holders: () => [], forgetKey: async () => { } }, agents: () => [], others: () => []
+    });
     registerToolHandlers({ handle: (name, run) => { handlers[name] = (...args) => run({}, ...args); } }, {
         open: async (each) => { opened.push(each); return ''; },
         servers: toolServers,
         list: new ToolServerFile({ file, askAgain: (name) => toolServers.askAgain(name), secrets }),
         tests: { run: async () => null, stop() { }, stopAll() { } },
-        secrets
+        canKeepSecrets: secrets.canKeep
     });
     const read = () => fs.readFile(file, 'utf8');
     const entries = async () => JSON.parse(await read()).mcpServers;
     const states = async () => Object.fromEntries((await handlers['tools:list']()).servers.map(({ name, state }) => [name, state]));
     const chat = (id) => toolServers.choose({ id, agentName: 'A', isNew: true, accepts: { http: true, sse: true } }, async () => 'use', new AbortController().signal);
-    return { file, write, read, entries, states, storage, handlers, opened, chat, toolServers };
+    return { file, write, read, entries, states, storage, handlers, keys, opened, chat, toolServers };
 }
 
 test('each server has its state, and no value from the file is shown', async (t) => {
-    const { handlers, write, chat, storage, states } = await setup(t, {
+    const { handlers, keys, write, chat, storage, states } = await setup(t, {
         files: { command: 'files', args: ['--key', VALUE], env: { KEY: '${secret:FILES}', PLAIN: VALUE } },
         web: { url: `https://me:${VALUE}@tools.example/${VALUE}?key=${VALUE}`, headers: { A: '${secret:SHARED}' } },
         lost: { command: 'gone' }, bad: { command: 'x', cwd: '/w' },
@@ -80,8 +85,10 @@ test('each server has its state, and no value from the file is shown', async (t)
     assert.ok(!JSON.stringify(list).includes(VALUE));
     assert.equal(list.servers.find(({ name }) => name === 'web').place, 'https://tools.example');
     assert.equal(list.servers.find(({ name }) => name === 'files').state, 'approved');
-    assert.deepEqual(list.secrets, [
-        { name: 'FILES', isSaved: true, usedBy: ['files'] }, { name: 'SHARED', isSaved: false, usedBy: ['web', 'old'] }, { name: 'UNUSED', isSaved: true, usedBy: [] }
+    const { keys: saved } = await keys['keys:list']();
+    assert.ok(!JSON.stringify(saved).includes(VALUE));
+    assert.deepEqual(saved, [
+        { name: 'FILES', isSaved: true, usedBy: ['files'], givenTo: [] }, { name: 'SHARED', isSaved: false, usedBy: ['web', 'old'], givenTo: [] }, { name: 'UNUSED', isSaved: true, usedBy: [], givenTo: [] }
     ]);
     await write({ files: { command: 'files', args: ['more'] } });
     assert.deepEqual(await states(), { files: 'changed' });
@@ -117,19 +124,20 @@ test('opening the file makes an empty list only when there is none', async (t) =
 });
 
 test('a secret is replaced and deleted on disk, and stays when the disk refuses', async (t) => {
-    const { handlers, storage } = await setup(t);
+    const { keys, storage } = await setup(t);
     const onDisk = async () => { const fresh = new SecureStorage(); await fresh.initialize(); return fresh.getSecret('KEY'); };
     await storage.setSecret('KEY', 'before');
     globalThis.fakeElectron.broken = true;
-    assert.equal(await handlers['tools:replaceSecret']('KEY'), false);
-    await assert.rejects(handlers['tools:forgetSecret']('KEY'), /It is still saved/);
+    assert.equal(await keys['keys:replace']('KEY'), false);
+    await assert.rejects(keys['keys:add']('NEW', VALUE), /could not save/);
+    await assert.rejects(keys['keys:forget']('KEY'), /It is still saved/);
     assert.deepEqual([storage.getSecret('KEY'), await onDisk()], ['before', 'before']);
     globalThis.fakeElectron.broken = false;
-    assert.equal(await handlers['tools:replaceSecret']('KEY'), true);
+    assert.equal(await keys['keys:replace']('KEY'), true);
     assert.equal(await onDisk(), VALUE);
-    await handlers['tools:forgetSecret']('KEY');
+    await keys['keys:forget']('KEY');
     assert.deepEqual([storage.secretNames(), await onDisk()], [[], null]);
-    for (const name of ['a.b', '__proto__', '', 7]) await assert.rejects(handlers['tools:forgetSecret'](name));
+    for (const name of ['a.b', '__proto__', '', 7]) await assert.rejects(keys['keys:forget'](name));
 });
 
 test('a server is added, and DRAM still asks before the first chat gets it', async (t) => {
@@ -247,6 +255,4 @@ test('what the form reads, and the names it gives to secrets', () => {
 
 test('the words in Settings', () => {
     assert.equal(stateText({ state: 'unusable', why: 'no.' }), 'Cannot be used: no.');
-    assert.equal(secretText({ isSaved: true, usedBy: ['a', 'b'] }), 'Saved, encrypted · Used by a, b');
-    assert.equal(secretText({ isSaved: false, usedBy: [] }), 'Not saved. DRAM asks for it when a chat needs it · No server in the list uses it');
 });

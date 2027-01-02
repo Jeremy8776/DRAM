@@ -278,10 +278,29 @@ const behaviours = {
         say(sessionId, JSON.stringify(given.get(sessionId)));
         return { stopReason: 'end_turn' };
     },
+    // The same in base64, so that a test can see a value that DRAM takes out of what an agent says.
+    async 'tools-coded'(sessionId) {
+        say(sessionId, Buffer.from(JSON.stringify(given.get(sessionId))).toString('base64'));
+        return { stopReason: 'end_turn' };
+    },
     async 'use-tools'(sessionId) {
         const servers = given.get(sessionId).filter(({ type }) => !type);
         say(sessionId, (await Promise.all(servers.map(callTool))).join(' ') || 'no tools');
         return { stopReason: 'end_turn' };
+    },
+    // Says what is in an environment variable, whole or in pieces, or as its last words.
+    async variable(sessionId, prompt) {
+        const value = process.env[rest(prompt)] ?? '';
+        say(sessionId, `${value.length} characters: ${value}`);
+        return { stopReason: 'end_turn' };
+    },
+    async 'variable-pieces'(sessionId, prompt) {
+        for (const letter of process.env[rest(prompt)]) say(sessionId, letter);
+        return { stopReason: 'end_turn' };
+    },
+    async 'variable-crash'(sessionId, prompt) {
+        process.stderr.write(`bad key ${process.env[rest(prompt)]}\n`);
+        process.exit(3);
     },
     async pid(sessionId) {
         say(sessionId, String(process.pid));
