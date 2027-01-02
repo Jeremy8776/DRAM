@@ -3,7 +3,6 @@
  * Uses bundled engine from extraResources
  */
 import { app, BrowserWindow, ipcMain, Menu, protocol, shell, dialog } from 'electron';
-import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
@@ -31,6 +30,10 @@ process.on('unhandledRejection', (reason: any, promise) => {
 
 import { WindowManager } from './window-manager.js';
 import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
+import { serveApp } from './app-protocol.js';
+import { securePages } from './page-security.js';
+import { limitPanels } from './panels/panel-guests.js';
+import { startPanels } from './panels/start-panels.js';
 import { startThemes } from './themes/start-themes.js';
 import { SAFE_MODE, startYours } from './yours/start-yours.js';
 import { TrayManager } from './tray.js';
@@ -52,8 +55,12 @@ if (!gotTheLock) {
   let autoUpdater;
   let trayManager;
   let look;
+  let panels;
   let quitCleanupStarted = false;
   let processCleanupBound = false;
+
+  // Before the first page, or it does not count.
+  limitPanels(app);
 
   // Windows shows notifications only for an app with a name. This one is on the shortcut that the installer makes.
   if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.dram.desktop' : process.execPath);
@@ -70,200 +77,20 @@ if (!gotTheLock) {
 
   async function initialize() {
     try {
-      // 1. Register Protocol
+      // 1. The address of the interface, and the limits of every page
       const rendererDir = path.resolve(__dirname, '../renderer');
       const appRootDir = path.resolve(__dirname, '../..');
-      // Addresses outside the interface's own folder. `shared/` holds code that main uses too.
-      const otherDirs = { resources: path.resolve(appRootDir, 'resources'), shared: path.resolve(__dirname, '../shared') };
-
-      protocol.handle('dram', async (request) => {
-        let urlPath = request.url.replace('dram://app/', '');
-        urlPath = urlPath.split('?')[0]; // Remove query params
-
-        if (!urlPath || urlPath === '/' || urlPath === '') {
-          urlPath = 'index.html';
-        }
-
-        const normalizedUrlPath = urlPath.replace(/^\/+/, '');
-        if (normalizedUrlPath === 'theme.css') {
-          // Without a version it is a page that starts, where a try of another theme is over.
-          if (!request.url.includes('?')) await look.themes.endTry();
-          return new Response(look.themes.css(), { headers: { 'Content-Type': 'text/css', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-        }
-        const [, otherDir = '', otherPath = ''] = /^(resources|shared)\/(.*)$/.exec(normalizedUrlPath) || [];
-        const baseDir = otherDir ? otherDirs[otherDir] : rendererDir;
-        const relativePath = otherDir ? otherPath : normalizedUrlPath;
-        const filePath = path.join(baseDir, relativePath);
-        const baseDirWithSep = `${baseDir}${path.sep}`;
-
-        try {
-          // Security: Prevent path traversal
-          const resolvedPath = path.resolve(filePath);
-          if (!resolvedPath.startsWith(baseDirWithSep) && resolvedPath !== baseDir) {
-            console.error(`[Protocol] Traversal attempt blocked: ${urlPath}`);
-            return new Response('Access Denied', { status: 403 });
-          }
-
-          let data;
-          try {
-            data = await fs.readFile(resolvedPath);
-          } catch (readErr) {
-            // Fallback for modules if not found in root (legacy support)
-            if (!otherDir && !relativePath.includes('/') && !relativePath.includes('\\')) {
-              const fallbackPath = path.join(rendererDir, 'modules', urlPath);
-              try {
-                data = await fs.readFile(fallbackPath);
-              } catch {
-                throw readErr;
-              }
-            } else {
-              throw readErr;
-            }
-          }
-
-          const ext = path.extname(resolvedPath).toLowerCase();
-          const mimeTypes = {
-            '.html': 'text/html',
-            '.js': 'application/javascript',
-            '.css': 'text/css',
-            '.json': 'application/json',
-            '.png': 'image/png',
-            '.jpg': 'image/jpeg',
-            '.jpeg': 'image/jpeg',
-            '.gif': 'image/gif',
-            '.svg': 'image/svg+xml',
-            '.webp': 'image/webp',
-            '.ico': 'image/x-icon',
-            '.woff': 'font/woff',
-            '.woff2': 'font/woff2',
-            '.ttf': 'font/ttf',
-            '.otf': 'font/otf',
-            '.mp3': 'audio/mpeg',
-            '.wav': 'audio/wav',
-            '.mp4': 'video/mp4'
-          };
-
-          return new Response(data, {
-            status: 200,
-            headers: {
-              'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-              'X-Content-Type-Options': 'nosniff'
-            }
-          });
-        } catch (err) {
-          console.error(`[Protocol] Failed to load ${urlPath}:`, err.message);
-          return new Response('Not Found', { status: 404 });
+      serveApp(protocol, {
+        rendererDir,
+        // Addresses outside the interface's own folder. `shared/` holds code that main uses too.
+        otherDirs: { resources: path.resolve(appRootDir, 'resources'), shared: path.resolve(__dirname, '../shared') },
+        // Without a version it is a page that starts, where a try of another theme is over.
+        themeCss: async (isStart) => {
+          if (isStart) await look.themes.endTry();
+          return look.themes.css();
         }
       });
-
-      const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-      const isInternalUrl = (urlStr) => {
-        try {
-          const url = new URL(urlStr);
-          if (url.protocol === 'dram:' && url.hostname === 'app') return true;
-          if ((url.protocol === 'http:' || url.protocol === 'https:') &&
-            loopbackHosts.has(url.hostname) &&
-            url.port === '18789') {
-            return true;
-          }
-          return false;
-        } catch {
-          return false;
-        }
-      };
-
-      const isSafeExternalUrl = (urlStr) => {
-        try {
-          const url = new URL(urlStr);
-          return ['http:', 'https:', 'mailto:'].includes(url.protocol);
-        } catch {
-          return false;
-        }
-      };
-
-      const openExternalSafely = (url) => {
-        if (isSafeExternalUrl(url)) {
-          shell.openExternal(url).catch(err => {
-            console.warn('[Security] Failed to open external URL:', err.message);
-          });
-        } else {
-          console.warn(`[Security] Blocked unsafe external URL: ${url}`);
-        }
-      };
-
-      // 2. Global WebContents Security & CSP
-      app.on('web-contents-created', (_event, contents) => {
-        // Block popups and only open explicit external links safely.
-        contents.setWindowOpenHandler(({ url }) => {
-          if (!isInternalUrl(url)) {
-            openExternalSafely(url);
-          }
-          return { action: 'deny' };
-        });
-
-        // Security: Block navigation away from the app
-        contents.on('will-navigate', (event, url) => {
-          if (!isInternalUrl(url)) {
-            console.warn(`[Security] Blocked navigation attempt to: ${url}`);
-            event.preventDefault();
-            openExternalSafely(url);
-          }
-        });
-
-        contents.on('will-redirect', (event, url) => {
-          if (!isInternalUrl(url)) {
-            console.warn(`[Security] Blocked redirect attempt to: ${url}`);
-            event.preventDefault();
-            openExternalSafely(url);
-          }
-        });
-
-        const allowedPermissions = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write']);
-        const isTrustedOrigin = (origin) => isInternalUrl(origin);
-
-        contents.session.setPermissionRequestHandler((webContents, permission, callback, details: any) => {
-          const requestingUrl = details?.requestingUrl || details?.embeddingOrigin || webContents.getURL();
-          callback(isTrustedOrigin(requestingUrl) && allowedPermissions.has(permission));
-        });
-
-        contents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details: any) => {
-          const origin = requestingOrigin || details?.embeddingOrigin || webContents?.getURL?.() || '';
-          return isTrustedOrigin(origin) && allowedPermissions.has(permission);
-        });
-
-        // Set CSP
-        contents.session.webRequest.onHeadersReceived((details, callback) => {
-          // Keep gateway-owned responses untouched.
-          if (details.url.startsWith('http://127.0.0.1:18789')) {
-            return callback({ responseHeaders: details.responseHeaders });
-          }
-
-          callback({
-            responseHeaders: {
-              ...details.responseHeaders,
-              'Content-Security-Policy': [
-                "default-src 'self' dram:; " +
-                "script-src 'self' 'unsafe-inline' dram: blob:; " +
-                "style-src 'self' 'unsafe-inline' dram:; " +
-                "img-src 'self' data: blob: dram: https:; " +
-                "font-src 'self' data: dram:; " +
-                "connect-src 'self' dram: " +
-                'http://127.0.0.1:18789 http://localhost:18789 ' +
-                'ws://127.0.0.1:18789 ws://localhost:18789 ' +
-                'wss://127.0.0.1:18789 wss://localhost:18789 ' +
-                'https://*.google.com https://www.google.com; ' +
-                "frame-src 'self' dram: " +
-                'blob: data: http://127.0.0.1:18789 http://localhost:18789; ' +
-                "media-src 'self' data: blob: dram:; " +
-                "object-src 'none'; " +
-                "frame-ancestors 'none'; " +
-                "base-uri 'self'; " +
-                "form-action 'self';"
-              ]
-            }
-          });
-        });
-      });
+      securePages(app, shell, () => panels.guests);
 
       // 3. System Components
       secureStorage = new SecureStorage();
@@ -286,10 +113,12 @@ if (!gotTheLock) {
 
       // Before the first window, which already has the colours of the theme.
       const readsFile = !process.argv.includes(SAFE_MODE);
-      look = await startThemes({ stateManager, windowManager, readsFolder: readsFile, debugLog });
+      look = await startThemes({ stateManager, windowManager, readsFolder: readsFile, debugLog, onLook: () => panels?.guests.tellLook() });
       const yours = await startYours({ stateManager, windowManager, readsFile, debugLog });
 
-      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours }, () => autoUpdater || null);
+      panels = await startPanels({ stateManager, windowManager, readsFolder: readsFile, look: () => look.themes.css(), rendererDir, debugLog });
+
+      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels }, () => autoUpdater || null);
       Menu.setApplicationMenu(null);
 
       await windowManager.createMainWindow();
@@ -404,9 +233,3 @@ if (!gotTheLock) {
     }
   });
 }
-
-
-
-
-
-

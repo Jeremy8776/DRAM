@@ -214,6 +214,38 @@ const dramApi = {
             return () => ipcRenderer.removeListener('yours:changed', handler);
         }
     },
+    panels: {
+        list: () => safeInvoke('panels:list'),
+        open: (id, version, isBare) => safeInvoke('panels:open', id, version, isBare),
+        close: (run) => safeInvoke('panels:close', run),
+        allow: (id, version) => safeInvoke('panels:allow', id, version),
+        takeBack: (id) => safeInvoke('panels:takeBack', id),
+        make: () => safeInvoke('panels:make'),
+        remove: (id) => safeInvoke('panels:remove', id),
+        openFolder: (id) => safeInvoke('panels:openFolder', id),
+        answer: (id, answer) => ipcRenderer.send('panels:answer', id, answer),
+        tellChatChanged: () => ipcRenderer.send('panels:chatChanged'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('panels:changed', handler);
+            return () => ipcRenderer.removeListener('panels:changed', handler);
+        },
+        onAsk: (callback) => {
+            const handler = (event, id, ask) => callback(id, ask);
+            ipcRenderer.on('panels:ask', handler);
+            return () => ipcRenderer.removeListener('panels:ask', handler);
+        },
+        onKey: (callback) => {
+            const handler = (event, pressed) => callback(pressed);
+            ipcRenderer.on('panels:key', handler);
+            return () => ipcRenderer.removeListener('panels:key', handler);
+        },
+        onLeave: (callback) => {
+            const handler = () => callback();
+            ipcRenderer.on('panels:leave', handler);
+            return () => ipcRenderer.removeListener('panels:leave', handler);
+        }
+    },
     modelServers: {
         list: () => safeInvoke('modelServers:list'),
         look: (form) => safeInvoke('modelServers:look', form),

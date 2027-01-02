@@ -64,7 +64,9 @@ try {
   const { protocol } = require('electron');
   if (protocol && typeof protocol.registerSchemesAsPrivileged === 'function') {
     protocol.registerSchemesAsPrivileged([
-      { scheme: 'dram', privileges: { standard: true, secure: true, allowServiceWorkers: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+      { scheme: 'dram', privileges: { standard: true, secure: true, allowServiceWorkers: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+      // Panels that the user adds (panels/panel-guests.ts). No service workers.
+      { scheme: 'dram-panel', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
     ]);
   }
 } catch {

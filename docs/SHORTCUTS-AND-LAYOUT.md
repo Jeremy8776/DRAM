@@ -27,6 +27,7 @@ one, the other one has none.
 | Go to | `show-chat`, `show-usage`, `show-memory`, `show-settings`, `show-agents`, `chat-list`, `canvas`, `voice` |
 | Look | `larger`, `smaller`, `normal-size`, `reset-theme` |
 | DRAM | `commands`, `safe-mode`, `leave-safe-mode` |
+| Panels | `panel-` and the name of the folder of [your panel](PANELS.md) |
 
 ## layout.json
 
@@ -46,5 +47,5 @@ one, the other one has none.
 ## When something is wrong
 
 A file with a mistake changes nothing. The last good one stays in use, and Settings says what is wrong. **Reset** in
-Settings puts your file aside under a name with `.old`. **Safe mode** starts DRAM without your themes, shortcuts and layout:
+Settings puts your file aside under a name with `.old`. **Safe mode** starts DRAM without your themes, shortcuts, layout and panels:
 use the command "Restart in safe mode", or start DRAM with `--safe-mode`.

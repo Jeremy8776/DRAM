@@ -6,6 +6,7 @@ import type { Brief, HandoverKind, HandoverOptions } from './handover.js';
 import type { Dict, JsonValue } from './common.js';
 import type { ModelServerForm, ModelServerList, ModelServerLook } from './model-servers.js';
 import type { SocketStatus } from './socket.js';
+import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
@@ -195,6 +196,28 @@ export interface YoursApi {
   onChanged(callback: <Name extends YoursName>(name: Name, state: Yours[Name]) => void): Unsubscribe;
 }
 
+/** The user's own panels. */
+export interface PanelsApi {
+  list(): Promise<PanelOverview>;
+  /** `version` is what the user saw. With `isBare` it gets no powers. */
+  open(id: string, version: string, isBare: boolean): Promise<OpenedPanel>;
+  close(run: string): Promise<void>;
+  allow(id: string, version: string): Promise<void>;
+  takeBack(id: string): Promise<void>;
+  /** Makes a new panel from DRAM's example, and opens its folder. */
+  make(): Promise<void>;
+  /** Moves the panel's folder to the bin. */
+  remove(id: string): Promise<void>;
+  /** Null opens the folder with all panels. */
+  openFolder(id: string | null): Promise<void>;
+  answer(id: string, answer: { value?: unknown; problem?: string }): void;
+  tellChatChanged(): void;
+  onChanged(callback: (overview: PanelOverview) => void): Unsubscribe;
+  onAsk(callback: (id: string, ask: PanelAsk) => void): Unsubscribe;
+  onKey(callback: (pressed: PanelKey) => void): Unsubscribe;
+  onLeave(callback: () => void): Unsubscribe;
+}
+
 /** Plain model servers. A key goes in with `look`, and nothing gives it back. */
 export interface ModelServersApi {
   list(): Promise<ModelServerList>;
@@ -239,6 +262,7 @@ export interface DramBridgeApi {
   tools: ToolsApi;
   themes: ThemesApi;
   yours: YoursApi;
+  panels: PanelsApi;
   modelServers: ModelServersApi;
   window: BridgeNamespace;
   shell: BridgeNamespace;

@@ -14,6 +14,7 @@ import { renderApiVaultTab } from './settings/tabs/apivault.js';
 import { renderGatewayTab } from './settings/tabs/gateway.js';
 import { renderLogsTab } from './settings/tabs/logs.js';
 import { renderHardwareTab } from './settings/tabs/hardware.js';
+import { renderPanelsTab } from './settings/panels.js';
 import { renderShortcutsTab } from './settings/shortcuts.js';
 import { renderSecurityTab } from './settings/tabs/security.js';
 import { renderVoiceTab } from './settings/tabs/voice.js';
@@ -41,6 +42,7 @@ export function renderSettingsPage({
             <div class="dashboard-nav-item active" data-tab="tab-workspace">Workspace</div>
             <div class="dashboard-nav-item" data-tab="tab-hardware">Interface</div>
             <div class="dashboard-nav-item" data-tab="tab-shortcuts">Shortcuts</div>
+            <div class="dashboard-nav-item" data-tab="tab-panels">Panels</div>
             <div class="dashboard-nav-item" data-tab="tab-connections" data-engine-page="connections">Connections</div>
 
             <div class="sidebar-label">Intelligence</div>
@@ -94,6 +96,7 @@ export function renderSettingsPage({
                     ${renderHealthTab(healthChecks)}
                     ${renderHardwareTab()}
                     ${renderShortcutsTab()}
+                    ${renderPanelsTab()}
                     ${renderSecurityTab()}
                 </div>
             </div>

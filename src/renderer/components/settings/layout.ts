@@ -21,7 +21,7 @@ export const renderLayout = () => renderSection({
         ${LAYOUT_PARTS.map(({ id, name }) => renderSwitch({ id: partId(id), label: `Show ${name}`, description: '', checked: true })).join('')}
         ${renderActionButton({ id: 'btn-layout-file', label: 'Your layout', description: '<span id="layout-file">Not known yet</span>', actionLabel: 'Open the file' })}
         ${renderActionButton({ id: 'btn-layout-reset', label: 'DRAM’s own layout', description: 'Your file is put aside, not deleted.', actionLabel: 'Reset' })}
-        ${renderActionButton({ id: 'btn-safe-mode', label: '<span id="safe-mode-label">Safe mode</span>', description: 'Starts DRAM again without your themes, shortcuts and layout, to find out if one of them is the cause of a problem. Your files stay.', actionLabel: 'Restart' })}
+        ${renderActionButton({ id: 'btn-safe-mode', label: '<span id="safe-mode-label">Safe mode</span>', description: 'Starts DRAM again without your themes, shortcuts, layout and panels, to find out if one of them is the cause of a problem. Your files stay.', actionLabel: 'Restart' })}
     `
 });
 

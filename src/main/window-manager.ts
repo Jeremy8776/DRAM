@@ -53,8 +53,8 @@ export class WindowManager {
       // Security: Use preload script for safe API exposure
       preload: path.join(__dirname, '../preload/index.cjs'),
 
-      // Security: Disable webview tag
-      webviewTag: false,
+      // Only for the user's panels. Any other page in a webview is refused (panels/panel-guests.ts).
+      webviewTag: true,
 
       // Security: Don't allow running insecure content
       allowRunningInsecureContent: false,

@@ -13,6 +13,7 @@ import { plainError } from '../modules/agent-text.js';
 import { CHANGES_EVENT } from '../modules/changes.js';
 import { filesText, resultText, turnText, undoPlan } from '../modules/changes-text.js';
 import { engineOf } from '../modules/chat-engines.js';
+import { closeOtherPanels, registerSidePanels } from '../modules/side-panels.js';
 import { state } from '../modules/state.js';
 import { addFile, addFileToRead } from './changes-file.js';
 import { showLines } from './changes-lines.js';
@@ -24,6 +25,8 @@ const OPEN_UP_TO = 300;
 const KINDS = { added: 'new', deleted: 'deleted', changed: '' };
 const STATES = { 'as-left': '', undone: 'undone', later: 'changed after the turn', blocked: 'cannot be undone' };
 const COVERS = 'This is everything that changed in the folder during the turn, also by you or another app. Files that .gitignore names, and installed packages, are not included.';
+
+const COMMAND = 'show-changes';
 
 const api = () => window.dram.changes;
 const panel = () => document.getElementById('changes-panel');
@@ -47,8 +50,7 @@ function addButton(parent: HTMLElement, text: string, onPress: () => void, tone:
 export async function openChanges(chatId: string, turnId: string | null = null): Promise<void> {
     const box = panel();
     if (!box) return;
-    const { closeCanvas } = await import('../modules/canvas.js');
-    closeCanvas();
+    closeOtherPanels(COMMAND);
     if (!view) opener = document.activeElement as HTMLElement | null;
     box.classList.remove('collapsed');
     await load(chatId, turnId);
@@ -234,7 +236,18 @@ function followChat(): void {
 }
 
 export function initChangesPanel(): void {
-    window.addEventListener('dram:canvas:opened', () => closeChanges({ giveFocusBack: false }));
+    registerSidePanels('changes', () => [{
+        id: COMMAND,
+        title: 'Show what each turn changed',
+        group: 'Chat',
+        keys: 'Ctrl+Shift+G',
+        words: 'diff undo files',
+        // The button is there only while the agent of this chat works in a folder.
+        isReady: () => document.querySelector<HTMLButtonElement>('.chat-bar-changes')?.disabled === false,
+        isOpen: () => view !== null,
+        open: () => openChanges(state.currentSessionId),
+        close: (isReplaced) => closeChanges({ giveFocusBack: !isReplaced })
+    }]);
     window.addEventListener('dram:session:changed', followChat);
     window.addEventListener(CHANGES_EVENT, (event: any) => {
         // Never take a turn away that the user looks back at, or a note that is not finished.

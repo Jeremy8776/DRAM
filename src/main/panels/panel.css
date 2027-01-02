@@ -1,0 +1,83 @@
+/* What a panel gets with dram/theme.css, after the colours of the theme and DRAM's own sizes (variables.css). */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: var(--space-4);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--line-height-normal);
+    color: var(--text-primary);
+    background: var(--bg-base);
+    overflow-wrap: anywhere;
+}
+
+:is(h1, h2, h3) {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-md);
+    font-weight: var(--font-weight-semibold);
+}
+
+p {
+    margin: 0 0 var(--space-3);
+}
+
+a {
+    color: var(--accent-text);
+}
+
+:is(code, pre) {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+}
+
+pre {
+    overflow: auto;
+    padding: var(--space-3);
+    background: var(--bg-code);
+    border-radius: var(--radius-control);
+}
+
+:is(button, input, select, textarea) {
+    padding: 6px 12px;
+    font: inherit;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+input:is([type='checkbox'], [type='radio'], [type='range']) {
+    padding: 0;
+    accent-color: var(--accent);
+}
+
+button {
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--bg-hover);
+}
+
+:is(button, input, select, textarea):disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+}

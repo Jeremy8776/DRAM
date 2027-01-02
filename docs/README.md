@@ -5,6 +5,7 @@ This folder contains project-level documentation for DRAM.
 ## Core Docs
 
 - [Ethos](ETHOS.md)
+- Make it your own: [themes](THEMES.md), [shortcuts and layout](SHORTCUTS-AND-LAYOUT.md), [panels](PANELS.md)
 - [Architecture](architecture.md)
 - [Security](security.md)
 - [Release Process](release.md)

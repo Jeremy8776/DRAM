@@ -8,6 +8,7 @@ Security is a core requirement for DRAM.
 - Explicit IPC surface between renderer and main process
 - Local secure storage patterns for credentials
 - Local-first defaults for data flow and runtime behavior
+- A user's [panel](PANELS.md) runs in its own process and session, with no network and no access to DRAM. Each power it gets is approved by the user for its exact content, and checked in the main process
 
 ## Operational Guardrails
 

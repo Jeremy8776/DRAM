@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<link rel="stylesheet" href="dram/theme.css">
+<style>
+  textarea { width: 100%; height: 60vh; }
+</style>
+<label for="notes">Notes</label>
+<textarea id="notes" disabled></textarea>
+<p id="status" role="status"></p>
+<script>
+  const notes = document.getElementById('notes');
+  const status = document.getElementById('status');
+  const say = (error) => { status.textContent = error.message; };
+
+  panel.load().then((saved) => {
+    notes.value = saved?.text ?? '';
+    notes.disabled = false;
+  }).catch(say);
+
+  notes.addEventListener('input', () => {
+    panel.save({ text: notes.value }).then(() => { status.textContent = 'Saved'; }).catch(say);
+  });
+</script>
+</html>

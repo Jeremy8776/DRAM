@@ -23,6 +23,7 @@ import { initChatBar } from './components/chat-bar.js';
 import { initChatList } from './components/chat-list.js';
 import { initChatListWidth } from './components/chat-list-width.js';
 import { initChangesPanel } from './components/changes-panel.js';
+import { initPanelPlace } from './components/panel-place.js';
 import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
 import { initCheckRow } from './components/check-row.js';
@@ -119,6 +120,7 @@ async function init() {
 
     setupEventListeners();
     await initYours();
+    await initPanelPlace();
 
     // Apply platform class for OS-specific styling
     const platform = window.dram.platform || 'unknown';

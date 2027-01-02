@@ -7,6 +7,7 @@ import { askToRestart } from '../components/settings/layout.js';
 import { registerActions } from './actions.js';
 import type { Action } from './actions.js';
 import { elements } from './elements.js';
+import { showChat } from './side-panels.js';
 import { state } from './state.js';
 import { createNewTab, removeTab, switchTab } from './tabs.js';
 import { themesNow } from './theme.js';
@@ -14,7 +15,6 @@ import { isWaiting } from './turns.js';
 import { yoursNow } from './yours.js';
 
 const find = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
-const showChat = () => find('#btn-show-chat')?.click();
 
 /** Does what the button does, and only while that button is there and can be pressed. */
 const pressing = (selector: string, before?: () => void): Pick<Action, 'isReady' | 'run'> => ({
@@ -49,7 +49,6 @@ const chats = (): Action[] => {
             run: async () => (await import('./socket.js')).stopChat(state.currentSessionId)
         },
         { id: 'attach-file', title: 'Attach a file', group: 'Chat', ...pressing('#btn-attach', showChat) },
-        { id: 'show-changes', title: 'Show what each turn changed', group: 'Chat', keys: 'Ctrl+Shift+G', words: 'diff undo files', ...pressing('.chat-bar-changes', showChat) },
         { id: 'set-check', title: 'Set when the work is done', group: 'Chat', words: 'done when check test command', ...pressing('.chat-bar-check', showChat) },
         { id: 'compare', title: 'Compare two agents', group: 'Chat', ...pressing('.chat-bar-compare', showChat) },
         { id: 'hand-over', title: 'Hand over or review', group: 'Chat', words: 'agent', ...pressing('.chat-bar-handover', showChat) },
@@ -65,7 +64,6 @@ const places = (): Action[] => [
     { id: 'show-settings', title: 'Settings', group: 'Go to', keys: 'Ctrl+,', ...pressing('#btn-show-settings') },
     { id: 'show-agents', title: 'Agents', group: 'Go to', words: 'engine backend add', run: () => showAgents() },
     { id: 'chat-list', title: 'Show or hide the list of chats', group: 'Go to', keys: 'Ctrl+B', ...pressing('#btn-chat-list', showChat) },
-    { id: 'canvas', title: 'Show or hide the canvas', group: 'Go to', ...pressing('#btn-canvas-toggle', showChat) },
     { id: 'voice', title: 'Talk', group: 'Go to', words: 'voice microphone', ...pressing('#btn-voice-toggle', showChat) },
     // A page that the engine in use does not have is hidden in the menu of Settings, and so it is not here.
     ...[...document.querySelectorAll<HTMLElement>('.dashboard-nav-item')].filter((item) => !item.hidden && getComputedStyle(item).display !== 'none').map((item): Action => ({
@@ -87,7 +85,7 @@ const looks = (): Action[] => {
         ...(now?.themes ?? []).filter(({ id, mistake }) => !mistake && id !== now!.chosen).map(({ id, name }): Action => ({ id: `theme:${id}`, title: `Try the theme ${name}`, group: 'Look', run: () => themes.try(id) })),
         isSafe
             ? { id: 'leave-safe-mode', title: 'Restart with your own files', group: 'DRAM', words: 'safe mode', run: askToRestart }
-            : { id: 'safe-mode', title: 'Restart in safe mode', group: 'DRAM', words: 'without themes shortcuts layout', run: askToRestart }
+            : { id: 'safe-mode', title: 'Restart in safe mode', group: 'DRAM', words: 'without themes shortcuts layout panels', run: askToRestart }
     ];
 };
 
