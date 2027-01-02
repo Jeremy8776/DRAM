@@ -291,7 +291,7 @@ export function setupConnectionSettingsListeners() {
                 const policy = String(e.target.value || '').trim().toLowerCase();
                 await window.dram.storage.set('settings.dmPolicy', policy);
                 if (!policy) {
-                    showDmPolicyStatus('DM policy not set in DRAM. The OpenClaw config keeps its current policy.', 'info');
+                    showDmPolicyStatus('DM policy not set in DRAM. The config of the agent keeps its current policy.', 'info');
                 } else if (policy === 'open') {
                     showDmPolicyStatus('DM policy set to Open. Pairing prompts are disabled.', 'success');
                 } else if (policy === 'pairing') {

@@ -11,6 +11,11 @@ export function renderHardwareTab() {
         description: 'Disclose technical configurations and engine internals.'
     })}
         ${renderSwitch({
+        id: 'setting-autoconnect',
+        label: 'Connect at Start',
+        description: 'Connect to the agent of the open chat when DRAM starts.'
+    })}
+        ${renderSwitch({
         id: 'setting-tray',
         label: 'System Tray Presence',
         description: 'Minimize application to notification area on close.'

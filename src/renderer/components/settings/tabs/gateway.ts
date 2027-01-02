@@ -1,7 +1,7 @@
 /**
  * Gateway Settings Tab (OpenClaw Management)
  */
-import { renderActionButton, renderInput, renderSecureKey, renderSwitch, renderSection } from '../../../modules/ui-components.js';
+import { renderActionButton, renderInput, renderSecureKey, renderSection } from '../../../modules/ui-components.js';
 
 export function renderGatewayTab() {
     const handshakeContent = `
@@ -33,11 +33,6 @@ export function renderGatewayTab() {
                 <button class="tactile-btn sm secondary" id="btn-clear-creds">Clear Tokens</button>
             </div>
         </div>
-        ${renderSwitch({
-        id: 'setting-autoconnect',
-        label: 'Automatic Handshake',
-        description: 'Link to gateway on application init.'
-    })}
     `;
 
     const openclawContent = `

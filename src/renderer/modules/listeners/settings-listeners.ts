@@ -12,6 +12,7 @@ import { setupCopies } from '../../components/settings/copies.js';
 import { setupModelServers } from '../../components/settings/model-servers.js';
 import { setupToolServers } from '../../components/settings/tool-servers.js';
 import { setupWorktrees } from '../../components/settings/worktrees.js';
+import { setupEnginePages } from '../engine-pages.js';
 
 // Import specialized listener modules
 import { setupVoiceSettingsListeners, populateAudioDevices } from './voice-settings-listeners.js';
@@ -225,14 +226,6 @@ export function setupSettingsListeners(on) {
         }
     });
 
-    // Daemon persistence
-    document.addEventListener('change', async (e) => {
-        if (e.target.id === 'setting-daemon-active') {
-            await window.dram.storage.set('settings.daemonActive', e.target.checked);
-            showToast({ message: `Daemon background service: ${e.target.checked ? 'Enabled' : 'Disabled'}`, type: 'info' });
-        }
-    });
-
     on(elements.settingAutoConnect, 'change', async (e) => {
         await window.dram.storage.set('settings.autoConnect', e.target.checked);
     });
@@ -245,6 +238,7 @@ export function setupSettingsListeners(on) {
         await window.dram.storage.set('interface.chatSound', e.target.value);
     });
 
+    setupEnginePages(on);
     setupCopies(on);
     setupModelServers(on);
     setupToolServers(on);

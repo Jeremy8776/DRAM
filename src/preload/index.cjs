@@ -272,7 +272,6 @@ const dramApi = {
         getCronJobs: () => safeInvoke('util:getCronJobs'),
         getMemoryStatus: () => safeInvoke('util:getMemoryStatus'),
         searchMemory: (query) => safeInvoke('util:searchMemory', query),
-        getDaemonStatus: () => safeInvoke('util:getDaemonStatus'),
         runDoctor: () => safeInvoke('util:runDoctor'),
         // Plugin management
         enablePlugin: (pluginId) => safeInvoke('util:enablePlugin', pluginId),

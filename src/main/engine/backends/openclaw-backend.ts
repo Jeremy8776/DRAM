@@ -1,10 +1,13 @@
 /**
  * Adapts the OpenClaw engine (engine/core) to the GatewayEngine interface.
  */
+import type { EnginePage } from '../../../shared/types/chat.js';
 import type { BackendTier, EngineResponder, GatewayEngine, ModelInfo } from './backend-registry.js';
 import { cleanHistory } from './openclaw-history.js';
 
 const GATEWAY_PORT = 18789;
+/** Settings pages that it answers, from its own config or from its running gateway. */
+const PAGES: EnginePage[] = ['model', 'connections', 'fallbacks', 'skills', 'integrations', 'gateway', 'cron', 'memory', 'health'];
 
 interface OpenClawHooks {
   /** Gets the engine's config functions once, when it first starts. */
@@ -30,7 +33,7 @@ export class OpenClawBackend implements GatewayEngine {
   }
 
   getCapabilities() {
-    return { sharesChats: true, usesDramModel: true, tools: 'own' as const };
+    return { sharesChats: true, usesDramModel: true, tools: 'own' as const, pages: PAGES };
   }
 
   async isAvailable(): Promise<boolean> {

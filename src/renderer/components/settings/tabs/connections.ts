@@ -49,7 +49,7 @@ export function renderConnectionsTab(channels, devices) {
                         label: 'Direct Message Policy',
                         description: 'Set to Open to stop pairing-code prompts for inbound WhatsApp messages.',
                         options: [
-                            { value: '', text: 'Not set (Keep the policy in the OpenClaw config)' },
+                            { value: '', text: 'Not set (Keep the policy in the config of the agent)' },
                             { value: 'open', text: 'Open (Allow all inbound DMs)' },
                             { value: 'allowlist', text: 'Allowlist (Only allowed senders)' },
                             { value: 'pairing', text: 'Pairing (Require approval code)' },
@@ -60,7 +60,7 @@ export function renderConnectionsTab(channels, devices) {
                     ${renderSwitch({
                         id: 'setting-whatsapp-outbound-enabled',
                         label: 'Allow WhatsApp Outbound Replies',
-                        description: 'Turn off to block OpenClaw from auto-sending replies on WhatsApp.',
+                        description: 'Turn off to block the agent from auto-sending replies on WhatsApp.',
                         checked: true
                     })}
                     <div class="setting-status-indicator" id="dm-policy-status"></div>

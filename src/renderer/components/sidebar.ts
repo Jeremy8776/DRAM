@@ -12,11 +12,11 @@ export function renderSidebar() {
             <div class="popover-error" id="popover-error"></div>
             <div class="popover-content">
                 <div class="status-metric">
-                    <span>Gateway</span>
+                    <span id="gateway-name">Agent</span>
                     <span class="mono" id="gateway-status">Offline</span>
                 </div>
             </div>
-            <button id="btn-launch-gateway" class="popover-btn">Launch Gateway</button>
+            <button id="btn-launch-gateway" class="popover-btn">Start the agent</button>
         </div>
     </div>
 

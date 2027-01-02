@@ -73,7 +73,6 @@ export function refreshElements() {
     elements.settingGatewayUrl = document.getElementById('setting-gateway-url-dash');
     elements.settingGatewayToken = document.getElementById('setting-gateway-token-dash');
     elements.settingAutoConnect = document.getElementById('setting-autoconnect');
-    elements.settingDaemonActive = document.getElementById('setting-daemon-active');
     elements.settingTray = document.getElementById('setting-tray');
     elements.settingAdvancedMode = document.getElementById('setting-advanced-mode');
     elements.settingHaptics = document.getElementById('setting-haptics');
@@ -120,9 +119,6 @@ export function refreshElements() {
     // Health Tab
     elements.healthDiagnosticsContainer = document.getElementById('health-diagnostics-container');
     elements.btnRunDoctor = document.getElementById('btn-run-doctor');
-
-    // Daemon Tab
-    elements.daemonStatusContainer = document.getElementById('daemon-status-container');
 
     // Wizard
     elements.setupScreen = document.getElementById('setup-screen');

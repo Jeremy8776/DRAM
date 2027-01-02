@@ -174,12 +174,12 @@ export async function loadUiComponents() {
             // Do discovery checks (while showing searching screen)
             const discoveryStart = Date.now();
 
-            // Check for OpenClaw discovery
+            // Look for the engine
             try {
                 openClawDiscovery = await window.dram.app.discoverOpenClaw();
-                console.log('UI: OpenClaw discovery for wizard:', openClawDiscovery);
+                console.log('UI: Engine discovery for wizard:', openClawDiscovery);
             } catch (err) {
-                console.warn('UI: OpenClaw discovery failed', err);
+                console.warn('UI: Engine discovery failed', err);
             }
 
             // Check for legacy configs
@@ -193,9 +193,9 @@ export async function loadUiComponents() {
                 console.warn('UI: Legacy check failed', err);
             }
 
-            // Handle OpenClaw installation if needed
+            // Install the engine if needed
             if (openClawDiscovery?.needsInstall) {
-                console.log('UI: OpenClaw needs installation');
+                console.log('UI: The engine needs installation');
 
                 // Helper to update progress text
                 const updateProgress = (text) => {
@@ -229,7 +229,7 @@ export async function loadUiComponents() {
                         console.log('UI: Engine initialized after install');
                         await new Promise(r => setTimeout(r, 1500));
 
-                        // Re-discover now that OpenClaw is installed
+                        // Look again, now that it is installed
                         openClawDiscovery = await window.dram.app.discoverOpenClaw();
                         console.log('UI: Re-discovered after install:', openClawDiscovery);
 
@@ -267,7 +267,7 @@ export async function loadUiComponents() {
                         }
                     }
                 } else {
-                    console.error('UI: OpenClaw installation failed:', installResult.error);
+                    console.error('UI: Engine installation failed:', installResult.error);
                 }
             }
 

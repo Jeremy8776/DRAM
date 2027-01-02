@@ -78,6 +78,9 @@ export interface ChatMatch {
 }
 
 /** What the interface needs to know about an engine, in place of its name. */
+/** The pages in Settings that are about the engine itself. `model` is the model in DRAM's own settings. */
+export type EnginePage = 'model' | 'connections' | 'fallbacks' | 'skills' | 'integrations' | 'gateway' | 'cron' | 'memory' | 'health';
+
 export interface EngineCapabilities {
   /** Each chat can work in its own folder. */
   usesFolder: boolean;
@@ -95,6 +98,8 @@ export interface EngineCapabilities {
   readsImages: boolean | null;
   /** It can be held to reading: DRAM answers each of its requests to change a file, or it has no tools at all. */
   canReview: boolean;
+  /** It answers these pages in Settings. The others are hidden while new chats use it. */
+  pages: EnginePage[];
 }
 
 export interface ChatEngine extends EngineCapabilities {

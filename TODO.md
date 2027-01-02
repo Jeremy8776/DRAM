@@ -121,7 +121,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] The size of a hand-over is a guess from the number of letters, and images are only counted.
    - [x] The "Done when" check goes along to the new chat, unless the user unticks it. It does not go along to a review, or to an agent without a folder.
    - [ ] Try a hand-over and a review with live agents, and on macOS and Linux. So far only fake agents on Windows have used them.
-   - [ ] The setup wizard and the daemon status still assume OpenClaw, whichever engine is selected.
+   - [ ] The setup wizard still assumes OpenClaw. It installs OpenClaw without asking when it is not there, so someone who wants another agent gets it too.
    - [ ] A stopped turn shows no token count. Neither does the first turn after a chat is reopened, unless the agent sends `token_usage`.
    - [x] Agents window, opened from the Agent button above a chat (`agents-window.ts`, `agent-details.ts`, `agent-library.ts`). It shows the agents DRAM has and if they are ready, sets the one for new chats, and adds or removes others.
    - [x] Test an agent before it is added (`acp-probe.ts`): start it, ask what it supports, stop it. No prompt is sent. Only an agent that has just passed can be added, and it is marked as not checked by DRAM.
@@ -139,8 +139,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Show the registry's agents in the window, with the full command and path before anything runs. One found only by its program's name says so.
    - [x] Agents installed with pnpm 10 are found, and so are downloads that the user gave a shorter name than `tool-windows-x64.exe` (`acp-installed.ts`). The short name counts only when it is part of the agent's id.
    - [ ] Agents installed with bun, yarn, volta or pnpm 11 show as not installed. Their folders must be checked on a real install first.
-   - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
-   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 174 now. Target: 0.
+   - [x] Settings pages that are about the engine itself, such as channels, devices, skills and the gateway, show only when the engine for new chats has them (`pages` in its capabilities, `engine-pages.ts`). A line in the menu says why some are hidden. The Daemon page is gone, because nothing used its switch. The box beside the status light names the agent.
+   - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 162 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
    - [ ] Themes first: one file of tokens, live preview, reload on save, contrast check, reset.
    - [ ] Then layout and shortcuts, a command palette, and last, panels with declared and approved powers.

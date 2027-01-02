@@ -13,7 +13,6 @@ import { renderModelTab } from './settings/tabs/model.js';
 import { renderApiVaultTab } from './settings/tabs/apivault.js';
 import { renderGatewayTab } from './settings/tabs/gateway.js';
 import { renderLogsTab } from './settings/tabs/logs.js';
-import { renderDaemonTab } from './settings/tabs/daemon.js';
 import { renderHardwareTab } from './settings/tabs/hardware.js';
 import { renderSecurityTab } from './settings/tabs/security.js';
 import { renderVoiceTab } from './settings/tabs/voice.js';
@@ -40,28 +39,27 @@ export function renderSettingsPage({
             <div class="sidebar-label">General</div>
             <div class="dashboard-nav-item active" data-tab="tab-workspace">Workspace</div>
             <div class="dashboard-nav-item" data-tab="tab-hardware">Interface</div>
-            <div class="dashboard-nav-item" data-tab="tab-connections">Connections</div>
+            <div class="dashboard-nav-item" data-tab="tab-connections" data-engine-page="connections">Connections</div>
 
             <div class="sidebar-label">Intelligence</div>
             <div class="dashboard-nav-item" data-tab="tab-model">Models</div>
             <div class="dashboard-nav-item" data-tab="tab-apivault">API Keys</div>
             <div class="dashboard-nav-item" data-tab="tab-voice">Voice & Audio</div>
-            <div class="dashboard-nav-item" data-tab="tab-fallbacks">Fallbacks</div>
+            <div class="dashboard-nav-item" data-tab="tab-fallbacks" data-engine-page="fallbacks">Fallbacks</div>
 
-            <div class="sidebar-label">Extensions</div>
-            <div class="dashboard-nav-item" data-tab="tab-skills">Skills</div>
-            <div class="dashboard-nav-item" data-tab="tab-integrations">Integrations</div>
+            <div class="sidebar-label" data-engine-page="skills integrations">Extensions</div>
+            <div class="dashboard-nav-item" data-tab="tab-skills" data-engine-page="skills">Skills</div>
+            <div class="dashboard-nav-item" data-tab="tab-integrations" data-engine-page="integrations">Integrations</div>
 
             <div class="sidebar-label">System</div>
-            <div class="dashboard-nav-item" data-tab="tab-gateway">Gateway</div>
-            <div class="dashboard-nav-item" data-tab="tab-cron">Scheduled Tasks</div>
+            <div class="dashboard-nav-item" data-tab="tab-gateway" data-engine-page="gateway">Gateway</div>
+            <div class="dashboard-nav-item" data-tab="tab-cron" data-engine-page="cron">Scheduled Tasks</div>
             <div class="dashboard-nav-item" data-tab="tab-security">Security</div>
-            <div class="dashboard-nav-item" data-tab="tab-memory">Memory DB</div>
-            <div class="dashboard-nav-item advanced-only" data-tab="tab-health">Health</div>
+            <div class="dashboard-nav-item" data-tab="tab-memory" data-engine-page="memory">Memory DB</div>
+            <div class="dashboard-nav-item advanced-only" data-tab="tab-health" data-engine-page="health">Health</div>
             <div class="dashboard-nav-item advanced-only" data-tab="tab-logs">Logs</div>
 
-            <div class="sidebar-label advanced-only">Advanced</div>
-            <div class="dashboard-nav-item advanced-only" data-tab="tab-daemon">Daemon</div>
+            <p class="engine-pages-note" id="engine-pages-note"></p>
 
             <div class="dashboard-sidebar-footer">
                 <span class="sidebar-footer-label">System</span>
@@ -88,7 +86,6 @@ export function renderSettingsPage({
                     ${renderIntegrationsTab(filteredPlugins)}
                     ${renderSkillsTab(skills)}
                     ${renderGatewayTab()}
-                    ${renderDaemonTab()}
                     ${renderCronTab()}
                     ${renderLogsTab()}
                     ${renderMemoryTabContent(memoryStatus)}

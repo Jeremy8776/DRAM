@@ -94,7 +94,6 @@ export async function loadUserSettings() {
         if (elements.settingGatewayUrl) elements.settingGatewayUrl.value = connection.url || 'ws://127.0.0.1:18789';
         syncSecureKeyUI('setting-gateway-token-dash', connection.token);
         if (elements.settingAutoConnect) elements.settingAutoConnect.checked = getSetting('settings.autoConnect') !== false;
-        if (elements.settingDaemonActive) elements.settingDaemonActive.checked = getSetting('settings.daemonActive') || false;
 
         if (elements.settingTray) elements.settingTray.checked = getSetting('settings.minimizeToTray') || false;
         if (elements.settingAdvancedMode) elements.settingAdvancedMode.checked = getSetting('settings.advancedMode') || false;

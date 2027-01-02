@@ -199,10 +199,6 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
         return true;
     });
 
-    ipc.handle('util:getDaemonStatus', async () => {
-        return dramEngine.initialized ? 'online' : 'offline';
-    });
-
     /**
      * Health check endpoint for system monitoring
      */

@@ -31,15 +31,15 @@ export function updateConnectionUI(status, errorMsg = null) {
             if (heroStatus) heroStatus.textContent = 'Not Connected';
             if (popoverStatus) popoverStatus.textContent = 'Offline';
             if (gatewayStatus) gatewayStatus.textContent = 'Offline';
-            if (btnLaunch) btnLaunch.textContent = 'Launch Gateway';
+            if (btnLaunch) btnLaunch.textContent = 'Start the agent';
             break;
 
         case 'launching':
             if (indicator) indicator.className = 'indicator connecting';
-            if (heroStatus) heroStatus.textContent = 'Launching Gateway...';
-            if (popoverStatus) popoverStatus.textContent = 'Launching...';
+            if (heroStatus) heroStatus.textContent = 'Starting the agent...';
+            if (popoverStatus) popoverStatus.textContent = 'Starting...';
             if (gatewayStatus) gatewayStatus.textContent = 'Starting';
-            if (btnLaunch) btnLaunch.textContent = 'Launching...';
+            if (btnLaunch) btnLaunch.textContent = 'Starting...';
             break;
 
         case 'connecting':
@@ -68,7 +68,7 @@ export function updateConnectionUI(status, errorMsg = null) {
             if (popoverStatus) popoverStatus.textContent = 'Disconnected';
             // Gateway might still be running
             if (gatewayStatus) gatewayStatus.textContent = state.gatewayRunning ? 'Running' : 'Offline';
-            if (btnLaunch) btnLaunch.textContent = state.gatewayRunning ? 'Reconnect' : 'Launch Gateway';
+            if (btnLaunch) btnLaunch.textContent = state.gatewayRunning ? 'Reconnect' : 'Start the agent';
             break;
 
         case 'error':
@@ -79,7 +79,7 @@ export function updateConnectionUI(status, errorMsg = null) {
             if (popoverStatus) popoverStatus.textContent = 'Error';
             if (popoverError && errorMsg) popoverError.textContent = errorMsg;
             if (gatewayStatus) gatewayStatus.textContent = state.gatewayRunning ? 'Running' : 'Failed';
-            if (btnLaunch) btnLaunch.textContent = state.gatewayRunning ? 'Reconnect' : 'Launch Gateway';
+            if (btnLaunch) btnLaunch.textContent = state.gatewayRunning ? 'Reconnect' : 'Start the agent';
             break;
     }
 }

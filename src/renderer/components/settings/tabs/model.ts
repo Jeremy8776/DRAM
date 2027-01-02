@@ -89,18 +89,22 @@ export function renderModelTab(cloudModelOptionsHtml, localModelOptionsHtml) {
 
     return `
         <div id="tab-model" class="settings-tab-content hidden">
+            <div data-engine-page="model">
             ${renderSection({
         title: 'Intelligence Core',
         subtitle: 'Configure primary and local inference engines.',
         content: processingContent
     })}
+            </div>
             ${renderModelServers()}
+            <div data-engine-page="model">
             ${renderSection({
         title: 'Context Options',
         subtitle: 'Fine-tune inference behavior and routing constraints.',
         content: contextContent,
         infoTooltip: 'Use the chat footer thinking control for per-message reasoning depth. DRAM adapts unsupported levels automatically per model.'
     })}
+            </div>
         </div>
     `;
 }
