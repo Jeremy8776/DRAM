@@ -24,7 +24,7 @@ const ELECTRON = `data:text/javascript,${encodeURIComponent(`
     export const dialog = {};
     export const safeStorage = {
         isAsyncEncryptionAvailable: async () => fake.isAvailable,
-        encryptStringAsync: async (text) => { const wait = fake.slow; fake.slow = 0; await new Promise((resolve) => setTimeout(resolve, wait)); return Buffer.from(turn(text)); },
+        encryptStringAsync: async (text) => { const wait = fake.slow; fake.slow = 0; await new Promise((resolve) => setTimeout(resolve, wait)); return Buffer.from((fake.mark ?? '') + turn(text)); },
         decryptStringAsync: async (data) => { if (fake.isLocked) throw new Error('locked'); return { result: turn(data.toString()), shouldReEncrypt: false }; }
     };`)}`;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, context, next) => (name === 'electron' ? { url: ${JSON.stringify(ELECTRON)}, shortCircuit: true } : next(name, context));`)}`);
@@ -36,7 +36,7 @@ const KEY = 'made-up-key-0001';
 async function setup(t, plain = null) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'dram-saved-keys-'));
     t.after(() => fs.rm(folder, { recursive: true, force: true }));
-    Object.assign(globalThis.fakeElectron, { folder, isAvailable: true, isLocked: false, slow: 0 });
+    Object.assign(globalThis.fakeElectron, { folder, isAvailable: true, isLocked: false, slow: 0, mark: '' });
     const place = path.join(folder, 'storage');
     await fs.mkdir(place);
     if (plain) await fs.writeFile(path.join(place, 'settings.json'), JSON.stringify(plain));
@@ -54,6 +54,18 @@ test('without encryption a key is not saved, and everything else is', async (t) 
     assert.equal(await storage.set('settings.apiKeyOpenAI', ''), true);
     assert.equal(await storage.get('settings.maxTokens'), 500);
     assert.ok(!(await plainText()).includes(KEY));
+});
+
+test('on Linux without a keyring a key is not saved, because the password of the encryption is public', async (t) => {
+    const { open, files } = await setup(t);
+    const real = Object.getOwnPropertyDescriptor(process, 'platform');
+    t.after(() => Object.defineProperty(process, 'platform', real));
+    Object.defineProperty(process, 'platform', { ...real, value: 'linux' });
+    for (const [mark, isKept] of [['v10', false], ['v11', true]]) {
+        globalThis.fakeElectron.mark = mark;
+        const storage = await open();
+        assert.deepEqual([storage.isEncryptionAvailable(), await storage.setSecret('A', KEY), (await files()).includes('secure.enc')], [isKept, isKept, isKept], mark);
+    }
 });
 
 test('a key that an older DRAM wrote as plain text is encrypted at the next start', async (t) => {
@@ -141,5 +153,6 @@ test('only the web server of an engine that DRAM has is allowed beside DRAM itse
 test('the file of an older DRAM opens with the real encryption of this computer', { skip: cannotRun }, async (t) => {
     const seen = await runInElectron('storage-electron.mjs');
     if (seen.isSkipped) return t.skip('This computer has no place to keep the key of the encryption');
+    if (seen.isPublic) return assert.deepEqual(seen, { isPublic: true, isSaved: false, files: [] }, 'anyone can open what Electron makes here');
     assert.deepEqual(seen, { old: 'made-up-old-key', isSaved: true, names: ['OLD', 'NEW'], next: 'made-up-new-key', files: ['secure.enc'], isPlain: false });
 });

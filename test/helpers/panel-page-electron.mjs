@@ -106,7 +106,7 @@ async function start() {
   let last = null;
   const step = async (name, code, isDone) => {
     if (code) await page(`${code}; 0`);
-    await until(async () => isDone(result[name] = await page('seen()')), name);
+    await until(async () => isDone(result[name] = await page('seen()')), name).catch((err) => { throw new Error(`${err.message} ${JSON.stringify(result[name])}`); });
     if (isDone === isShown) last = guest;
   };
 

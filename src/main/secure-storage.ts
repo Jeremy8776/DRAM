@@ -13,6 +13,15 @@ import fs from 'fs/promises';
 import path from 'path';
 import { hasText, holdsKey } from '../shared/saved-keys.js';
 
+/**
+ * Whether the system keeps the key of the encryption. On Linux without a keyring, Electron also says that it can
+ * encrypt, but with a password that is in its public source. It marks what it made that way with "v10".
+ */
+async function canKeepKeys(): Promise<boolean> {
+  if (!await safeStorage.isAsyncEncryptionAvailable()) return false;
+  return process.platform !== 'linux' || !(await safeStorage.encryptStringAsync('a try')).subarray(0, 3).equals(Buffer.from('v10'));
+}
+
 async function replaceFile(file: string, data: string | Buffer): Promise<void> {
   const draft = `${file}.new`;
   await fs.writeFile(draft, data);
@@ -73,7 +82,7 @@ export class SecureStorage {
 
   async loadSecureData() {
     this.secureData = {};
-    this.canEncrypt = await safeStorage.isAsyncEncryptionAvailable().catch(() => false);
+    this.canEncrypt = await canKeepKeys().catch(() => false);
     if (!this.canEncrypt) console.warn('Encryption not available - secure storage disabled');
 
     try {

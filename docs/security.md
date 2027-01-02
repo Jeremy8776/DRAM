@@ -6,7 +6,7 @@ Security is a core requirement for DRAM.
 
 - Context isolation and sandboxed renderer execution
 - Explicit IPC surface between renderer and main process
-- Keys, passwords and tokens are encrypted on disk (`secure-storage.ts`). When the computer cannot encrypt, DRAM does not save them. A file that cannot be read is put aside and never written over
+- Keys, passwords and tokens are encrypted on disk (`secure-storage.ts`). When the computer cannot encrypt, DRAM does not save them. Linux needs a keyring for this, such as GNOME Keyring or KWallet: without one the encryption has a password that everybody knows, so DRAM keeps no keys. A file that cannot be read is put aside and never written over
 - The interface learns that a key is saved, and never gets the key (`src/shared/saved-keys.ts`). Only the main process uses it
 - An agent gets one of the user's [keys](ONE-BRAIN.md#your-keys) only after a yes for that key, that agent and that variable. DRAM takes a given key out of everything that the agent says
 - DRAM's page can talk only to DRAM and to the web server of an engine that says it has one (`engine-pages.ts`)
