@@ -234,6 +234,7 @@ Each stage is usable on its own. Finish one before starting the next.
 - [x] Saved keys (02/01/2027, `test/saved-keys.test.js`):
   - [x] The interface never gets one, also not the older model keys and the channel tokens. It gets a mark that says "saved", and DRAM refuses to save that mark over the key. An empty field asks before it removes a key.
   - [x] Without encryption a key is not saved. Before, it was written as plain text. Such a key is encrypted at the next start.
+  - [x] On Linux without a keyring no key is saved (`canKeepKeys` in `secure-storage.ts`). Electron says that it can encrypt there, but its password is public. CI shows that the password opens what Electron makes.
   - [x] One write at a time, in one step, and a file that cannot be read is put aside. Before, the next save destroyed every key in it.
   - [x] A test that no key reaches the saved config of an engine (`desktop-security.test.js`).
   - [ ] The engine that keeps its own config still gets the older model keys in its own file, as before.
@@ -287,8 +288,8 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 ## P1 - Quality Gates
 
 - [x] All tests, lint with no warnings, typecheck, file sizes and the agnostic interface pass on this computer and in CI on Linux (02/01/2027), and CI requires them. One run reports every test file that fails.
-  - [x] On Linux, 833 tests pass: agents and how they are added, chats, copies and undo, separate copies, tool servers, keys, skills, memory and themes. They use fake agents and a fake npm.
-  - [ ] On Linux, 16 tests do not run: 7 open a window and CI has no screen, 7 are only about Windows, and 2 need an engine that comes with DRAM. So no window, panel or real encryption has been tried there. Nothing has run on macOS.
+  - [x] On Linux, 843 tests pass, with a virtual screen for the ones that open a window and Electron's sandbox on: panels and their walls, the first start, agents and how they are added, chats, copies and undo, separate copies, tool servers, keys, skills, memory and themes. They use fake agents and a fake npm.
+  - [ ] On Linux, 9 tests do not run: 7 are only about Windows, and 2 need an engine that comes with DRAM. CI has no keyring, so keeping a key with a real one has not been tried there. Nothing has run on macOS.
 - [x] `npm run check:pretag` runs every check before a tag, and `docs/release.md` says what to do when a release fails.
 - [x] ~~Installer coverage:~~
   - [x] ~~Build and verify installer artifacts for each supported OS release:~~
