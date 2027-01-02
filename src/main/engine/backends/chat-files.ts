@@ -56,6 +56,18 @@ function keep({ role, content, failed, parts, changes, byDram, asked, images, im
 
 const atRest = (message: ChatMessage): ChatMessage => (message.parts ? { ...message, parts: restParts(message.parts) } : message);
 
+/**
+ * Until 01/2027, a reply with a code block was saved as that block only, below these words. The record of its work
+ * still has everything that the agent said. A reply without such a record stays cut.
+ */
+const CUT = 'Code preview (full source is in Canvas):\n\n```';
+function mendCut(message: ChatMessage): ChatMessage {
+  if (message.role !== 'assistant' || !message.content.startsWith(CUT)) return message;
+  const said = (message.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n');
+  const code = message.content.slice(CUT.length).split('\n').slice(1, -1).join('\n');
+  return code && said.includes(code) ? { ...message, content: said } : message;
+}
+
 /** shortcut: a long chat is written again in full each time. Append instead when chats reach many megabytes. */
 export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folder: string): ChatStore<M> {
   const writing = new Map<string, Promise<void>>();
@@ -73,7 +85,7 @@ export function createChatFiles<M extends ChatMessage = TranscriptMessage>(folde
       }
       try {
         const { messages } = JSON.parse(text);
-        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(keep).map(atRest) as M[];
+        if (Array.isArray(messages) && messages.every(isMessage)) return messages.map(keep).map(atRest).map(mendCut) as M[];
       } catch { /* reported below */ }
       throw new Error('DRAM could not read the saved chat. Clear the chat to start again.');
     },

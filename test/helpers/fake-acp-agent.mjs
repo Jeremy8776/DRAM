@@ -236,6 +236,15 @@ const behaviours = {
         setTimeout(() => { finish(); compact(sessionId, 'c3')(); }, 100);
         return { stopReason: 'end_turn' };
     },
+    // Says the rest of the prompt, word for word. `work-say` does some work first.
+    async say(sessionId, prompt) {
+        say(sessionId, rest(prompt));
+        return { stopReason: 'end_turn' };
+    },
+    async 'work-say'(sessionId, prompt) {
+        update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'look', title: 'Look', kind: 'search', status: 'completed' });
+        return behaviours.say(sessionId, prompt);
+    },
     '/plan': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
     '/web': (sessionId, prompt) => behaviours.echo(sessionId, prompt),
     async echo(sessionId, prompt) {

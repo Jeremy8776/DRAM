@@ -1,7 +1,9 @@
 /**
- * Chat/Canvas coupling helpers.
- * Keeps canvas parsing/render behavior isolated from chat stream state logic.
+ * Shows the code of a finished reply in the canvas.
+ *
+ * Invariant: the reply itself stays as the agent wrote it. The canvas gets a copy of its longest code block.
  */
+import { splitProposals } from '../../shared/reply-proposals.js';
 
 const renderedCanvasRuns = new Set<string>();
 const MAX_RENDERED_CANVAS_RUNS = 200;
@@ -27,7 +29,8 @@ export function normalizeCanvasLanguageTag(language) {
 }
 
 export function extractCanvasPayloadFromMessage(content) {
-    const text = String(content || '');
+    // A proposed skill is a code block too, but it has a row of its own below the reply.
+    const { text } = splitProposals(String(content || ''));
     if (!text.trim()) return null;
 
     const htmlFenceRegex = /```(?:html|htm)\b[^\n]*\n([\s\S]*?)```/gi;
@@ -65,21 +68,6 @@ export function extractCanvasPayloadFromMessage(content) {
     }
 
     return best;
-}
-
-export function buildCanvasPreviewMessage(payload) {
-    const language = payload?.type === 'html'
-        ? 'html'
-        : normalizeCanvasLanguageTag(payload?.language || 'text');
-    const body = String(payload?.content || '').trim();
-    if (!body) return '';
-    return [
-        'Code preview (full source is in Canvas):',
-        '',
-        `\`\`\`${language}`,
-        body,
-        '```'
-    ].join('\n');
 }
 
 export async function maybeRenderAssistantCanvas(runId: string, content: string, isCurrentTab: boolean) {

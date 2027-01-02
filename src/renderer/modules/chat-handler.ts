@@ -14,7 +14,7 @@ import {
 } from './renderer.js';
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
-import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
+import { maybeRenderAssistantCanvas } from './chat-canvas.js';
 import { rememberChat } from './chats.js';
 import { addNotice } from './notices.js';
 import { isShown } from './panes.js';
@@ -308,14 +308,6 @@ export function handleChatEvent(payload) {
         rememberChat(sessionId);
         if (reply) {
             closeReply(reply, isCurrentTab);
-            const originalAssistantContent = typeof reply.content === 'string' ? reply.content : '';
-            if (originalAssistantContent) {
-                const canvasPayload = extractCanvasPayloadFromMessage(originalAssistantContent);
-                if (canvasPayload) {
-                    const previewText = buildCanvasPreviewMessage(canvasPayload);
-                    if (previewText) reply.content = previewText;
-                }
-            }
             if (isCurrentTab) void processTtsStreaming(null, true, runId);
             if (isShown(sessionId)) updateMessageElement(reply);
         }
