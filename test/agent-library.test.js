@@ -60,11 +60,16 @@ async function setup(t) {
     const store = { agents: {} };
     const progress = [];
     const programsFolder = path.join(root, 'programs');
+    // The PATH holds only what the test puts there, so that no agent or npm of this computer is found. The tar of
+    // Linux starts gzip from the PATH, so gzip alone is linked in.
+    const bin = path.join(root, 'bin');
+    await fs.mkdir(bin);
+    if (process.platform === 'linux') await fs.symlink('/usr/bin/gzip', path.join(bin, 'gzip'));
     const library = new AgentLibrary({
         engines, createEngine, programsFolder, cacheFile: path.join(root, 'list.json'),
         saved: { get: () => readAddedAgents(store.agents), set: async (agents) => { store.agents = JSON.parse(JSON.stringify(agents)); return true; } },
         getStartFolder: async () => root, onProgress: (each) => progress.push(each),
-        env: { ...process.env, PATH: path.join(root, 'bin') }, version: '0.0.0', debugLog: () => { }, fetch: answer, testTimeoutMs: 20_000
+        env: { ...process.env, PATH: bin }, version: '0.0.0', debugLog: () => { }, fetch: answer, testTimeoutMs: 20_000
     });
     const offer = async (id = 'sample') => (await library.list()).offers.find((each) => each.id === id);
     return { root, site, engines, calls, store, progress, programsFolder, library, offer, entry };
