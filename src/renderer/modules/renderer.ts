@@ -20,6 +20,7 @@ import { engineOf } from './chat-engines.js';
 import { goToEnd, isAtEnd, keepEnd } from './list-end.js';
 import { isShown, listOf, shownPanes } from './panes.js';
 import { closeWork, openWork } from './work-drawer.js';
+import { withReadableReport } from './team-text.js';
 import { workLabel } from './work-text.js';
 import { filesText } from './changes-text.js';
 
@@ -41,7 +42,7 @@ function speakerLabel(msg) {
 /** What an agent proposes, for the memory or as a skill, has rows of its own. `displayedContent` is for a voice that is behind. */
 function shownText({ role, displayedContent, content, meta }) {
     const text = (typeof displayedContent === 'string' ? displayedContent : meta?.asked ?? content) || '';
-    return role === 'assistant' ? splitProposals(text).text : text;
+    return role === 'assistant' ? withReadableReport(splitProposals(text).text) : text;
 }
 
 /** Changes a message on screen. The end of the chat stays in view. */

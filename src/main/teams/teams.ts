@@ -51,7 +51,7 @@ interface Heard {
   how: TurnEnd['how'];
 }
 
-const newTask = (task: PlannedTask): TeamTask => ({ ...task, state: 'waiting', chatId: null, why: '', summary: '', files: 0, startedAt: null, endedAt: null, tokens: null });
+const newTask = (task: PlannedTask): TeamTask => ({ ...task, state: 'waiting', chatId: null, tries: [], why: '', isClash: false, summary: '', files: 0, startedAt: null, endedAt: null, tokens: null });
 
 export class Teams {
   private deps: TeamDeps;
@@ -95,7 +95,7 @@ export class Teams {
     index.add({ id, title: `Team: ${title}`.slice(0, MAX_TITLE), engineId: leadId, folder: copy.folder, worktree: { id: copy.id, folder } });
     const check = checks.list().find((each) => each.chatId === chatId)?.check;
     const problem = check?.isOn ? await checks.set(id, check).then(() => null, (err) => `The check is not on in this team. ${err.message}`) : null;
-    const team: Team = { id, goal: words, workers: [...new Set(workers)], limit: Math.min(Math.max(Math.trunc(limit) || 1, 1), MAX_AT_ONCE), hasReview, phase: isPlanned ? 'planning' : 'draft', tasks: [], problem: '' };
+    const team: Team = { id, goal: words, workers: [...new Set(workers)], limit: Math.min(Math.max(Math.trunc(limit) || 1, 1), MAX_AT_ONCE), hasReview, phase: isPlanned ? 'planning' : 'draft', tasks: [], isBrought: false, problem: '' };
     this.teams.set(id, team);
     this.changed(team);
     if (isPlanned) this.say(id, planText(words, this.agentsOf(team).map(({ name }) => name), team.limit), words);
@@ -130,14 +130,15 @@ export class Teams {
   tryAgain(id: string, taskId: string, engineId: string): void {
     const { team, task } = this.findStuck(id, taskId);
     if (!team.workers.includes(engineId)) throw new Error('This agent is not in the team.');
-    Object.assign(task, newTask({ ...task, engineId }));
+    const tries = [...task.tries, ...(task.chatId ? [task.chatId] : [])];
+    Object.assign(task, newTask({ ...task, engineId }), { tries });
     this.goOnOrShow(team);
   }
 
   /** The user read the reply, and takes what is there. */
   accept(id: string, taskId: string): void {
     const { team, task } = this.findStuck(id, taskId);
-    Object.assign(task, { why: '', state: task.chatId ? 'joining' : 'done', endedAt: task.endedAt ?? this.now() });
+    Object.assign(task, { why: '', isClash: false, state: task.chatId ? 'joining' : 'done', endedAt: task.endedAt ?? this.now() });
     this.goOnOrShow(team);
   }
 
@@ -148,11 +149,25 @@ export class Teams {
       this.deps.tell({ id: chatId, isGone: true });
       return;
     }
+    for (const team of this.teams.values()) {
+      const past = team.tasks.find(({ tries }) => tries.includes(chatId));
+      if (!past) continue;
+      past.tries = past.tries.filter((id) => id !== chatId);
+      return this.changed(team);
+    }
     const { team, task } = this.taskOf(chatId) ?? {};
     if (!team || !task) return;
     task.chatId = null;
     if (task.state === 'done') this.changed(team);
     else this.stick(team, task, 'Its chat was deleted.');
+  }
+
+  /** Everything in this copy is in the project now. */
+  noteBrought(copyId: string): void {
+    const team = this.list().find(({ id, phase }) => phase === 'done' && this.deps.index.get(id)?.worktree?.id === copyId);
+    if (!team || team.isBrought) return;
+    team.isBrought = true;
+    this.changed(team);
   }
 
   // ---- What the agents do --------------------------------------------------------
@@ -210,10 +225,16 @@ export class Teams {
     this.turns.set(turnId, chatId);
     this.ends.delete(chatId);
     if (!isLate) this.heard.delete(chatId);
+    const own = this.teams.get(chatId);
+    // The lead can change more now.
+    if (own?.isBrought) {
+      own.isBrought = false;
+      this.changed(own);
+    }
     const { team, task } = this.taskOf(chatId) ?? {};
     if (!team || !task || task.state === 'working') return;
     // The user wrote in the chat of this task.
-    Object.assign(task, { state: 'working', why: '', endedAt: null });
+    Object.assign(task, { state: 'working', why: '', isClash: false, endedAt: null });
     this.changed(team);
   }
 
@@ -311,10 +332,10 @@ export class Teams {
       const isNew = files.some(({ state }) => state !== 'as-left');
       if (!isNew && isSilent && task.files === 0) return this.stick(team, task, SILENT);
       const clash = files.filter(({ state }) => state === 'later' || state === 'blocked').map(({ path }) => path);
-      if (clash.length > 0) return this.stick(team, task, changedByTwo(clash));
+      if (clash.length > 0) return this.stick(team, task, changedByTwo(clash), true);
       if (isNew) {
         const { left } = await this.deps.worktrees.bringBack(copyId, seen);
-        if (left.length > 0) return this.stick(team, task, changedByTwo(left.map(({ path }) => path)));
+        if (left.length > 0) return this.stick(team, task, changedByTwo(left.map(({ path }) => path)), true);
       }
       Object.assign(task, { state: 'done', why: '', files: task.files + files.length });
       this.changed(team);
@@ -341,21 +362,22 @@ export class Teams {
     this.deps.send({ chatId, runId: `team-${randomUUID()}`, text, asked });
   }
 
-  private stick(team: Team, task: TeamTask, why: string): void {
-    Object.assign(task, { state: 'stuck', why, endedAt: this.now() });
+  private stick(team: Team, task: TeamTask, why: string, isClash = false): void {
+    Object.assign(task, { state: 'stuck', why, isClash, endedAt: this.now() });
     this.changed(team);
     // Another task can have the free place.
     this.pump(team.id);
   }
 
   private goOnOrShow(team: Team): void {
-    if (team.phase === 'done' || team.phase === 'reviewing') team.phase = 'running';
+    if (team.phase === 'done' || team.phase === 'reviewing') Object.assign(team, { phase: 'running', isBrought: false });
     this.changed(team);
     this.pump(team.id);
   }
 
   private setPhase(team: Team, phase: Team['phase']): void {
     team.phase = phase;
+    team.isBrought = false;
     if (phase !== 'draft') team.problem = '';
     this.changed(team);
   }

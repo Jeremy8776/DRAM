@@ -40,7 +40,10 @@ function fillSecret(card: HTMLElement, { title, confirmText }: ChatQuestion, ans
     });
 }
 
-function makeCard(question: ChatQuestion): HTMLElement {
+/** The card counts as new on its place from now on. */
+export const markShown = (card: HTMLElement): void => { shownAt.set(card, performance.now()); };
+
+export function makeCard(question: ChatQuestion): HTMLElement {
     const card = document.createElement('section');
     card.className = 'question-card';
     card.setAttribute('aria-label', question.title);
@@ -70,7 +73,7 @@ function render(): void {
         let card = cards.get(question.requestId);
         if (!card) cards.set(question.requestId, card = makeCard(question));
         if (place.firstElementChild === card) continue;
-        shownAt.set(card, performance.now());
+        markShown(card);
         place.replaceChildren(card);
     }
 }

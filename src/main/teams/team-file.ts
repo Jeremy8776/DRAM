@@ -15,6 +15,9 @@ const STATES = ['waiting', 'working', 'joining', 'stuck', 'done'];
 const areTexts = (...values: unknown[]) => values.every((value) => typeof value === 'string');
 const isList = (value: unknown) => Array.isArray(value) && areTexts(...value);
 
+/** Files of an older DRAM do not have these. */
+const withNew = (team: any) => (Array.isArray(team?.tasks) ? { ...team, isBrought: team.isBrought === true, tasks: team.tasks.map((task: any) => ({ ...task, isClash: task?.isClash === true, tries: isList(task?.tries) ? task.tries : [] })) } : team);
+
 const isTask = (task: any): task is TeamTask => areTexts(task?.id, task?.title, task?.details, task?.engineId, task?.why, task?.summary) && isList(task.after) && STATES.includes(task.state)
   && (task.chatId === null || typeof task.chatId === 'string') && Number.isInteger(task.files);
 
@@ -38,7 +41,7 @@ export function createTeamFile(file: string, debugLog: (...args: any[]) => void)
     load() {
       try {
         const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-        return Array.isArray(saved) ? saved.filter(isTeam).map(afterRestart) : [];
+        return Array.isArray(saved) ? saved.map(withNew).filter(isTeam).map(afterRestart) : [];
       } catch (err) {
         if (err.code !== 'ENOENT') debugLog('[Teams] Could not read the teams:', err.message);
         return [];

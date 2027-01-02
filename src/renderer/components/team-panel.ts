@@ -6,33 +6,31 @@
  * - Everything is written as plain text, because it comes from agents.
  * - The board is drawn again with each piece of news. The focus and the place in it stay.
  */
-import type { Team, TeamTask } from '../../shared/types/teams.js';
-import { plainError } from '../modules/agent-text.js';
-import { getEngines } from '../modules/chat-engines.js';
-import { statusOfChat } from '../modules/chat-watch.js';
+import type { Team } from '../../shared/types/teams.js';
+import { onActivity } from '../modules/chat-activity.js';
 import { reopen } from '../modules/chats.js';
 import { stopCheck } from '../modules/checks.js';
 import { closeOtherPanels, registerSidePanels } from '../modules/side-panels.js';
 import { stopChat } from '../modules/socket.js';
 import { state } from '../modules/state.js';
-import { switchTab } from '../modules/tabs.js';
-import { columnOf, COLUMNS, nowDoing, PHASES, resultLine, teamLine, timeText } from '../modules/team-text.js';
-import { membershipOf, TEAM_EVENT, teamOf } from '../modules/teams.js';
+import { deleteTab, switchTab } from '../modules/tabs.js';
+import { columnOf, COLUMNS, nowDoing, phaseText, teamLine, timeText } from '../modules/team-text.js';
+import { membershipOf, setBoard, TEAM_EVENT, teamOf } from '../modules/teams.js';
 import { registerActions } from '../modules/actions.js';
 import { showBringBack } from './bring-back.js';
 import { showChoiceDialog } from './dialog-choice.js';
-import { showToast } from './dialog-toast.js';
 import { add } from './dialog-utils.js';
+import { addButton, addCard, asks, questionIn, session, settleQuestions } from './team-card.js';
 import { drawPlanForm } from './team-plan-form.js';
 
 const COMMAND = 'show-team';
 const TICK_MS = 1000;
 const FIELDS = 'input, textarea, select';
+const TEXT_FIELDS = 'textarea, input[type=text]';
+/** As in canvas.css. */
+const OVER_CHAT = '(max-width: 900px)';
 
 const panel = () => document.getElementById('team-panel');
-const session = (id: string | null) => state.sessions.find((each) => each.id === id);
-const nameOf = (engineId: string) => getEngines().find(({ id }) => id === engineId)?.name ?? 'An agent that is gone';
-const asks = ({ chatId }: TeamTask) => chatId !== null && statusOfChat(chatId) === 'blocked';
 
 /** The team on screen, by its lead. Null when the panel is closed. */
 let shown: string | null = null;
@@ -48,6 +46,7 @@ export async function openTeam(chatId: string): Promise<void> {
     closeOtherPanels(COMMAND);
     if (shown === null) opener = document.activeElement as HTMLElement | null;
     shown = team.id;
+    setBoard(shown);
     box.classList.remove('collapsed');
     draw();
     clearInterval(clock);
@@ -58,6 +57,7 @@ export async function openTeam(chatId: string): Promise<void> {
 export function closeTeam({ giveFocusBack = true } = {}): void {
     if (shown === null) return;
     shown = null;
+    setBoard(null);
     clearInterval(clock);
     panel()?.classList.add('collapsed');
     panel()?.replaceChildren();
@@ -69,13 +69,12 @@ export const toggleTeam = (chatId: string): void => { if (shown === null) void o
 
 // ---- What the buttons do ---------------------------------------------------
 
-const act = (work: () => unknown) => () => {
-    Promise.resolve().then(work).catch((err) => showToast({ message: plainError(err), type: 'error' }));
-};
-
 async function goTo(chatId: string): Promise<void> {
-    if (await reopen(chatId)) switchTab(chatId);
-    else showToast({ message: 'This chat was deleted.', type: 'error' });
+    if (!await reopen(chatId)) throw new Error('This chat was deleted.');
+    switchTab(chatId);
+    // In a narrow window the panel lies over the chat.
+    if (window.matchMedia(OVER_CHAT).matches) closeTeam({ giveFocusBack: false });
+    document.getElementById('message-input')?.focus();
 }
 
 async function stopAll(team: Team): Promise<void> {
@@ -87,62 +86,22 @@ async function stopAll(team: Team): Promise<void> {
     }
 }
 
-async function tryAgain(team: Team, task: TeamTask): Promise<void> {
-    const engineId = team.workers.length === 1 ? team.workers[0] : await showChoiceDialog({
-        title: `Who tries "${task.title}" again?`,
-        message: 'The agent gets a new copy with the newest work of the team. The chat of the last try stays.',
-        choices: team.workers.map((id) => ({ id, label: nameOf(id), tone: id === task.engineId ? 'yes' as const : 'no' as const, lasting: false }))
+const chatsOf = (team: Team) => team.tasks.flatMap(({ chatId, tries }) => [...tries, ...(chatId ? [chatId] : [])]);
+
+/** The work is in the project, so the copies only take room. A copy that still holds work of its own stays (worktrees.ts). */
+async function tidyUp(team: Team): Promise<void> {
+    const chats = chatsOf(team);
+    const answer = await showChoiceDialog({
+        title: 'Tidy up after this team?',
+        message: `This deletes the ${chats.length === 1 ? 'chat of the task' : `${chats.length} chats of the tasks`}, and their separate copies. It cannot be undone. Your project, this board and the chat of the lead stay.`,
+        choices: [{ id: 'yes', label: 'Delete them', tone: 'yes', lasting: false }, { id: '', label: 'Keep them', tone: 'no', lasting: false }]
     });
-    if (engineId) await window.dram.teams.tryAgain(team.id, task.id, engineId);
+    if (!answer) return;
+    if (chats.includes(state.currentSessionId)) await goTo(team.id);
+    for (const chatId of chats) await deleteTab(chatId);
 }
 
 // ---- Drawing ---------------------------------------------------------------
-
-function addButton(parent: HTMLElement, text: string, key: string, onPress: () => unknown, isMain = false): HTMLButtonElement {
-    const button = add(parent, 'button', `dialog-choice-button${isMain ? ' yes' : ''}`, text) as HTMLButtonElement;
-    button.type = 'button';
-    button.dataset.key = key;
-    button.addEventListener('click', act(onPress));
-    return button;
-}
-
-function addCard(list: HTMLElement, team: Team, task: TeamTask): void {
-    const column = columnOf(task, asks(task));
-    const card = add(list, 'li', `team-card is-${column}`);
-    const head = add(card, 'div', 'team-card-head');
-    const mark = { needs: asks(task) ? 'blocked' : 'failed', working: 'working', waiting: 'idle', done: 'finished' }[column];
-    add(head, 'span', `chat-mark ${mark}`).setAttribute('aria-hidden', 'true');
-    const title = add(head, task.chatId ? 'button' : 'span', 'team-title', task.title);
-    title.title = task.chatId ? `Open the chat of: ${task.title}` : task.title;
-    if (task.chatId) {
-        (title as HTMLButtonElement).type = 'button';
-        title.dataset.key = `open ${task.id}`;
-        if (task.chatId === state.currentSessionId) title.setAttribute('aria-current', 'true');
-        title.addEventListener('click', act(() => goTo(task.chatId!)));
-    }
-    const facts = add(card, 'p', 'team-facts');
-    add(facts, 'span', '', nameOf(task.engineId));
-    if (column !== 'waiting') Object.assign(add(facts, 'span', 'team-time', timeText(task, Date.now())).dataset, { task: task.id });
-
-    if (column === 'waiting') {
-        const before = team.tasks.filter(({ id, state: at }) => task.after.includes(id) && at !== 'done').map(({ title: each }) => each);
-        add(card, 'p', 'team-note', before.length > 0 ? `After: ${before.join(', ')}` : team.phase === 'paused' ? 'Ready to start' : 'Waits for a free agent');
-    } else if (column === 'working') {
-        const line = add(card, 'p', 'team-note team-now', task.state === 'joining' ? 'Puts its work with the others' : nowDoing(session(task.chatId)?.messages ?? []));
-        line.dataset.task = task.id;
-    } else if (column === 'done') {
-        if (task.summary) add(card, 'p', 'team-note', task.summary);
-        add(card, 'p', 'team-facts', resultLine(task));
-    } else {
-        add(card, 'p', 'team-why', task.state === 'stuck' ? task.why : 'The agent asks for your permission or an answer.');
-        const buttons = add(card, 'div', 'team-buttons');
-        if (task.chatId) addButton(buttons, asks(task) ? 'Answer' : 'Open chat', `chat ${task.id}`, () => goTo(task.chatId!), true);
-        if (task.state === 'stuck') {
-            addButton(buttons, 'Try again', `again ${task.id}`, () => tryAgain(team, task), !task.chatId);
-            addButton(buttons, 'Count as done', `accept ${task.id}`, () => window.dram.teams.accept(team.id, task.id)).title = 'Take what the agent has made, as it is, and go on';
-        }
-    }
-}
 
 function addBoard(body: HTMLElement, team: Team): void {
     const done = team.tasks.filter(({ state: at }) => at === 'done').length;
@@ -153,11 +112,14 @@ function addBoard(body: HTMLElement, team: Team): void {
 
     const buttons = add(body, 'div', 'team-buttons');
     const copy = session(team.id)?.worktree;
-    if (team.phase === 'done' && copy) addButton(buttons, 'Bring back', 'bring', () => showBringBack(team.id, copy.id), true).title = 'Look at all changes, and put them in your project';
+    if (team.phase === 'done' && copy && !team.isBrought) addButton(buttons, 'Bring back', 'bring', () => showBringBack(team.id, copy.id), true).title = 'Look at all changes, and put them in your project';
+    if (team.isBrought && chatsOf(team).length > 0) addButton(buttons, 'Tidy up...', 'tidy', () => tidyUp(team)).title = 'Delete the chats and the separate copies of the tasks';
     if (team.phase === 'running') addButton(buttons, 'Pause', 'pause', () => window.dram.teams.pause(team.id)).title = 'What is at work goes on, and nothing new starts';
     if (team.phase === 'paused') addButton(buttons, 'Go on', 'pause', () => window.dram.teams.goOn(team.id), true);
     if (team.tasks.some(({ state: at }) => at === 'working')) addButton(buttons, 'Stop all', 'stop', () => stopAll(team)).title = 'Stop every agent of this team now';
     if (team.id !== state.currentSessionId) addButton(buttons, 'Open the lead', 'lead', () => goTo(team.id));
+
+    if (team.phase === 'reviewing') add(body, 'p', 'team-note team-now', nowDoing(session(team.id)?.messages ?? [])).dataset.task = '';
 
     const board = add(body, 'div', 'team-board');
     for (const { id, title } of COLUMNS) {
@@ -167,7 +129,7 @@ function addBoard(body: HTMLElement, team: Team): void {
         const head = add(column, 'h3', 'team-column-title', title);
         add(head, 'span', 'team-count', String(tasks.length));
         const list = add(column, 'ul', 'team-cards');
-        for (const task of tasks) addCard(list, team, task);
+        for (const task of tasks) addCard(list, team, task, goTo);
     }
 }
 
@@ -178,6 +140,7 @@ function draw(focus?: string): void {
     if (!team) return closeTeam();
     const before = box.contains(document.activeElement) ? document.activeElement as HTMLInputElement : null;
     const key = focus ?? before?.dataset.key;
+    const place: [number, number] | null = focus === undefined && before?.matches(TEXT_FIELDS) ? [before.selectionStart ?? 0, before.selectionEnd ?? 0] : null;
     const scroll = box.querySelector('.team-body')?.scrollTop ?? 0;
 
     box.replaceChildren();
@@ -189,29 +152,35 @@ function draw(focus?: string): void {
     close.addEventListener('click', () => closeTeam());
     const body = add(box, 'div', 'changes-body team-body');
     add(body, 'p', 'team-goal', team.goal).title = team.goal;
-    const status = add(body, 'p', 'agents-status', [team.problem, team.problem ? '' : PHASES[team.phase]].filter(Boolean).join(' '));
+    const status = add(body, 'p', 'agents-status', [team.problem, team.problem ? '' : phaseText(team)].filter(Boolean).join(' '));
     status.setAttribute('role', 'status');
     if (team.problem) status.dataset.tone = 'bad';
     if (team.phase === 'draft') drawPlanForm(body, team, draw);
     else if (team.phase === 'planning') add(body, 'p', 'team-note team-now', nowDoing(session(team.id)?.messages ?? [])).dataset.task = '';
     else addBoard(body, team);
+    settleQuestions(team);
 
     body.scrollTop = scroll;
-    if (key) [...body.querySelectorAll<HTMLElement>('[data-key]')].find(({ dataset }) => dataset.key === key)?.focus();
+    const now = key ? [...body.querySelectorAll<HTMLInputElement>('[data-key]')].find(({ dataset }) => dataset.key === key) : undefined;
+    now?.focus({ preventScroll: focus === undefined });
+    if (now && place && now.matches(TEXT_FIELDS)) now.setSelectionRange(...place);
+    // What had the focus is gone. The keyboard goes on from here.
+    if (before && !now) box.focus({ preventScroll: true });
 }
 
 /** Only the words that change by themselves, so that nothing moves under the pointer. */
 function tick(): void {
     const team = shown === null ? undefined : teamOf(shown);
     if (!team) return;
-    const find = (id = '') => team.tasks.find((task) => task.id === id);
+    const find = (id: string | undefined) => team.tasks.find((task) => task.id === id);
     for (const each of panel()?.querySelectorAll<HTMLElement>('.team-time') ?? []) {
         const task = find(each.dataset.task);
         if (task) each.textContent = timeText(task, Date.now());
     }
     for (const each of panel()?.querySelectorAll<HTMLElement>('.team-now') ?? []) {
+        // The line of the lead names no task.
         const task = find(each.dataset.task);
-        if (task?.state !== 'joining') each.textContent = nowDoing(session(task?.chatId ?? team.id)?.messages ?? []);
+        if (task?.state !== 'joining') each.textContent = nowDoing(session(task ? task.chatId : team.id)?.messages ?? []);
     }
 }
 
@@ -220,9 +189,18 @@ function follow(): void {
     if (shown !== null && !panel()?.querySelector(`:is(${FIELDS}):focus`)) draw();
 }
 
+/** One question can follow another in the same chat, which changes no state. */
+let asked = '';
+function followQuestions(): void {
+    const now = shown === null ? '' : (teamOf(shown)?.tasks ?? []).map((task) => questionIn(task)?.requestId).join();
+    if (now === asked) return;
+    asked = now;
+    follow();
+}
+
 function followChat(): void {
     const team = membershipOf(state.currentSessionId)?.team;
-    if (shown !== null && team) shown = team.id;
+    if (shown !== null && team) setBoard(shown = team.id);
     follow();
 }
 
@@ -251,4 +229,5 @@ export function initTeamPanel(): void {
     window.addEventListener(TEAM_EVENT, (event: any) => { if (event.detail.id === shown) draw(); });
     window.addEventListener('dram:session:changed', followChat);
     window.addEventListener('dram:chat:status', follow);
+    onActivity(followQuestions);
 }

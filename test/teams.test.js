@@ -87,6 +87,14 @@ test('a planned team: the lead plans, the user approves, and the work comes toge
     assert.equal(await inTeam(id, 'new.txt'), 'n\n');
     assert.equal(await read('a.txt'), '1\n', 'the project is as it was');
     assert.deepEqual([task(id, 'a').files, task(id, 'a').tokens], [1, 15]);
+
+    assert.equal(team(id).isBrought, false);
+    teams.noteBrought(index.get(task(id, 'a').chatId).worktree.id);
+    assert.equal(team(id).isBrought, false, 'the copy of a task is not the work of the team');
+    teams.noteBrought(index.get(id).worktree.id);
+    assert.equal(team(id).isBrought, true);
+    await act(id, { 'a.txt': '3\n' }, 'One more thing.');
+    assert.deepEqual([team(id).phase, team(id).isBrought], ['done', false], 'there is something new to bring');
 });
 
 test('no more agents than the limit work at once, and the lead at work holds everything back', async (t) => {
@@ -118,9 +126,13 @@ test('two tasks that change one file: the second one waits for the user, and can
     await act(old, { 'a.txt': 'from b\n', 'b2.txt': 'b' }, 'TEAM: done - b');
     await until(isAt(id, 'b', 'stuck'));
     assert.match(task(id, 'b').why, /same file: a\.txt/);
+    assert.equal(task(id, 'b').isClash, true);
     assert.deepEqual([await inTeam(id, 'a.txt'), await inTeam(id, 'b2.txt')], ['from a\n', 'ENOENT'], 'all of it or nothing');
     teams.tryAgain(id, 'b', 'two');
     await until(isAt(id, 'b', 'working'));
+    assert.deepEqual(task(id, 'b').tries, [old], 'the earlier try can still be read');
+    teams.forgetChat(old);
+    assert.deepEqual([task(id, 'b').tries, task(id, 'b').state, task(id, 'b').isClash], [[], 'working', false]);
     assert.notEqual(task(id, 'b').chatId, old);
     assert.equal(task(id, 'b').engineId, 'two');
     await act(task(id, 'b').chatId, { 'a.txt': 'from a and b\n' }, 'TEAM: done - b');
@@ -138,7 +150,7 @@ test('an agent that is stuck, silent, stopped or failed waits for the user, and 
     await act(task(id, 'c').chatId, { 'c.txt': 'half' }, '', 'stopped');
     await act(task(id, 'd').chatId, {}, '', 'failed');
     await until(() => ['a', 'b', 'c', 'd'].every((each) => isAt(id, each, 'stuck')()));
-    assert.deepEqual(task(id, 'a').why, 'which colour?');
+    assert.deepEqual([task(id, 'a').why, task(id, 'a').isClash], ['which colour?', false]);
     assert.match(task(id, 'b').why, /changed no file/);
     assert.equal(task(id, 'e').state, 'waiting');
 
@@ -171,7 +183,7 @@ test('a task with a check is done only when the check passes', async (t) => {
 });
 
 test('a pause starts nothing new, and a restart waits for the user', async (t) => {
-    const { teams, until, act, start, team, task, isAt, open } = await setUp(t);
+    const { teams, until, act, start, team, task, isAt, open, root } = await setUp(t);
     const { id } = await start({ limit: 1 });
     await teams.run(id, [plan('a'), plan('b')]);
     await until(isAt(id, 'a', 'working'));
@@ -185,6 +197,10 @@ test('a pause starts nothing new, and a restart waits for the user', async (t) =
     const [again] = open().list();
     assert.deepEqual([again.phase, again.tasks[0].state, again.tasks[1].state], ['paused', 'done', 'stuck']);
     assert.match(again.tasks[1].why, /DRAM closed/);
+    const older = JSON.parse(await fs.readFile(path.join(root, 'teams.json'), 'utf8')).map(({ isBrought, tasks, ...rest }) => ({ ...rest, tasks: tasks.map(({ tries, ...each }) => each) }));
+    await fs.writeFile(path.join(root, 'teams.json'), JSON.stringify(older));
+    const [known] = open().list();
+    assert.deepEqual([known.isBrought, known.tasks.map(({ tries }) => tries)], [false, [[], []]], 'a team of an older DRAM');
     teams.forgetChat(id);
     assert.equal(team(id), undefined);
     assert.deepEqual(open().list(), []);

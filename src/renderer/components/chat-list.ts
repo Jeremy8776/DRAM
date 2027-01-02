@@ -4,6 +4,7 @@
  * Invariants:
  * - The number of chats that need the user is on the chat button of the sidebar too, so it can be seen on every
  *   page and while the list is folded.
+ * - A team is one row, the one of its lead. A worker has its own only while it needs the user or is on screen.
  * - In a wide window the user's layout says if the list is shown.
  * - In a narrow window the list lies over the chat, and starts folded.
  */
@@ -13,7 +14,8 @@ import type { ChatStatus } from '../modules/chat-status.js';
 import { statusOfChat } from '../modules/chat-watch.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
-import { membershipOf, TEAM_EVENT } from '../modules/teams.js';
+import { teamAbout } from '../modules/team-text.js';
+import { isWorker, membershipOf, TEAM_EVENT } from '../modules/teams.js';
 import { keepLayout, layoutNow, YOURS_EVENT } from '../modules/yours.js';
 import { add } from './dialog-utils.js';
 
@@ -46,7 +48,9 @@ function addRow(parent: HTMLElement, { id, name, status }: ListedChat): void {
     add(row, 'span', `chat-mark ${status}`).setAttribute('aria-hidden', 'true');
     const words = add(row, 'span', 'chat-row-words');
     add(words, 'span', 'chat-row-name', name).title = name;
-    const about = [STATUS_TEXT[status], engineOf(id)?.name, membershipOf(id)?.task ? 'in a team' : ''].filter(Boolean).join(' · ');
+    const member = membershipOf(id);
+    const now = !member ? STATUS_TEXT[status] : member.task ? (member.task.state === 'stuck' && !member.isPast ? 'Stuck' : STATUS_TEXT[status]) : status === 'blocked' ? STATUS_TEXT[status] : teamAbout(member.team);
+    const about = [now, engineOf(id)?.name, member?.task ? 'in a team' : ''].filter(Boolean).join(' · ');
     if (about) add(words, 'span', 'chat-row-about', about);
 }
 
@@ -78,7 +82,7 @@ function render(): void {
     add(head, 'h2', '', 'Chats');
     add(head, 'span', 'chat-list-count', count > 0 ? `${count} ${count === 1 ? 'needs' : 'need'} you` : '').setAttribute('role', 'status');
     for (const { title, has } of GROUPS) {
-        const members = chats.filter(({ status }) => has(status));
+        const members = chats.filter(({ id, status }) => has(status) && (!isWorker(id) || needsUser(status) || id === state.currentSessionId));
         if (members.length === 0) continue;
         add(place, 'h3', 'chat-list-group', title);
         const rows = add(place, 'ul', '');

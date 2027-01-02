@@ -182,7 +182,7 @@ function render() {
     if (pair && !isBeside) addAction(actions, 'both', 'Show both sides', 'Open the other side of this comparison too', () => showBothSides(chat.id, pair.with));
     // While both sides are shown, each one has "Keep this one".
     // DRAM brings the work of a worker back to the team by itself.
-    if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview && !member?.task) {
+    if (!isBeside && chat.started && engine?.usesFolder && worktree && !isReview && (!member?.task || member.isPast)) {
         addAction(actions, 'bring-back', 'Bring back', `Put the work from the separate copy in ${worktree.folder}`, () => whenDone(chat.id, () => showBringBack(chat.id, worktree.id)));
     }
     if (chat.started && isReview) {

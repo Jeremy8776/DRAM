@@ -32,8 +32,12 @@ export interface TeamTask extends PlannedTask {
   state: TaskState;
   /** The chat in which it is done. A new try gets a new one. */
   chatId: string | null;
+  /** The chats of earlier tries, oldest first. */
+  tries: string[];
   /** Why it is stuck. Empty in the other states. */
   why: string;
+  /** Stuck because another task changed the same lines. Only a new try can mend that. */
+  isClash: boolean;
   /** What the agent said at its end, in short. */
   summary: string;
   /** How many files it changed. */
@@ -66,6 +70,8 @@ export interface Team {
   hasReview: boolean;
   phase: TeamPhase;
   tasks: TeamTask[];
+  /** All of the work is in the user's project. */
+  isBrought: boolean;
   /** Something about the team as a whole that the user should read, or empty. */
   problem: string;
 }

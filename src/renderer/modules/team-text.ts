@@ -1,6 +1,7 @@
 /** What the team panel says and how it sorts the tasks. Pure. */
 import type { MessagePart } from '../../shared/types/message-parts.js';
 import type { PlannedTask, Team, TeamTask } from '../../shared/types/teams.js';
+import { readReport } from '../../shared/team-plan.js';
 import { durationText } from './compare-text.js';
 import { NO_SANDBOX } from './worktree-text.js';
 
@@ -50,8 +51,39 @@ export const PHASES: Record<Team['phase'], string> = {
     done: 'The work is ready in the team’s copy. Look at it, and bring it back when you like it.'
 };
 
-export function timeText({ startedAt, endedAt }: Pick<TeamTask, 'startedAt' | 'endedAt'>, now: number): string {
-    return startedAt === null ? '' : durationText((endedAt ?? now) - startedAt);
+/** Nobody knows how long a task took that DRAM's own end cut off, so it has no time. */
+export function timeText({ state, startedAt, endedAt }: Pick<TeamTask, 'state' | 'startedAt' | 'endedAt'>, now: number): string {
+    return startedAt === null || (endedAt === null && state === 'stuck') ? '' : durationText((endedAt ?? now) - startedAt);
+}
+
+/** How the team as a whole stands. */
+export const phaseText = ({ phase, isBrought }: Pick<Team, 'phase' | 'isBrought'>): string => (phase === 'done' && isBrought ? 'The work is in your project. Nothing is committed yet.' : PHASES[phase]);
+
+/** The same in two or three words, for the list of chats. */
+export function teamAbout(team: Pick<Team, 'phase' | 'isBrought' | 'tasks'>): string {
+    if (team.phase === 'planning') return 'Writes the plan';
+    if (team.phase === 'draft') return 'The plan waits for you';
+    if (team.phase === 'done') return team.isBrought ? 'In your project' : 'Ready to bring back';
+    if (team.phase === 'reviewing') return 'Checks the whole';
+    const words = `${team.tasks.filter(({ state }) => state === 'done').length} of ${count(team.tasks.length, 'task')} done`;
+    return team.phase === 'paused' ? `Paused · ${words}` : words;
+}
+
+/** Whether an agent of this team does something now. */
+export const isTeamAtWork = ({ phase, tasks }: Pick<Team, 'phase' | 'tasks'>): boolean => phase === 'planning' || phase === 'reviewing' || tasks.some(({ state }) => state === 'working' || state === 'joining');
+
+/** An agent writes "added the door" as the end of a line. Here it begins one. A name such as "a.txt" stays as it is. */
+export const asSentence = (text: string): string => (/^\p{Ll}[\p{Ll}'’]*(?=[\s,.]|$)(?!\.\S)/u.test(text) ? text[0].toUpperCase() + text.slice(1) : text);
+
+const REPORT_LINE = /(?:^|\n)[^\p{L}\n]*TEAM:[*_\s]*(?:done|stuck)\b[^\n]*\s*$/iu;
+
+/** The last line of an agent is for DRAM, so the chat shows it in words for people. */
+export function withReadableReport(reply: string): string {
+    const line = REPORT_LINE.exec(reply);
+    const report = line && readReport(line[0]);
+    if (!report) return reply;
+    const words = `**${report.isDone ? 'Task done' : 'Needs you'}${report.summary ? ':' : ''}**${report.summary ? ` ${asSentence(report.summary)}` : ''}`;
+    return `${reply.slice(0, line.index).trimEnd()}\n\n${words}`.trim();
 }
 
 /** What came out of a task, in one line. */
@@ -60,8 +92,11 @@ export function resultLine({ files, tokens }: Pick<TeamTask, 'files' | 'tokens'>
 }
 
 const MAX_NOW = 120;
+/** Code, also while it is written. */
+const CODE = /^[ \t]*(`{3,})[^]*?(?:^[ \t]*\1`*[ \t]*$|(?![^]))/gm;
 const tail = (text: string) => {
-    const line = text.trim().split('\n').filter((each) => each.trim()).at(-1)?.trim() ?? '';
+    // Code and marks for DRAM say nothing in one line.
+    const line = text.replace(CODE, '').split('\n').filter((each) => each.trim() && !/^[^\p{L}]*TEAM:/iu.test(each)).at(-1)?.trim() ?? '';
     return line.length > MAX_NOW ? `${line.slice(0, MAX_NOW - 1)}…` : line;
 };
 

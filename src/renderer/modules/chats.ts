@@ -12,6 +12,7 @@ import { announceActivity } from './chat-activity.js';
 import { setDefaultEngine, setEngines } from './chat-engines.js';
 import { countImages, IMAGE_MARK, keepImages } from './saved-images.js';
 import { state } from './state.js';
+import { isParked } from './teams.js';
 
 const NEW_TITLE = 'New chat';
 const MAX_TITLE = 48;
@@ -145,7 +146,8 @@ export function addSession(id: string, title = NEW_TITLE) {
 // ---- Saving ----------------------------------------------------------------
 
 export function saveTabs(): void {
-    api()?.setTabs(state.sessions.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
+    const open = state.sessions.filter(({ id }) => id === state.currentSessionId || !isParked(id));
+    api()?.setTabs(open.map(({ id }) => id), state.currentSessionId).catch(report('save the tabs'));
 }
 
 const toSaved = ({ role, content, meta, parts, changes, usage }: any): ChatMessage => ({
