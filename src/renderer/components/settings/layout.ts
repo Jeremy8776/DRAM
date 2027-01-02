@@ -3,7 +3,7 @@ import { CHAT_WIDTH, LAYOUT_PARTS, layoutChange, NORMAL_LAYOUT, ZOOM } from '../
 import type { Layout } from '../../../shared/layout.js';
 import { plainError } from '../../modules/agent-text.js';
 import { renderActionButton, renderSection, renderSelect, renderSwitch } from '../../modules/ui-components.js';
-import { YOURS_EVENT, yoursNow } from '../../modules/yours.js';
+import { layoutNow, YOURS_EVENT, yoursNow } from '../../modules/yours.js';
 import { showToast } from '../dialog-toast.js';
 import { showConfirmDialog } from '../dialog.js';
 
@@ -18,6 +18,7 @@ export const renderLayout = () => renderSection({
         <p id="layout-note" class="saved-chat-about" role="alert"></p>
         ${renderSelect({ id: 'layout-zoom', label: 'Size of everything', description: 'The text, the buttons and the space around them.', value: '1', options: ZOOMS.map((zoom) => ({ value: String(zoom), text: `${Math.round(zoom * 100)}%` })) })}
         ${renderSelect({ id: 'layout-width', label: 'Width of a chat', description: 'How long a line of a message can be.', value: String(NORMAL_LAYOUT.chatWidth), options: WIDTHS.map(({ value, text }) => ({ value: String(value), text })) })}
+        ${renderSwitch({ id: 'layout-chat-list', label: 'List of chats beside the chat', description: 'To change its width, or that of a panel, drag the edge.', checked: true })}
         ${LAYOUT_PARTS.map(({ id, name }) => renderSwitch({ id: partId(id), label: `Show ${name}`, description: '', checked: true })).join('')}
         ${renderActionButton({ id: 'btn-layout-file', label: 'Your layout', description: '<span id="layout-file">Not known yet</span>', actionLabel: 'Open the file' })}
         ${renderActionButton({ id: 'btn-layout-reset', label: 'DRAM’s own layout', description: 'Your file is put aside, not deleted.', actionLabel: 'Reset' })}
@@ -38,14 +39,16 @@ function draw(): void {
     const state = yoursNow()?.layout;
     const note = document.getElementById('layout-note');
     if (!state || !note) return;
-    const { value, mistake, file, readsFile } = state;
+    const { mistake, file, readsFile } = state;
+    const value = layoutNow();
     note.textContent = !readsFile ? 'DRAM runs in safe mode, so this is its own layout. Yours comes back at the next normal start.' : mistake ? `The file has a mistake, so the last good layout stays. ${mistake}` : '';
     note.hidden = !note.textContent;
     document.getElementById('layout-file')!.textContent = file;
     setChoice('layout-zoom', value.zoom, `${Math.round(value.zoom * 100)}%`);
     setChoice('layout-width', value.chatWidth, `${value.chatWidth} pixels`);
+    (document.getElementById('layout-chat-list') as HTMLInputElement).checked = value.chatList;
     for (const { id } of LAYOUT_PARTS) (document.getElementById(partId(id)) as HTMLInputElement).checked = !value.hide.includes(id);
-    const fields = ['layout-zoom', 'layout-width', ...LAYOUT_PARTS.map(({ id }) => partId(id))];
+    const fields = ['layout-zoom', 'layout-width', 'layout-chat-list', ...LAYOUT_PARTS.map(({ id }) => partId(id))];
     for (const id of fields) (document.getElementById(id) as HTMLInputElement).disabled = !readsFile || mistake !== null;
     document.getElementById('safe-mode-label')!.textContent = readsFile ? 'Safe mode' : 'Leave safe mode';
 }
@@ -82,6 +85,7 @@ export function setupLayout(on: (target: any, event: string, handler: (event: an
     const number = (id: string) => Number((document.getElementById(id) as HTMLSelectElement).value);
     on(document.getElementById('layout-zoom'), 'change', handle(() => save('zoom', number('layout-zoom'))));
     on(document.getElementById('layout-width'), 'change', handle(() => save('chatWidth', number('layout-width'))));
+    on(document.getElementById('layout-chat-list'), 'change', handle(() => save('chatList', (document.getElementById('layout-chat-list') as HTMLInputElement).checked)));
     for (const { id } of LAYOUT_PARTS) {
         on(document.getElementById(partId(id)), 'change', handle(() => save('hide', LAYOUT_PARTS.map((part) => part.id).filter((part) => !(document.getElementById(partId(part)) as HTMLInputElement).checked))));
     }

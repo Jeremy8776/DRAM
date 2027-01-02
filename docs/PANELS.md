@@ -9,6 +9,8 @@ Your agent can write one for you: give it this page and say what you want.
 2. Press **Show**, or press `Ctrl+K` and type its name.
 3. Change a file and save. DRAM loads the panel again.
 
+Drag its left edge to change the width. A panel that is open when DRAM closes is open again at the next start.
+
 Your panels are in `.dram/panels` in your home folder. An update never changes them. To share one, give someone its folder.
 Safe mode starts DRAM without them.
 

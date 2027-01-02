@@ -50,7 +50,7 @@ test('the file of shortcuts has names and keys, each once', () => {
 test('the file of the layout has known names in safe limits', () => {
     assert.deepEqual(readLayout({}), NORMAL_LAYOUT);
     assert.deepEqual(readLayout({ zoom: 1.5, hide: ['usage', 'usage'] }), { ...NORMAL_LAYOUT, zoom: 1.5, hide: ['usage'] });
-    for (const [wrong, why] of [[{ zoom: 9 }, /"zoom" must be a number from 0\.7 to 2/], [{ zoom: '1' }, /"zoom"/], [{ chatWidth: NaN }, /"chatWidth"/], [{ hide: ['settings'] }, /"hide" must be/], [{ side: 'left' }, /does not know "side"/]]) {
+    for (const [wrong, why] of [[{ zoom: 9 }, /"zoom" must be a number from 0\.7 to 2/], [{ zoom: '1' }, /"zoom"/], [{ chatWidth: NaN }, /"chatWidth"/], [{ hide: ['settings'] }, /"hide" must be/], [{ side: 'left' }, /does not know "side"/], [{ chatList: 1 }, /"chatList" must be true or false/], [{ chatListWidth: 20 }, /"chatListWidth"/], [{ panelWidth: '40%' }, /"panelWidth"/]]) {
         assert.throws(() => readLayout(wrong), why);
     }
     assert.deepEqual([layoutChange('zoom', 1), layoutChange('hide', []), layoutChange('zoom', 1.2)], [[{}, ['zoom']], [{}, ['hide']], [{ zoom: 1.2 }, []]]);

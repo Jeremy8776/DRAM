@@ -2,7 +2,7 @@
 
 .chat-list {
     display: flex;
-    /* Set by components/chat-list-width.ts. The chat keeps more than half of the window. */
+    /* Set by modules/yours.ts. The chat keeps more than half of the window. */
     flex: 0 0 min(var(--chat-list-width, 232px), 45vw);
     flex-direction: column;
     gap: 2px;
@@ -21,8 +21,8 @@
     display: none;
 }
 
-/* It lies on the border of the list and takes no room of its own. */
-.chat-list-resize {
+/* It lies on the border of the list, or of a panel, and takes no room of its own. */
+.width-handle {
     position: relative;
     z-index: 10;
     flex: 0 0 8px;
@@ -32,7 +32,7 @@
     -webkit-app-region: no-drag;
 }
 
-.chat-list-resize::after {
+.width-handle::after {
     position: absolute;
     inset: 0 3px;
     content: '';
@@ -40,13 +40,13 @@
     transition: background 0.15s ease;
 }
 
-.chat-list-resize:hover::after,
-.chat-list-resize:focus-visible::after,
-.chat-list-resize.dragging::after {
+.width-handle:hover::after,
+.width-handle:focus-visible::after,
+.width-handle.dragging::after {
     background: var(--accent);
 }
 
-.chat-list-resize:focus-visible {
+.width-handle:focus-visible {
     outline: none;
 }
 
@@ -281,7 +281,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .chat-list-resize::after {
+    .width-handle::after {
         transition: none;
     }
 

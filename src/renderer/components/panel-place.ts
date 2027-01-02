@@ -25,6 +25,9 @@ interface View {
 let view: View | null = null;
 let opener: HTMLElement | null = null;
 
+/** The panel that was open when DRAM closed. */
+const OPEN_KEY = 'interface.openPanel';
+
 const place = () => document.getElementById('panel-place');
 export const commandOf = (id: string) => `panel-${id}`;
 export const openedPanel = (): string | null => view?.id ?? null;
@@ -156,20 +159,26 @@ async function show(id: string, asksAgain = false): Promise<void> {
     else drawBroken(body, panel);
 }
 
-export async function openOwnPanel(id: string): Promise<void> {
+const remember = (id: string | null) => {
+    window.dram.storage.set(OPEN_KEY, id).catch((err) => console.error('[Panels] Could not save which one is open:', err));
+};
+
+export async function openOwnPanel(id: string, { takesFocus = true } = {}): Promise<void> {
     const box = place();
     if (!box) return;
     closeOtherPanels(commandOf(id));
     if (!view) opener = document.activeElement as HTMLElement | null;
     box.classList.remove('collapsed');
+    remember(id);
     await show(id);
-    box.focus();
+    if (takesFocus) box.focus();
 }
 
 export function closeOwnPanel({ giveFocusBack = true } = {}): void {
     if (!view) return;
     leaveRun();
     view = null;
+    remember(null);
     const box = place();
     box?.classList.add('collapsed');
     box?.replaceChildren();
@@ -189,6 +198,12 @@ function follow(): void {
     if (panel.version !== view.version || modeFor(panel, view) !== view.mode) return void show(panel.id);
     if (view.mode === 'broken') return void show(panel.id);
     say(statusOf(panel, view.mode));
+}
+
+/** Call when the chats are there, because a panel can ask for one. One that is not there now is left alone, as in safe mode. */
+export async function reopenOwnPanel(): Promise<void> {
+    const last = await window.dram.storage.get(OPEN_KEY);
+    if (typeof last === 'string' && !view && findOwnPanel(last)) await openOwnPanel(last, { takesFocus: false });
 }
 
 export async function initPanelPlace(): Promise<void> {

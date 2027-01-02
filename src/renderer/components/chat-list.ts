@@ -4,6 +4,7 @@
  * Invariants:
  * - The number of chats that need the user is on the chat button of the sidebar too, so it can be seen on every
  *   page and while the list is folded.
+ * - In a wide window the user's layout says if the list is shown.
  * - In a narrow window the list lies over the chat, and starts folded.
  */
 import { engineOf } from '../modules/chat-engines.js';
@@ -12,6 +13,7 @@ import type { ChatStatus } from '../modules/chat-status.js';
 import { statusOfChat } from '../modules/chat-watch.js';
 import { state } from '../modules/state.js';
 import { switchTab } from '../modules/tabs.js';
+import { keepLayout, layoutNow, YOURS_EVENT } from '../modules/yours.js';
 import { add } from './dialog-utils.js';
 
 interface ListedChat {
@@ -20,7 +22,6 @@ interface ListedChat {
     status: ChatStatus;
 }
 
-const FOLDED_KEY = 'interface.chatListFolded';
 const NARROW = '(max-width: 860px)';
 const GROUPS: { title: string; has(status: ChatStatus): boolean }[] = [
     { title: 'Needs you', has: needsUser },
@@ -30,13 +31,11 @@ const GROUPS: { title: string; has(status: ChatStatus): boolean }[] = [
 ];
 
 let narrow: MediaQueryList;
-/** The user's choice for a wide window. */
-let isFolded = false;
 /** Only for a narrow one. */
 let isOverChat = false;
 
 const list = () => document.getElementById('chat-list')!;
-const isShown = () => (narrow.matches ? isOverChat : !isFolded);
+const isShown = () => (narrow.matches ? isOverChat : layoutNow().chatList);
 
 function addRow(parent: HTMLElement, { id, name, status }: ListedChat): void {
     const row = add(add(parent, 'li', ''), 'button', 'chat-row') as HTMLButtonElement;
@@ -90,16 +89,14 @@ function render(): void {
 function toggleList(): void {
     if (narrow.matches) {
         isOverChat = !isOverChat;
+        render();
     } else {
-        isFolded = !isFolded;
-        window.dram.storage.set(FOLDED_KEY, isFolded).catch((err) => console.error('[Chats] Could not save the folded list:', err));
+        void keepLayout('chatList', !layoutNow().chatList);
     }
-    render();
 }
 
-export async function initChatList(): Promise<void> {
+export function initChatList(): void {
     narrow = window.matchMedia(NARROW);
-    isFolded = (await window.dram.storage.get(FOLDED_KEY)) === true;
     narrow.addEventListener('change', () => {
         isOverChat = false;
         render();
@@ -126,5 +123,6 @@ export async function initChatList(): Promise<void> {
         document.getElementById('btn-chat-list')?.focus();
     });
     for (const name of ['dram:chat:status', 'dram:chat:changed', 'dram:session:changed']) window.addEventListener(name, render);
+    document.addEventListener(YOURS_EVENT, render);
     render();
 }

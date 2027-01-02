@@ -6,6 +6,7 @@ import { readLayout } from '../../shared/layout.js';
 import { readShortcuts } from '../../shared/shortcuts.js';
 import type { YoursHandlerDeps } from '../ipc/yours.js';
 import { FolderWatch } from '../themes/watch-folder.js';
+import { moveChatList } from './move-chat-list.js';
 import { UserFile } from './user-file.js';
 
 export const SAFE_MODE = '--safe-mode';
@@ -35,6 +36,7 @@ export async function startYours({ stateManager, windowManager, readsFile, debug
     layout: make('layout', readLayout, ({ zoom }) => windowManager.setZoom(zoom))
   };
   await Promise.all(Object.values(files).map((file) => file.start()));
+  await moveChatList(files.layout, stateManager).catch((err) => debugLog('[Yours] The list of chats stays in the settings:', err.message));
   windowManager.setZoom(files.layout.state().value.zoom);
 
   const reload = () => {

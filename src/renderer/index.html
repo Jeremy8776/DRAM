@@ -37,7 +37,7 @@
 
         <!-- The open chats, sorted by what needs the user (components/chat-list.ts) -->
         <nav id="chat-list" class="chat-list hidden" aria-label="Open chats"></nav>
-        <div id="chat-list-resize" class="chat-list-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chat-list"
+        <div id="chat-list-resize" class="width-handle chat-list-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chat-list"
             aria-label="Width of the list of chats" title="Drag to change the width. Double-click to reset it."></div>
 
         <!-- Main Viewport -->
@@ -324,6 +324,10 @@
                         </div>
                         <div class="canvas-panel-resize-handle" id="canvas-resize-handle"></div>
                     </div>
+
+                    <!-- Makes the open one of the two panels below wider (components/width-handle.ts) -->
+                    <div id="panel-resize" class="width-handle panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="changes-panel panel-place"
+                        aria-label="Width of the panel" title="Drag to change the width. Double-click to reset it."></div>
 
                     <!-- What a turn changed (components/changes-panel.ts) -->
                     <div id="changes-panel" class="canvas-panel changes-panel collapsed" role="region"

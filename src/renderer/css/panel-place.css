@@ -5,6 +5,35 @@
     min-width: 320px;
 }
 
+/* Over the edge of the panel. Without an open panel, or where it lies over the chat, there is nothing to drag. */
+.panel-resize {
+    z-index: 21;
+}
+
+.panel-resize:not(:has(~ .changes-panel:not(.collapsed))) {
+    display: none;
+}
+
+/* The pointer stays with the handle, also over the page of a panel. */
+.panel-resize.dragging ~ .panel-place .panel-page {
+    pointer-events: none;
+}
+
+@media (min-width: 901px) {
+    /* The width that the user chose, for as far as the chat keeps some room. */
+    .own-panel-width .changes-panel:not(.collapsed) {
+        width: var(--panel-width);
+        min-width: 320px;
+        max-width: calc(100% - 320px);
+    }
+}
+
+@media (max-width: 900px) {
+    .panel-resize {
+        display: none;
+    }
+}
+
 .panel-body {
     display: flex;
     flex: 1;

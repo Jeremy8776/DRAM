@@ -146,7 +146,8 @@ Each stage is usable on its own. Finish one before starting the next.
      - [ ] Jeremy has not tried it in the real window yet.
      - [ ] Corner sizes and text sizes are not in a theme, because 83 corners and 178 text sizes are still fixed in the sheets.
    - [x] Layout and shortcuts: `layout.json` and `shortcuts.json` in the user's `.dram` folder, each with a page in Settings (`src/main/yours/`, `docs/SHORTCUTS-AND-LAYOUT.md`). A mistake keeps the last good values, and a reset puts the file aside. The layout has the size of everything, the width of a chat, and which buttons show.
-     - [ ] The list of chats and its width are still in DRAM's own settings. Where the side bar stands cannot be changed, because the window's own buttons are on the other side on Windows.
+     - [x] The list of chats, its width and the width of a panel are in the layout too. Each is changed by dragging its edge (`width-handle.ts`). What was in DRAM's own settings is moved once (`move-chat-list.ts`).
+     - [ ] Where the side bar stands cannot be changed, because the window's own buttons are on the other side on Windows.
    - [x] A command palette (`Ctrl+K`, `palette.ts`). Commands are registered by each part (`actions.ts`), and the shortcuts use the same list. A command is there only while it would work.
      - [x] Commands that the user writes, one file each in `.dram/commands` (`src/main/own-commands/`, `own-commands.ts`, `docs/COMMANDS.md`). One puts a text in the message box, runs commands that DRAM has, or both. It joins the same list, so the palette and the shortcuts find it.
      - [ ] A command cannot start a program or send a message by itself. Jeremy has not decided about either.
@@ -156,7 +157,8 @@ Each stage is usable on its own. Finish one before starting the next.
      - Powers today: `save` (its own data), `read-chat`, `write-message` (the user still sends), and `network:` with one server. There is no power for files or keys. One for keys needs Jeremy's yes first.
      - Each panel is a `<webview>` with its own process and session, because a frame in DRAM's page lets WebRTC and name look-ups out. `test/panel-walls.test.js` tries the ways out in real Electron, and was seen to fail with each of four walls taken out in turn (WebRTC policy, proxy, name look-ups, navigation). It is skipped where there is no screen, such as on the Linux CI.
      - DRAM's own Changes and Canvas use the same list of panels (`side-panels.ts`). Not moved yet: the list of chats, Usage, Memory and Settings, which are not beside the chat, and the pages of Settings.
-     - [ ] The width of a panel cannot be changed, and a panel that was open is closed after a restart.
+     - [x] The width of a panel can be changed, and a panel that was open is open again after a restart. `test/panel-walls.test.js` drags the edge and starts the page again in real Electron.
+     - [ ] Canvas has an edge of its own, and forgets its width when DRAM closes. Changes and Canvas are closed after a restart.
    - [ ] Jeremy has not tried shortcuts, layout, the palette, safe mode and panels in the real window yet.
 4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them. Tools for ACP agents are done (stage 2).
 5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.

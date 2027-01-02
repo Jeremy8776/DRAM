@@ -53,6 +53,15 @@ test('panels in Electron', { skip: cannotRun, concurrency: true }, async (t) => 
             assert.equal(seen.removed.isOpen, false);
             assert.ok(isAsked(seen.example) && isShown(seen.exampleRuns));
             assert.deepEqual(seen.exampleSaved, ['Saved', { text: 'Milk' }]);
+
+            const [first, dragged, restarted, reset, closed] = seen.edges;
+            assert.ok(first.isThere && first.panel > 320, 'an open panel has an edge to drag');
+            assert.deepEqual([seen.duringDrag, seen.layout], [null, { panelWidth: first.panel + 100 }], 'saved once, at the end');
+            assert.deepEqual([dragged.panel, dragged.says, restarted.panel], [first.panel + 100, String(first.panel + 100), first.panel + 100]);
+            assert.ok(isShown(seen.afterRestart), 'the panel is open again, with the yes that it had');
+            assert.notEqual(seen.afterRestart.focus, 'panel-place', 'it does not take the keyboard');
+            assert.equal(reset.panel, first.panel);
+            assert.deepEqual([closed.isThere, seen.open], [false, null]);
         })
     ]);
 });

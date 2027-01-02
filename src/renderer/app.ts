@@ -21,9 +21,9 @@ import { loadChats } from './modules/chats.js';
 import { initChatWatch } from './modules/chat-watch.js';
 import { initChatBar } from './components/chat-bar.js';
 import { initChatList } from './components/chat-list.js';
-import { initChatListWidth } from './components/chat-list-width.js';
+import { initWidthHandles } from './components/width-handle.js';
 import { initChangesPanel } from './components/changes-panel.js';
-import { initPanelPlace } from './components/panel-place.js';
+import { initPanelPlace, reopenOwnPanel } from './components/panel-place.js';
 import { initChanges } from './modules/changes.js';
 import { initChecks } from './modules/checks.js';
 import { initCheckRow } from './components/check-row.js';
@@ -240,8 +240,8 @@ async function init() {
     await initChecks();
     initChatWatch();
     initQuestionCard();
-    await initChatListWidth();
-    await initChatList();
+    initWidthHandles();
+    initChatList();
     initChatBar();
     initChanges();
     initChangesPanel();
@@ -255,6 +255,7 @@ async function init() {
       refreshCommandMenu();
     });
     followChatOnScreen();
+    void reopenOwnPanel();
     initInfoTooltips();
 
     // Initialize Voice Mode
