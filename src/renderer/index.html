@@ -5,9 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' dram:; script-src 'self' 'unsafe-inline' dram: blob:; style-src 'self' 'unsafe-inline' dram:; img-src 'self' data: blob: dram: https:; connect-src 'self' dram: ws://127.0.0.1:18789 ws://localhost:18789 http://127.0.0.1:18789 http://localhost:18789 https://*.google.com https://www.google.com; frame-src 'self' dram: blob: data: http://127.0.0.1:18789 http://localhost:18789; media-src 'self' data: blob: dram:; object-src 'none'; base-uri 'self'; form-action 'self';">
+        content="default-src 'self' dram:; script-src 'self' 'unsafe-inline' dram: blob:; style-src 'self' 'unsafe-inline' dram:; img-src 'self' data: blob: dram: https:; connect-src 'self' dram: ENGINE_PAGES https://*.google.com https://www.google.com; frame-src 'self' dram: blob: data: ENGINE_PAGES; media-src 'self' data: blob: dram:; object-src 'none'; base-uri 'self'; form-action 'self';">
     <title>DRAM Desktop</title>
     <link rel="stylesheet" href="styles.css">
+    <!-- The colours and fonts of the theme. It is made by the main process, and modules/theme.ts changes it. -->
+    <link class="theme-sheet" rel="stylesheet" href="dram://app/theme.css">
 </head>
 
 <body class="rams-dark">
@@ -33,6 +35,11 @@
         <!-- Sidebar (Injected by JS) -->
         <aside id="sidebar-container" class="sidebar"></aside>
 
+        <!-- The open chats, sorted by what needs the user (components/chat-list.ts) -->
+        <nav id="chat-list" class="chat-list hidden" aria-label="Open chats"></nav>
+        <div id="chat-list-resize" class="width-handle chat-list-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="chat-list"
+            aria-label="Width of the list of chats" title="Drag to change the width. Double-click to reset it."></div>
+
         <!-- Main Viewport -->
         <main class="viewport">
             <!-- Chat View -->
@@ -40,6 +47,12 @@
                 <header class="top-bar">
                     <div class="top-bar-content">
                         <div id="chat-tabs-bar" class="chat-tabs-bar">
+                            <button id="btn-chat-list" class="add-tab-btn" title="Show the list of chats" aria-label="List of chats" aria-controls="chat-list" aria-expanded="false">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M4 6h16M4 12h11M4 18h7"></path>
+                                </svg>
+                            </button>
                             <div id="chat-tabs-list" class="chat-tabs-list"></div>
                             <button id="btn-add-tab" class="add-tab-btn" title="New Chat">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -48,29 +61,81 @@
                                     <line x1="5" y1="12" x2="19" y2="12"></line>
                                 </svg>
                             </button>
+                            <button id="btn-saved-chats" class="add-tab-btn" title="Saved chats" aria-label="Saved chats">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9"></circle>
+                                    <polyline points="12 7 12 12 15.5 14"></polyline>
+                                </svg>
+                            </button>
                         </div>
                     </div>
                 </header>
 
+                <!-- The agent and folder of the chat on screen (components/chat-bar.ts) -->
+                <div id="chat-bar" class="chat-bar"></div>
+
                 <div class="chat-canvas-container">
                     <div class="chat-main">
+                        <!-- The chat on screen, or the two sides of a comparison (modules/panes.ts, components/compare-heads.ts) -->
+                        <div id="panes" class="panes"><div class="panes-row">
+                        <section id="pane-left" class="pane is-current">
+                        <header id="pane-head-left" class="pane-head"></header>
                         <div class="scroll-canvas" id="message-container">
                             <div class="hero-text" id="hero-welcome">
-                                <h1 class="logo"><img src="dram://app/logo.svg" alt="DRAM" height="120"
+                                <h1 class="logo"><img src="dram://app/logo.svg" alt="DRAM" height="72"
                                         style="display:block;margin:0 auto;"></h1>
-                                <p>DIGITAL RESOURCE ALLOCATION MODULE</p>
                                 <div class="hero-console" id="hero-console">
-                                    <span id="hero-status">Not Connected</span>
+                                    <span id="hero-status">Not connected</span>
                                 </div>
-
+                                <!-- Who listens, and what can be done from here (components/chat-start.ts) -->
+                                <div id="hero-start" class="hero-start"></div>
                             </div>
                         </div>
+                        <div id="check-row-left" class="check-row-place"></div>
+                        <div id="question-card-left" class="question-card-place" aria-live="polite"></div>
+                        </section>
+                        <section id="pane-right" class="pane">
+                        <header id="pane-head-right" class="pane-head"></header>
+                        <div class="scroll-canvas" id="message-container-right"></div>
+                        <div id="check-row-right" class="check-row-place"></div>
+                        <div id="question-card-right" class="question-card-place" aria-live="polite"></div>
+                        </section>
+                        </div></div>
 
                         <div class="input-zone">
                             <div id="preview-area" class="preview-strip"></div>
                             <div id="canvas-context-chip" class="canvas-context-chip hidden"></div>
+                            <div id="thinking-drawer" class="thinking-drawer hidden">
+                                <div class="thinking-drawer-header">
+                                    <div class="thinking-drawer-title">
+                                        <span class="status-dot pulse"></span>
+                                        <span id="thinking-status-text">Thinking</span>
+                                    </div>
+                                    <div class="thinking-drawer-actions">
+                                        <button id="btn-toggle-thinking" class="toggle-thinking-btn" title="Toggle full logic view">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                                                <polyline points="18 15 12 9 6 15"></polyline>
+                                            </svg>
+                                        </button>
+                                        <button id="btn-close-thinking" class="close-thinking-btn" title="Dismiss logic view">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="thinking-content" class="thinking-content"></div>
+                            </div>
+                            <!-- How the "Done when" check of this chat goes (components/check-row.ts) -->
+                            <div id="check-row" class="check-row-place"></div>
+                            <!-- What the agent of this chat asks (components/question-card.ts) -->
+                            <div id="question-card" class="question-card-place" aria-live="polite"></div>
                             <div class="command-container">
-                                <textarea id="message-input" placeholder="Ask DRAM Engine..."></textarea>
+                                <!-- Who gets the message while two agents are compared (components/compare-heads.ts) -->
+                                <label id="tell-both" class="tell-both" hidden><input type="checkbox"><span></span></label>
+                                <textarea id="message-input" placeholder="Write a message" aria-label="Message"></textarea>
                                 <div id="voice-inline-ui" class="voice-inline-ui hidden">
                                     <canvas id="voice-waveform-inline"></canvas>
                                     <div id="voice-transcript-inline" class="voice-transcript-inline"></div>
@@ -100,10 +165,22 @@
                                                 <div id="rate-panel-content" class="panel-rows"></div>
                                             </div>
                                         </div>
+                                        <div id="chat-thinking-control" class="thinking-control">
+                                            <select id="chat-thinking-select" class="thinking-control-select" title="Thinking level">
+                                                <option value="low">Low</option>
+                                                <option value="medium">Medium</option>
+                                                <option value="high">High</option>
+                                            </select>
+                                        </div>
+                                        <div id="agent-options" class="agent-options" role="group" aria-label="Agent options"></div>
                                     </div>
                                     <div class="footer-right">
+                                        <div id="context-meter" class="context-meter hidden" role="meter" aria-label="Context used" aria-valuemin="0" aria-valuemax="100">
+                                            <span class="context-meter-ring" aria-hidden="true"></span>
+                                            <span class="context-meter-value"></span>
+                                        </div>
                                         <button id="btn-voice-continuous" class="icon-btn" title="Continuous Mode"
-                                            style="color: var(--text-dim);">
+                                            style="color: var(--text-tertiary);">
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                                 stroke-linejoin="round">
@@ -130,7 +207,7 @@
                                             </svg>
                                         </button>
                                         <button id="btn-voice-cancel" class="icon-btn hidden" title="Cancel Voice"
-                                            style="color: #ef4444;">
+                                            style="color: var(--color-error);">
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2">
                                                 <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -150,6 +227,8 @@
                         </div>
                     </div>
 
+                    <div id="canvas-resize" class="width-handle canvas-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="canvas-panel"
+                        aria-label="Width of the canvas" title="Drag to change the width. Double-click to reset it."></div>
                     <div id="canvas-panel" class="canvas-panel collapsed">
                         <div class="canvas-panel-header">
                             <div class="canvas-panel-title">
@@ -167,6 +246,8 @@
                                 </div>
                             </div>
                             <div class="canvas-panel-controls">
+                                <button id="btn-canvas-comment" class="canvas-view-btn canvas-comment-btn" type="button" aria-pressed="false" disabled
+                                    title="Point at a place and write what the agent should change there">Comment</button>
                                 <button id="btn-canvas-reload" class="canvas-header-btn" title="Reload Canvas">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                         stroke-width="2">
@@ -235,7 +316,7 @@
                             </aside>
                             <div class="canvas-frame-wrap">
                                 <iframe id="canvas-frame"
-                                    sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin allow-downloads"
+                                    sandbox="allow-scripts allow-forms allow-modals"
                                     src="about:blank"></iframe>
                                 <div id="canvas-empty-state" class="canvas-empty-state">
                                     <div class="canvas-empty-icon">CV</div>
@@ -243,10 +324,31 @@
                                     <div class="canvas-empty-desc">The AI will display code, documents, and interactive
                                         content here.</div>
                                 </div>
+                                <!-- A note on a place in the canvas (components/canvas-notes.ts) -->
+                                <div id="canvas-note"></div>
                             </div>
                         </div>
-                        <div class="canvas-panel-resize-handle" id="canvas-resize-handle"></div>
                     </div>
+
+                    <!-- Makes the open one of the panels below wider (components/width-handle.ts) -->
+                    <div id="panel-resize" class="width-handle panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="changes-panel tree-panel team-panel panel-place"
+                        aria-label="Width of the panel" title="Drag to change the width. Double-click to reset it."></div>
+
+                    <!-- What a turn changed (components/changes-panel.ts) -->
+                    <div id="changes-panel" class="canvas-panel changes-panel collapsed" role="region"
+                        aria-label="Changes" tabindex="-1"></div>
+
+                    <!-- Chats that came from each other (components/tree-panel.ts) -->
+                    <div id="tree-panel" class="canvas-panel changes-panel tree-panel collapsed" role="region"
+                        aria-label="Tree of chats" tabindex="-1"></div>
+
+                    <!-- A team of agents (components/team-panel.ts) -->
+                    <div id="team-panel" class="canvas-panel changes-panel team-panel collapsed" role="region"
+                        aria-label="Team" tabindex="-1"></div>
+
+                    <!-- A panel that the user added (components/panel-place.ts) -->
+                    <div id="panel-place" class="canvas-panel changes-panel panel-place collapsed" role="region"
+                        aria-label="Panel" tabindex="-1"></div>
                 </div>
 
                 <div id="voice-mode-overlay" class="voice-overlay hidden">
@@ -266,46 +368,6 @@
                 </div>
             </div>
 
-            <!-- Memory View (Neural Assets) -->
-            <div id="memory-view" class="view memory-viewport">
-                <div class="memory-dam-container">
-                    <div class="memory-browser">
-                        <div class="browser-header"><span class="browser-title">NEURAL ASSETS</span></div>
-                        <div id="memory-asset-list" class="asset-list"></div>
-                        <div class="browser-footer">
-                            <span class="footer-label">WORKSPACE</span>
-                            <span class="footer-path" id="display-workspace-path">...</span>
-                        </div>
-                    </div>
-                    <div class="memory-editor-pane">
-                        <div class="editor-card">
-                            <div class="editor-header">
-                                <div class="editor-title-wrapper">
-                                    <div class="editor-icon" id="editor-file-icon">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2">
-                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                            <polyline points="14 2 14 8 20 8"></polyline>
-                                        </svg>
-                                    </div>
-                                    <div class="editor-title-text">
-                                        <span class="editor-title" id="editor-file-name">Select an asset</span>
-                                        <span class="editor-subtitle" id="editor-file-desc">View and edit neural
-                                            identity files</span>
-                                    </div>
-                                </div>
-                                <div class="editor-actions">
-                                    <button id="btn-reload-memory" class="tactile-btn sm">Reload</button>
-                                    <button id="btn-save-memory" class="tactile-btn primary sm">Save Asset</button>
-                                </div>
-                            </div>
-                            <textarea id="editor-memory" class="code-editor" spellcheck="false"
-                                placeholder="Select a file to edit..."></textarea>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Settings View -->
             <div id="settings-view" class="view settings-view"></div>
 
@@ -314,10 +376,9 @@
         </main>
 
         <!-- Panels -->
-        <div id="connection-panel" class="hidden"></div>
     </div>
 
-    <!-- Setup Wizard - Separate full screen, not an overlay -->
+    <!-- The first page (components/first-start.ts) covers all of DRAM -->
     <div id="setup-screen" class="hidden"></div>
 
     <script type="module" src="app.js"></script>

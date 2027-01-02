@@ -217,11 +217,17 @@ export function setupSecureLogging() {
     const originalWarn = console.warn;
     const originalError = console.error;
 
-    const wrap = (fn: (...args: any[]) => any) => {
+    /** The log on the disk gets only text, and an object there would be "[object Object]". */
+    const inWords = (value: any): string => {
+        if (value?.stack || value?.message) return String(value.stack || value.message);
+        try { return JSON.stringify(value); } catch { return String(value); }
+    };
+
+    const wrap = (fn: (...args: any[]) => any, isText = false) => {
         return (...args) => {
             const redactedArgs = args.map(arg => {
                 if (typeof arg === 'string') return redactSensitiveText(arg);
-                if (typeof arg === 'object' && arg !== null) return redactObject(arg);
+                if (typeof arg === 'object' && arg !== null) return isText ? inWords(redactObject(arg)) : redactObject(arg);
                 return arg;
             });
             return fn.apply(console, redactedArgs);
@@ -231,7 +237,7 @@ export function setupSecureLogging() {
     console.log = wrap(originalLog);
     console.info = wrap(originalInfo);
     console.warn = wrap(originalWarn);
-    console.error = wrap(originalError);
+    console.error = wrap(originalError, true);
 
     console.info('[Security] Global console redaction enabled.');
 }

@@ -1,68 +1,52 @@
 /**
- * Gateway Settings Tab (OpenClaw Management)
+ * Engine Settings Tab: the connection, the install and the backups of the engine for new chats
  */
-import { renderInput, renderSecureKey, renderSwitch, renderSection } from '../../../modules/ui-components.js';
+import { renderActionButton, renderSection } from '../../../modules/ui-components.js';
 
 export function renderGatewayTab() {
     const handshakeContent = `
-        ${renderInput({
-        id: 'setting-gateway-url-dash',
-        label: 'Gateway Endpoint',
-        description: 'Primary Secure WebSocket URI.',
-        placeholder: 'ws://127.0.0.1:18789',
-        className: 'vertical'
+        ${renderActionButton({
+        id: 'btn-rotate-token',
+        label: 'New Token',
+        description: 'Replaces the token between DRAM and the engine with a new one.',
+        actionLabel: 'Rotate Token'
     })}
-        ${renderSecureKey({
-        id: 'setting-gateway-token-dash',
-        label: 'Authentication Token',
-        description: 'System-level handshake credentials.',
-        placeholder: '••••••••••••••••'
-    })}
-    <div style="margin: -12px 0 24px 0; padding-right: 2px; text-align: right;">
-        <button class="tactile-btn sm secondary" id="btn-rotate-token" style="font-size: 0.75rem; padding: 4px 10px; opacity: 0.8;">
-            Rotate Token
-        </button>
-    </div>
         <div class="settings-control">
             <div class="control-label">
-                <span class="label-text">Vault Credentials</span>
-                <span class="label-description">Purge saved gateway tokens from secure storage.</span>
+                <span class="label-text">Saved keys</span>
+                <span class="label-description">Deletes the model keys in Settings and the token of the engine.</span>
             </div>
             <div class="key-actions">
-                <button class="tactile-btn sm secondary" id="btn-clear-creds">Clear Tokens</button>
+                <button class="tactile-btn sm secondary" id="btn-clear-creds">Delete...</button>
             </div>
         </div>
-        ${renderSwitch({
-        id: 'setting-autoconnect',
-        label: 'Automatic Handshake',
-        description: 'Link to gateway on application init.'
-    })}
     `;
 
-    const openclawContent = `
+    const installContent = `
+        <p id="engine-open-note" class="section-subtitle" role="status" hidden>Other computers on your network can reach this engine, because its config says so. Set its <code>gateway.bind</code> to <code>loopback</code> to stop that.</p>
         <div class="settings-control">
             <div class="control-label">
-                <span class="label-text">OpenClaw Version</span>
-                <span class="label-description" id="openclaw-version-display">Detecting...</span>
+                <span class="label-text">Version</span>
+                <span class="label-description" id="engine-version-display">Detecting...</span>
             </div>
             <div class="key-actions">
-                <select id="openclaw-version-select" class="mono-input sm" style="min-width: 150px;">
+                <select id="engine-version-select" class="mono-input sm" style="min-width: 150px;">
                     <option value="latest">latest</option>
                 </select>
-                <button class="tactile-btn sm secondary" id="btn-install-openclaw">Install/Update</button>
+                <button class="tactile-btn sm secondary" id="btn-install-engine">Install/Update</button>
             </div>
         </div>
         <div class="settings-control">
             <div class="control-label">
                 <span class="label-text">Configuration Backup</span>
-                <span class="label-description">Create or restore OpenClaw config backups.</span>
+                <span class="label-description">Makes a copy of the config of the engine, or puts one back.</span>
             </div>
             <div class="key-actions">
                 <button class="tactile-btn sm secondary" id="btn-create-backup">Create Backup</button>
                 <button class="tactile-btn sm secondary" id="btn-restore-backup">Restore...</button>
             </div>
         </div>
-        <div id="backups-list" class="backups-list" style="margin-top: 12px; font-size: 12px; color: var(--text-tertiary);">
+        <div id="backups-list" class="backups-list" style="margin-top: 12px; font-size: calc(12px * var(--text-scale)); color: var(--text-tertiary);">
             <!-- Backups will be listed here -->
         </div>
     `;
@@ -70,14 +54,14 @@ export function renderGatewayTab() {
     return `
         <div id="tab-gateway" class="settings-tab-content hidden">
             ${renderSection({
-        title: 'Handshake Architecture',
-        subtitle: 'Configure how DRAM establishes its neural uplink.',
+        title: 'Connection',
+        subtitle: 'How DRAM and the engine recognise each other.',
         content: handshakeContent
     })}
             ${renderSection({
-        title: 'OpenClaw Engine',
-        subtitle: 'Manage the OpenClaw AI gateway installation.',
-        content: openclawContent
+        title: '<span id="engine-install-name">Engine</span>',
+        subtitle: 'The copy of this engine on your computer.',
+        content: installContent
     })}
         </div>
     `;

@@ -2,8 +2,14 @@
  * DRAM Config Synchronizer
  * Maps StateManager state to the DRAM Engine's dram.json config.
  */
+import { withProvider } from '../../shared/model-id.js';
 import chokidar from 'chokidar';
+import { OWN_PROVIDERS } from '../../shared/local-voices.js';
 import { syncAuthProfiles } from './config-sync-auth.js';
+import { applyDmPolicy, configOverridesDmPolicy } from './whatsapp-dm-policy.js';
+import { applyOutboundChoice, configOverridesOutboundChoice, isOutboundBlocked } from './whatsapp-outbound.js';
+import { modelUpdates } from './engine-model.js';
+import { allowedOrigins } from '../../../resources/main/engine/gateway-origin.js';
 import { applyOllamaHost } from '../../../resources/main/engine/ollama-config.js';
 
 export function setupConfigSync(stateManager, engineModules) {
@@ -37,8 +43,11 @@ export function setupConfigSync(stateManager, engineModules) {
         'GOOGLE_API_KEY',
         'GEMINI_API_KEY',
         'GROQ_API_KEY',
+        'OLLAMA_API_KEY',
         'ELEVENLABS_API_KEY',
-        'XI_API_KEY'
+        'XI_API_KEY',
+        'BRAVE_API_KEY',
+        'PERPLEXITY_API_KEY'
     ];
     const authProfileAliases = {
         anthropic: [
@@ -53,6 +62,9 @@ export function setupConfigSync(stateManager, engineModules) {
             { profileId: 'google-antigravity:default', provider: 'google-antigravity' },
             { profileId: 'google-gemini-cli:default', provider: 'google-gemini-cli' }
         ],
+        ollama: [
+            { profileId: 'ollama:default', provider: 'ollama' }
+        ],
         groq: [
             { profileId: 'groq:default', provider: 'groq' }
         ]
@@ -60,6 +72,11 @@ export function setupConfigSync(stateManager, engineModules) {
     const forEachAuthAlias = (baseProvider, callback) => {
         const aliases = authProfileAliases[baseProvider] || [];
         aliases.forEach(({ profileId, provider }) => callback(profileId, provider));
+    };
+    const WEB_SEARCH_PROVIDERS = new Set(['brave', 'perplexity']);
+    const normalizeWebSearchProvider = (rawValue) => {
+        const provider = String(rawValue || '').trim().toLowerCase();
+        return WEB_SEARCH_PROVIDERS.has(provider) ? provider : 'brave';
     };
     const resolveSecretValue = (rawValue) => {
         const value = normalizeSecretValue(rawValue);
@@ -108,6 +125,8 @@ export function setupConfigSync(stateManager, engineModules) {
         });
     }
 
+    const engineModel = (config) => modelUpdates(config, Boolean(resolveSecretValue(config.env?.vars?.OLLAMA_API_KEY) || resolveSecretValue(config.models?.providers?.ollama?.apiKey)));
+
     /**
      * Reload settings from disk into StateManager (silently)
      */
@@ -125,12 +144,8 @@ export function setupConfigSync(stateManager, engineModules) {
 
             const updates = [];
 
-            // 1. Sync Model
-            const primaryModel = get(config, 'agents.defaults.model.primary');
-            if (primaryModel) {
-                // Keep the full provider/id path to match the new UI values
-                updates.push({ key: 'settings.model', value: primaryModel });
-            }
+            // 1. Sync Model (preserve separate cloud/local selections)
+            updates.push(...engineModel(config));
 
             // 2. Sync Fallbacks
             const fallbacks = get(config, 'agents.defaults.model.fallbacks') || [];
@@ -151,11 +166,20 @@ export function setupConfigSync(stateManager, engineModules) {
             const openaiKey = resolveSecretValue(envVars.OPENAI_API_KEY);
             const googleKey = resolveSecretValue(envVars.GOOGLE_API_KEY || envVars.GEMINI_API_KEY);
             const groqKey = resolveSecretValue(envVars.GROQ_API_KEY);
+            const ollamaKey = resolveSecretValue(envVars.OLLAMA_API_KEY)
+                || resolveSecretValue(get(config, 'models.providers.ollama.apiKey'));
+            const braveKey = resolveSecretValue(get(config, 'tools.web.search.apiKey'))
+                || resolveSecretValue(envVars.BRAVE_API_KEY);
+            const perplexityKey = resolveSecretValue(get(config, 'tools.web.search.perplexity.apiKey'))
+                || resolveSecretValue(envVars.PERPLEXITY_API_KEY);
 
             if (anthropicKey) updates.push({ key: 'settings.apiKeyAnthropic', value: anthropicKey });
             if (openaiKey) updates.push({ key: 'settings.apiKeyOpenAI', value: openaiKey });
             if (googleKey) updates.push({ key: 'settings.apiKeyGoogle', value: googleKey });
             if (groqKey) updates.push({ key: 'settings.apiKeyGroq', value: groqKey });
+            if (ollamaKey) updates.push({ key: 'settings.apiKeyOllama', value: ollamaKey });
+            if (braveKey) updates.push({ key: 'settings.apiKeyBrave', value: braveKey });
+            if (perplexityKey) updates.push({ key: 'settings.apiKeyPerplexity', value: perplexityKey });
 
             const ttsElevenLabsKey = resolveSecretValue(get(config, 'messages.tts.elevenlabs.apiKey'))
                 || resolveSecretValue(envVars.ELEVENLABS_API_KEY)
@@ -166,22 +190,37 @@ export function setupConfigSync(stateManager, engineModules) {
             const ollamaBaseUrl = get(config, 'models.providers.ollama.baseUrl');
             if (ollamaBaseUrl) updates.push({ key: 'settings.ollamaHost', value: ollamaBaseUrl });
 
-            // 6. Sync Agent Defaults
+            // 6. Sync Web Search provider
+            const webSearchProvider = normalizeWebSearchProvider(get(config, 'tools.web.search.provider') || 'brave');
+            updates.push({ key: 'settings.webSearchProvider', value: webSearchProvider });
+
+            // 7. A policy edited in the file wins over DRAM's saved choice, so drop that choice instead
+            // of copying the file's value. A copy would look like the user's own choice at the next sync.
+            if (configOverridesDmPolicy(get(config, 'channels.whatsapp'), stateManager.get('settings.dmPolicy'))) {
+                updates.push({ key: 'settings.dmPolicy', value: undefined });
+            }
+            const persistedSendPolicy = get(config, 'session.sendPolicy');
+            if (configOverridesOutboundChoice(persistedSendPolicy, stateManager.get('settings.whatsappOutboundEnabled'))) {
+                updates.push({ key: 'settings.whatsappOutboundEnabled', value: undefined });
+            }
+            updates.push({ key: 'whatsappOutboundAllowed', value: !isOutboundBlocked(persistedSendPolicy) });
+
+            // 8. Sync Agent Defaults
             const temp = get(config, 'agents.defaults.temperature');
             if (temp !== undefined) updates.push({ key: 'settings.temperature', value: temp });
-            // 6. Sync Plugins (Enabled List)
+            // 9. Sync Plugins (Enabled List)
             const pluginsEntries = get(config, 'plugins.entries') || {};
             const enabledPlugins = Object.entries(pluginsEntries)
                 .filter(([_, entry]) => (entry as any) && (entry as any).enabled === true)
                 .map(([id, _]) => id);
-            if (enabledPlugins.length > 0) updates.push({ key: 'plugins', value: enabledPlugins });
+            updates.push({ key: 'plugins', value: enabledPlugins });
 
-            // 6. Sync Skills (Enabled List)
+            // 10. Sync Skills (Enabled List)
             const skillsEntries = get(config, 'skills.entries') || {};
             const enabledSkills = Object.entries(skillsEntries)
                 .filter(([_, entry]) => (entry as any) && (entry as any).enabled === true)
                 .map(([id, _]) => id);
-            if (enabledSkills.length > 0) updates.push({ key: 'skills', value: enabledSkills });
+            updates.push({ key: 'skills', value: enabledSkills });
 
             // Apply updates to state (persist = false to avoid looping back to file)
             for (const { key, value } of updates) {
@@ -214,6 +253,7 @@ export function setupConfigSync(stateManager, engineModules) {
             'apiKeyOpenAI',
             'apiKeyGoogle',
             'apiKeyGroq',
+            'apiKeyOllama',
             'temperature',
             'sttProvider',
             'sttModel',
@@ -247,40 +287,34 @@ export function setupConfigSync(stateManager, engineModules) {
             const currentConfig = loadConfig() || {};
             const state = stateManager.getAll();
 
-            // Detect provider from model if not present
-            const detectProvider = (modelId) => {
-                if (!modelId) return 'anthropic';
-                if (modelId.includes('/')) return modelId.split('/')[0];
-                if (modelId.includes('claude')) return 'anthropic';
-                if (modelId.includes('gpt') || modelId.includes('o1')) return 'openai';
-                if (modelId.includes('gemini')) return 'google';
-                if (modelId.includes('llama')) return 'groq';
-                return 'unknown';
-            };
-
             const isLocalPrimary = getSettingValue(state, 'primaryModeLocal') || false;
-            const cloudModelId = state.settings?.model || 'claude-3-7-sonnet-latest';
             const localModelId = state.settings?.modelLocal || '';
 
-            let fullModelName;
+            // Without a choice in DRAM, the engine keeps the model that it has.
+            const currentModel = currentConfig.agents?.defaults?.model;
+            let fullModelName = typeof currentModel === 'string' ? currentModel : currentModel?.primary;
             if (isLocalPrimary && localModelId) {
                 fullModelName = localModelId.includes('/') ? localModelId : `ollama/${localModelId}`;
-            } else {
-                // If the cloudModelId already has a slash, use it directly (e.g. google-antigravity/claude-...)
-                if (cloudModelId.includes('/')) {
-                    fullModelName = cloudModelId;
-                } else {
-                    const provider = detectProvider(cloudModelId);
-                    fullModelName = `${provider}/${cloudModelId}`;
-                }
+            } else if (state.settings?.model) {
+                fullModelName = withProvider(state.settings.model);
             }
 
             // Sync Ollama Host
             const ollamaHost = getSettingValue(state, 'ollamaHost');
             const providers = { ...currentConfig.models?.providers };
-            const nextOllama = applyOllamaHost(providers.ollama, ollamaHost);
+            const nextOllama = applyOllamaHost(providers.ollama, ollamaHost, {
+                hasApiKey: Boolean(resolveRuntimeSecret(getSettingValue(state, 'apiKeyOllama')))
+            });
             if (nextOllama) providers.ollama = nextOllama;
             else delete providers.ollama;
+
+            const mappedFallbacks = (state.settings?.fallbackChain || []).map(fb => {
+                const fbModel = typeof fb === 'string' ? fb : fb.model;
+                if (!fbModel || typeof fbModel !== 'string') return '';
+                return isLocalPrimary && !fbModel.includes('/') ? `ollama/${fbModel}` : withProvider(fbModel);
+            });
+            const savedFallbacks = state.settings?.fallbackChain ? mappedFallbacks.filter(Boolean) : currentModel?.fallbacks;
+            const effectiveFallbacks = isLocalPrimary ? [] : savedFallbacks ?? [];
 
             // Map StateManager state to DramConfig structure
             const nextConfig = {
@@ -295,12 +329,9 @@ export function setupConfigSync(stateManager, engineModules) {
                         ...currentConfig.agents?.defaults,
                         temperature: state.settings?.temperature !== undefined ? parseFloat(state.settings.temperature) : currentConfig.agents?.defaults?.temperature,
                         model: {
-                            ...currentConfig.agents?.defaults?.model,
-                            primary: fullModelName,
-                            fallbacks: (state.settings?.fallbackChain || []).map(fb => {
-                                const fbModel = typeof fb === 'string' ? fb : fb.model;
-                                return fbModel.includes('/') ? fbModel : `${detectProvider(fbModel)}/${fbModel}`;
-                            })
+                            ...(typeof currentModel === 'object' ? currentModel : {}),
+                            ...(fullModelName ? { primary: fullModelName } : {}),
+                            fallbacks: effectiveFallbacks
                         }
                     }
                 },
@@ -310,7 +341,7 @@ export function setupConfigSync(stateManager, engineModules) {
                     mode: currentConfig.gateway?.mode || 'local',
                     controlUi: {
                         ...currentConfig.gateway?.controlUi,
-                        allowedOrigins: currentConfig.gateway?.controlUi?.allowedOrigins || ['*']
+                        allowedOrigins: allowedOrigins(currentConfig.gateway)
                     }
                 }
             };
@@ -324,8 +355,60 @@ export function setupConfigSync(stateManager, engineModules) {
                 nextConfig.agents.defaults.workspace = state.settings.workspacePath;
             }
 
+            // Apply the WhatsApp DM policy only when the user chose one in DRAM and has set up WhatsApp.
+            const existingWhatsapp = currentConfig.channels?.whatsapp;
+            const nextWhatsapp = applyDmPolicy(existingWhatsapp, getSettingValue(state, 'dmPolicy'));
+            if (nextWhatsapp !== existingWhatsapp) {
+                nextConfig.channels = { ...currentConfig.channels, whatsapp: nextWhatsapp };
+            }
+
+            // Block or allow WhatsApp replies only when the user chose so in DRAM.
+            const nextSession = applyOutboundChoice(currentConfig.session, getSettingValue(state, 'whatsappOutboundEnabled'));
+            if (nextSession !== currentConfig.session) nextConfig.session = nextSession;
+            // Lets Settings show the real state while the user has made no choice. Kept out of
+            // `settings`, because a value there would look like the user's own choice.
+            await stateManager.set('whatsappOutboundAllowed', !isOutboundBlocked(nextSession?.sendPolicy), false);
+            // Safety cleanup: previous DRAM versions wrote this key to an invalid path.
+            if (nextConfig.agents?.defaults && Object.prototype.hasOwnProperty.call(nextConfig.agents.defaults, 'sendPolicy')) {
+                delete nextConfig.agents.defaults.sendPolicy;
+            }
+
             // Configure tools for desktop experience (native execution)
             if (!nextConfig.tools) nextConfig.tools = {};
+
+            // Sync web search provider (keys are supplied via runtime env vars only).
+            const webSearchProvider = normalizeWebSearchProvider(getSettingValue(state, 'webSearchProvider') || currentConfig.tools?.web?.search?.provider || 'brave');
+            if (!nextConfig.tools.web || typeof nextConfig.tools.web !== 'object' || Array.isArray(nextConfig.tools.web)) {
+                nextConfig.tools.web = {};
+            }
+            const existingWeb = (nextConfig.tools.web && typeof nextConfig.tools.web === 'object' && !Array.isArray(nextConfig.tools.web))
+                ? nextConfig.tools.web
+                : {};
+            const existingSearch = (existingWeb.search && typeof existingWeb.search === 'object' && !Array.isArray(existingWeb.search))
+                ? existingWeb.search
+                : {};
+            const nextSearch = {
+                ...existingSearch,
+                enabled: existingSearch.enabled !== false,
+                provider: webSearchProvider
+            };
+            if (Object.prototype.hasOwnProperty.call(nextSearch, 'apiKey')) {
+                delete nextSearch.apiKey;
+            }
+            const existingPerplexity = (nextSearch.perplexity && typeof nextSearch.perplexity === 'object' && !Array.isArray(nextSearch.perplexity))
+                ? nextSearch.perplexity
+                : {};
+            const nextPerplexity = {
+                ...existingPerplexity
+            };
+            if (Object.prototype.hasOwnProperty.call(nextPerplexity, 'apiKey')) {
+                delete nextPerplexity.apiKey;
+            }
+            nextSearch.perplexity = nextPerplexity;
+            nextConfig.tools.web = {
+                ...existingWeb,
+                search: nextSearch
+            };
 
             // Enable elevated execution for the desktop app's internal channel
             if (!nextConfig.tools.elevated) nextConfig.tools.elevated = { enabled: true };
@@ -341,8 +424,9 @@ export function setupConfigSync(stateManager, engineModules) {
             }
             // Desktop mode: grant DRAM direct exec access for host operations.
             // This avoids allowlist-miss/approval friction in local app workflows.
-            nextConfig.tools.exec.security = 'full';
-            nextConfig.tools.exec.ask = 'off';
+            // Stricter values are the user's own, and stay.
+            nextConfig.tools.exec.security ??= 'full';
+            nextConfig.tools.exec.ask ??= 'off';
 
             // Sync API keys to auth profiles and env.vars if present
             const apiKeys = {
@@ -350,7 +434,12 @@ export function setupConfigSync(stateManager, engineModules) {
                 openai: normalizeSecretValue(getSettingValue(state, 'apiKeyOpenAI')),
                 google: normalizeSecretValue(getSettingValue(state, 'apiKeyGoogle')),
                 groq: normalizeSecretValue(getSettingValue(state, 'apiKeyGroq')),
+                ollama: normalizeSecretValue(getSettingValue(state, 'apiKeyOllama')),
                 elevenlabs: normalizeSecretValue(getSettingValue(state, 'apiKeyElevenLabs'))
+            };
+            const webSearchKeys = {
+                brave: normalizeSecretValue(getSettingValue(state, 'apiKeyBrave')),
+                perplexity: normalizeSecretValue(getSettingValue(state, 'apiKeyPerplexity'))
             };
 
             const hasAnyKeys = Object.values(apiKeys).some(Boolean);
@@ -390,14 +479,20 @@ export function setupConfigSync(stateManager, engineModules) {
             applyRuntimeSecret('GOOGLE_API_KEY', apiKeys.google);
             applyRuntimeSecret('GEMINI_API_KEY', apiKeys.google);
             applyRuntimeSecret('GROQ_API_KEY', apiKeys.groq);
+            applyRuntimeSecret('OLLAMA_API_KEY', apiKeys.ollama);
             applyRuntimeSecret('ELEVENLABS_API_KEY', apiKeys.elevenlabs);
             applyRuntimeSecret('XI_API_KEY', apiKeys.elevenlabs);
+            applyRuntimeSecret('BRAVE_API_KEY', webSearchKeys.brave);
+            applyRuntimeSecret('PERPLEXITY_API_KEY', webSearchKeys.perplexity);
             const runtimeSecretSignature = stableSerialize({
                 anthropic: process.env.ANTHROPIC_API_KEY || '',
                 openai: process.env.OPENAI_API_KEY || '',
                 google: process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '',
                 groq: process.env.GROQ_API_KEY || '',
-                elevenlabs: process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || ''
+                ollama: process.env.OLLAMA_API_KEY || '',
+                elevenlabs: process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || '',
+                brave: process.env.BRAVE_API_KEY || '',
+                perplexity: process.env.PERPLEXITY_API_KEY || ''
             });
             if (lastRuntimeSecretSignature !== null && lastRuntimeSecretSignature !== runtimeSecretSignature) {
                 try {
@@ -436,7 +531,8 @@ export function setupConfigSync(stateManager, engineModules) {
             }
 
             const nextTts = { ...currentTts };
-            if (ttsProvider) nextTts.provider = ttsProvider;
+            // The engine refuses a provider it does not know.
+            if (ttsProvider && !OWN_PROVIDERS.includes(ttsProvider)) nextTts.provider = ttsProvider;
             if (edgeVoice) nextTts.edge = { ...currentTts.edge, voice: edgeVoice };
             if (openaiVoice) nextTts.openai = { ...currentTts.openai, voice: openaiVoice };
             if (elevenlabsVoice) nextTts.elevenlabs = { ...currentTts.elevenlabs, voiceId: elevenlabsVoice };
@@ -486,7 +582,19 @@ export function setupConfigSync(stateManager, engineModules) {
         }
     }
 
+    /** At the first start, DRAM takes over the model that the engine has, so that the page shows the right one. */
+    async function adoptModel() {
+        const { model, modelLocal } = stateManager.getAll().settings ?? {};
+        if (model || modelLocal) return;
+        isSyncing = true;
+        try {
+            for (const { key, value } of engineModel(loadConfig() || {})) await stateManager.set(key, value, false);
+        } finally {
+            isSyncing = false;
+        }
+    }
+
     // Initial sync
-    syncToEngine().catch(err => console.error('[ConfigSync] Initial sync failed:', err));
+    adoptModel().then(syncToEngine).catch(err => console.error('[ConfigSync] Initial sync failed:', err));
 }
 

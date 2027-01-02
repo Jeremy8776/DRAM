@@ -1,0 +1,53 @@
+/* Separate copies of a project (components/bring-back.ts, components/settings/worktrees.ts). */
+
+.dialog-choice.bring-back {
+    max-width: 760px;
+}
+
+.bring-back-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bring-back .agents-warning {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.bring-back .changes-file-name:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+/* Only numbers here, without the notes of the Changes panel. */
+.bring-back .changes-number {
+    color: var(--text-secondary);
+    cursor: default;
+    background: transparent;
+}
+
+.worktree-words {
+    display: flex;
+    flex: 1 1 240px;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.worktree-row {
+    flex-wrap: wrap;
+    padding: 8px 0;
+}
+
+/* An agent that gets the key above it (components/settings/keys.ts) */
+.key-holder {
+    margin-left: 20px;
+}
+
+.saved-chat.worktree-row .dialog-choice-button {
+    flex-shrink: 0;
+    white-space: nowrap;
+    border: 1px solid var(--border);
+}

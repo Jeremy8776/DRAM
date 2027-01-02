@@ -12,7 +12,7 @@
     background: var(--bg-base);
     border: 1px solid var(--border-subtle);
     padding: var(--space-3) var(--space-4);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
 }
 
 .skill-indicator {

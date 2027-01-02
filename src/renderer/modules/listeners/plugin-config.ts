@@ -7,6 +7,7 @@ import { escapeHtml } from '../utils.js';
 import {
     buildActionButtons,
     buildConfigContent,
+    isLeft,
     parseFieldValue,
     pollQrLogin,
     prefillConfigValues,
@@ -33,8 +34,8 @@ export async function promptPluginConfig(pluginId) {
         overlay.style.cssText = `
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(8px);
+            background: var(--backdrop);
+            backdrop-filter: blur(3px);
             z-index: 10000;
             display: flex;
             align-items: center;
@@ -45,7 +46,7 @@ export async function promptPluginConfig(pluginId) {
         const actionButtons = buildActionButtons(req);
 
         overlay.innerHTML = `
-            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-surface); border: 1px solid var(--border); padding: 24px; border-radius: 8px;">
+            <div class="modal" style="max-width: 500px; width: 90%; background: var(--bg-elevated); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); padding: 22px 24px; border-radius: calc(6px * var(--corner-scale)); box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);">
                 <h3 style="margin-top: 0; margin-bottom: 16px;">Configure ${escapeHtml(pluginId)}</h3>
                 ${contentHtml}
                 <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
@@ -152,17 +153,17 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     pollQrLogin(status, container, qrBtn, close, lifecycle, pluginId);
                 } else {
                     status.textContent = result.message || 'Failed to start login';
-                    status.style.color = '#F44336';
+                    status.style.color = 'var(--color-error)';
                     qrBtn.disabled = false;
                     qrBtn.textContent = 'Try Again';
-                    container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';
+                    container.innerHTML = '<span style="color: #666; font-size: calc(11px * var(--text-scale));">Error</span>';
                 }
             } catch (e) {
                 status.textContent = 'Failed to generate QR';
-                status.style.color = '#F44336';
+                status.style.color = 'var(--color-error)';
                 qrBtn.disabled = false;
                 qrBtn.textContent = 'Try Again';
-                container.innerHTML = '<span style="color: #666; font-size: 11px;">Error</span>';
+                container.innerHTML = '<span style="color: #666; font-size: calc(11px * var(--text-scale));">Error</span>';
                 console.error('WhatsApp Link Error', e);
             }
         });
@@ -175,7 +176,12 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     showToast({ message: 'Plugin config path is missing', type: 'error' });
                     return;
                 }
-                const val = overlay.querySelector('#config-token').value;
+                const input = overlay.querySelector('#config-token');
+                if (isLeft(input)) {
+                    close();
+                    return;
+                }
+                const val = input.value;
                 await window.dram.storage.set(req.configPath, val);
 
                 const patch = {};
@@ -188,6 +194,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                 for (const f of req.fields) {
                     const input = overlay.querySelector(`input[data-key="${f.key}"]`);
                     if (input) {
+                        if (isLeft(input)) continue;
                         const val = input.value.trim();
                         if (!val && f.optional) continue;
                         if (!val && !f.optional) {
@@ -210,13 +217,14 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                 await setConfiguredFlag(pluginId, true);
                 updateConfiguredBadge(pluginId, true);
             } else if (req.type === 'file') {
-                if (!state.filePayload || !state.filePayload.raw) {
+                const isKept = state.filePayload?.isKept === true;
+                if (!isKept && !state.filePayload?.raw) {
                     showToast({ message: 'Please select a JSON file', type: 'error' });
                     return;
                 }
 
                 let json = state.filePayload.json;
-                if (!json) {
+                if (!json && !isKept) {
                     try {
                         json = JSON.parse(state.filePayload.raw);
                     } catch {
@@ -225,7 +233,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     }
                 }
 
-                if (req.configPath) {
+                if (req.configPath && !isKept) {
                     await window.dram.storage.set(req.configPath, JSON.stringify(json));
                     const patch = {};
                     setByPath(patch, req.configPath, json);
@@ -237,6 +245,7 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
                     for (const f of req.fields) {
                         const input = overlay.querySelector(`input[data-key="${f.key}"]`);
                         if (input) {
+                            if (isLeft(input)) continue;
                             const val = input.value.trim();
                             if (!val && f.optional) continue;
                             if (!val && !f.optional) {
@@ -277,7 +286,15 @@ function setupEventListeners(overlay, req, pluginId, close, lifecycle, state) {
             cliBtn.disabled = true;
             if (statusEl) statusEl.textContent = 'Launching setup...';
             try {
-                const result = await window.dram.shell.executeCLI(command);
+                const result = await window.dram.shell.executeCLI(command, {
+                    keepOpen: true,
+                    usePowerShell: true
+                });
+                if (result?.cancelled) {
+                    if (statusEl) statusEl.textContent = 'Setup cancelled.';
+                    showToast({ message: 'Setup cancelled', type: 'info' });
+                    return;
+                }
                 if (result?.ok) {
                     if (statusEl) statusEl.textContent = 'Setup command launched.';
                     showToast({ message: 'Setup command launched', type: 'success' });

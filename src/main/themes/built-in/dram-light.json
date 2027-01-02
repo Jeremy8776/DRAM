@@ -1,0 +1,20 @@
+{
+  "name": "DRAM light",
+  "scheme": "light",
+  "colors": {
+    "background": "#ffffff",
+    "raised": "#f4f4f6",
+    "hover": "#ececf0",
+    "bubble": "#e9e9ee",
+    "code": "#f1f1f4",
+    "text": "#1c1c21",
+    "muted": "#5c5c66",
+    "faint": "#85858f",
+    "line": "#000000",
+    "accent": "#7c3aed",
+    "success": "#15803d",
+    "warning": "#b45309",
+    "error": "#dc2626",
+    "info": "#2563eb"
+  }
+}

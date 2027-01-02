@@ -22,7 +22,6 @@ export function setupUtilListeners(on) {
         // Ignore buttons/inputs that aren't the main toggle
         if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
         if (e.target.tagName === 'INPUT' && e.target !== toggle) return;
-        if (e.target.closest('.wizard-modal')) return; // Wizard handled separately
 
         // Check if we clicked the switch itself
         const isSwitch = e.target === toggle || e.target.closest('.switch');
@@ -33,17 +32,90 @@ export function setupUtilListeners(on) {
         }
     });
 
+    document.addEventListener('click', async (e) => {
+        const trustBtn = e.target.closest('.plugin-trust-btn');
+        if (!trustBtn) return;
+
+        const pluginId = trustBtn.dataset.pluginId;
+        const nextTrust = String(trustBtn.dataset.nextTrust || '').trim().toLowerCase();
+        if (!pluginId || !nextTrust) return;
+
+        const actionLabel = nextTrust === 'blocked' ? 'block' : 'trust';
+        const confirmed = await showConfirmDialog({
+            type: nextTrust === 'blocked' ? 'warning' : 'info',
+            title: nextTrust === 'blocked' ? 'Block Plugin' : 'Trust Plugin',
+            message: `${nextTrust === 'blocked' ? 'Block' : 'Trust'} plugin "${pluginId}"?`,
+            detail: nextTrust === 'blocked'
+                ? 'Blocked plugins cannot be enabled until unblocked.'
+                : 'Trusted plugins can be enabled without additional confirmation.',
+            confirmText: actionLabel[0].toUpperCase() + actionLabel.slice(1),
+            cancelText: 'Cancel'
+        });
+        if (!confirmed) return;
+
+        const originalText = trustBtn.textContent;
+        trustBtn.disabled = true;
+        trustBtn.textContent = 'Saving...';
+        try {
+            const result = await window.dram.util.setPluginTrust(pluginId, nextTrust);
+            if (!result?.ok) {
+                throw new Error(result?.error || 'Failed to update plugin trust');
+            }
+            const plugins = await window.dram.util.getPlugins();
+            if (Array.isArray(plugins)) {
+                const { updatePluginsList } = await import('../../components/settings/tabs/plugins.js');
+                await updatePluginsList(plugins);
+            }
+            showToast({ message: `Plugin "${pluginId}" is now ${nextTrust}`, type: 'success' });
+        } catch (err) {
+            console.error('Plugin trust update error:', err);
+            showToast({ message: humanizeError(err), type: 'error' });
+        } finally {
+            trustBtn.disabled = false;
+            trustBtn.textContent = originalText || 'Trust';
+        }
+    });
+
     // ===== Plugin Toggle Handlers =====
     document.addEventListener('change', async (e) => {
         if (e.target.classList.contains('plugin-toggle')) {
-            // IGNORE if we are in the wizard. The wizard handles its own state.
-            if (e.target.closest('.wizard-modal')) return;
 
             const pluginId = e.target.dataset.pluginId || e.target.dataset.id;
             const pluginName = e.target.dataset.pluginName || pluginId;
             const enabled = e.target.checked;
             const card = e.target.closest('.plugin-card');
             const statusEl = card?.querySelector('.plugin-status');
+            const trustStatus = String(
+                e.target.dataset.trustStatus
+                || card?.dataset?.trustStatus
+                || 'trusted'
+            ).trim().toLowerCase();
+
+            if (enabled && trustStatus === 'blocked') {
+                e.target.checked = false;
+                showToast({ message: `Plugin "${pluginName}" is blocked`, type: 'error' });
+                return;
+            }
+
+            if (enabled && trustStatus === 'untrusted') {
+                const trustNow = await showConfirmDialog({
+                    type: 'warning',
+                    title: 'Untrusted Plugin',
+                    message: `Plugin "${pluginName}" is untrusted.`,
+                    detail: 'Trust this plugin before enabling it?',
+                    confirmText: 'Trust and Enable',
+                    cancelText: 'Cancel'
+                });
+                if (!trustNow) {
+                    e.target.checked = false;
+                    return;
+                }
+                const trustResult = await window.dram.util.setPluginTrust(pluginId, 'trusted');
+                if (!trustResult?.ok) {
+                    e.target.checked = false;
+                    throw new Error(trustResult?.error || 'Failed to trust plugin');
+                }
+            }
 
             // Optimistic UI Update
             if (card) card.classList.toggle('active', enabled);
@@ -109,11 +181,11 @@ export function setupUtilListeners(on) {
     // ===== Device Action Handlers =====
     document.addEventListener('click', async (e) => {
         const btn = e.target.closest('.btn-approve, .btn-reject, .btn-unpair');
-        if (!btn || e.target.closest('.wizard-modal')) return;
+        if (!btn) return;
 
         const deviceId = btn.dataset.deviceId;
         const deviceName = btn.dataset.deviceName || deviceId;
-        const card = btn.closest('.plugin-card');
+        const card = btn.closest('.device-card, .plugin-card');
 
         try {
             if (btn.classList.contains('btn-approve')) {
@@ -161,28 +233,6 @@ export function setupUtilListeners(on) {
 
 
 
-    // ===== Cron Toggle Handlers =====
-    document.addEventListener('change', async (e) => {
-        if (e.target.classList.contains('cron-toggle')) {
-            if (e.target.closest('.wizard-modal')) return;
-            const jobId = e.target.dataset.jobId;
-            const jobName = e.target.closest('.cron-item')?.querySelector('.cron-name')?.textContent || jobId;
-            const enabled = e.target.checked;
-            try {
-                await window.dram.util.toggleCronJob(jobId, enabled);
-                showToast({
-                    message: `Cron job "${jobName}" ${enabled ? 'enabled' : 'disabled'}`,
-                    type: enabled ? 'success' : 'warning'
-                });
-            } catch (err) {
-                console.error('Cron toggle error:', err);
-                e.target.checked = !enabled;
-                addSystemMessage(elements, humanizeError(err));
-                showToast({ message: humanizeError(err), type: 'error' });
-            }
-        }
-    });
-
     // ===== Log Streaming Handlers =====
     let logCleanup = null;
     const MAX_LOG_LINES = 1000;
@@ -199,7 +249,7 @@ export function setupUtilListeners(on) {
         const indicator = spans[0];
         const textNode = spans[1];
         if (indicator) {
-            indicator.style.background = running ? 'var(--success, #22c55e)' : 'var(--text-tertiary)';
+            indicator.style.background = running ? 'var(--success)' : 'var(--text-tertiary)';
         }
         if (textNode) {
             textNode.textContent = label;

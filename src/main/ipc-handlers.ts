@@ -3,12 +3,11 @@
  * 
  * Complies with Golden Rule: Modular structure, files under 500 lines.
  */
-import { app } from 'electron';
-import path from 'path';
-import fs from 'fs';
+import { app, Notification } from 'electron';
 import { registerBridgeHandlers } from './ipc-bridge.js';
-import { redactObject } from './redact.js';
-import { emitLogLine } from './log-bus.js';
+import { registerBackends } from './engine/backends/register-backends.js';
+import { debugLog } from './debug-log.js';
+import { createIpcOrchestrator } from './ipc-sender.js';
 
 // Import modular handlers
 import { registerStorageHandlers } from './ipc/storage.js';
@@ -17,92 +16,34 @@ import { registerAppHandlers } from './ipc/app.js';
 import { registerUtilHandlers } from './ipc/util.js';
 import { registerFsHandlers } from './ipc/fs.js';
 import { registerWindowHandlers } from './ipc/window.js';
-import { registerMigrationHandlers } from './ipc/migration.js';
+import { registerAgentHandlers } from './ipc/agents.js';
+import { registerChatHandlers } from './ipc/chats.js';
+import { registerCompareHandlers } from './ipc/compare.js';
+import { registerChangesHandlers } from './ipc/changes.js';
+import { registerCheckHandlers } from './ipc/checks.js';
+import { registerTeamHandlers } from './ipc/teams.js';
+import { registerHandoverHandlers } from './ipc/handover.js';
+import { registerModelServerHandlers } from './ipc/model-servers.js';
+import { registerOwnCommandHandlers } from './ipc/own-commands.js';
+import { registerPanelHandlers } from './ipc/panels.js';
+import { registerThemeHandlers } from './ipc/themes.js';
+import { registerBrainHandlers } from './ipc/brain.js';
+import { registerKeyHandlers } from './ipc/keys.js';
+import { registerToolHandlers } from './ipc/tools.js';
+import { registerYoursHandlers } from './ipc/yours.js';
+import { registerWorktreeHandlers } from './ipc/worktrees.js';
+import { CHAT_SOUND_KEY, ChatNotices } from './notify.js';
 import { registerCanvasHandlers } from './ipc/canvas.js';
-import { registerOpenClawHandlers } from './ipc/openclaw.js';
+import { registerEngineInstallHandlers } from './ipc/engine-install.js';
 import { registerUpdaterHandlers } from './ipc/updater.js';
+import { registerGatewaySwitcherHandlers } from './ipc/gateway-switcher.js';
 
-/**
- * Secure debug logging to file (Windows console capture workaround)
- */
-let logFile = null;
-export function debugLog(...args) {
-  try {
-    if (!logFile) logFile = path.join(app.getPath('userData'), 'dram-debug.log');
-    const redactedArgs = args.map(a => typeof a === 'object' ? redactObject(a) : a);
-    const line = `[${new Date().toISOString()}] ${redactedArgs.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' ')}\n`;
-    fs.appendFileSync(logFile, line);
-    emitLogLine(line);
-    console.log(...redactedArgs);
-  } catch { /* ignore */ }
-}
-
-// Rate limiting per channel
-const rateLimits = new Map();
-const RATE_LIMIT_WINDOW = 60000; // 1 minute
-const RATE_LIMIT_MAX = 100; // max 100 calls per minute per channel
-
-/**
- * Create a rate-limited version of the IPC orchestrator
- * @param {import('electron').IpcMain} ipcMain
- * @param {Function} debugLog
- */
-export function createIpcOrchestrator(ipcMain, debugLog) {
-  return {
-    handle: (channel, handler) => {
-      ipcMain.handle(channel, async (event, ...args) => {
-        const now = Date.now();
-        const key = `${channel}-${event.sender.id}`;
-
-        if (!rateLimits.has(key)) {
-          rateLimits.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW });
-        } else {
-          const limit = rateLimits.get(key);
-          if (now > limit.resetAt) {
-            limit.count = 1;
-            limit.resetAt = now + RATE_LIMIT_WINDOW;
-          } else {
-            limit.count++;
-            if (limit.count > RATE_LIMIT_MAX) {
-              debugLog(`[RateLimit] Channel ${channel} exceeded limit for sender ${event.sender.id}`);
-              throw new Error('Rate limit exceeded. Please slow down.');
-            }
-          }
-        }
-
-        return handler(event, ...args);
-      });
-    },
-    on: (channel, handler) => {
-      // 'on' events are usually for async messages, still good to rate limit
-      ipcMain.on(channel, (event, ...args) => {
-        const now = Date.now();
-        const key = `${channel}-${event.sender.id}`;
-
-        const limit = rateLimits.get(key) || { count: 0, resetAt: now + RATE_LIMIT_WINDOW };
-        if (now > limit.resetAt) {
-          limit.count = 1;
-          limit.resetAt = now + RATE_LIMIT_WINDOW;
-        } else {
-          limit.count++;
-        }
-        rateLimits.set(key, limit);
-
-        if (limit.count > RATE_LIMIT_MAX) {
-          debugLog(`[RateLimit] Channel ${channel} (on) exceeded limit`);
-          return;
-        }
-
-        handler(event, ...args);
-      });
-    }
-  };
-}
+export { debugLog };
 
 /**
  * Register all IPC handlers
  */
-export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAutoUpdater = () => null) {
+export function registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels, ownCommands }, getAutoUpdater = () => null) {
   debugLog('=== IPC Handlers registering (Modular) ===');
 
   const ipc = createIpcOrchestrator(ipcMain, debugLog);
@@ -114,13 +55,49 @@ export function registerIpcHandlers(ipcMain, stateManager, windowManager, getAut
   registerUtilHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerFsHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerWindowHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
-  registerMigrationHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
   registerCanvasHandlers(ipc, stateManager.secureStorage, windowManager, debugLog);
-  registerOpenClawHandlers(ipc, stateManager, windowManager, debugLog);
+  registerEngineInstallHandlers(ipc);
   registerUpdaterHandlers(ipc, stateManager.secureStorage, getAutoUpdater, debugLog);
+
+  // Gateway engines, and the chats that each belong to one.
+  const { chats, library, modelServers, tools, keys, brain, turnRecorder, doneChecks, handovers, comparisons, teams, worktrees } = registerBackends(stateManager, windowManager, debugLog);
+  const notices = new ChatNotices({
+    create: (options) => new Notification(options),
+    getSound: () => stateManager.get(CHAT_SOUND_KEY),
+    onOpen: (chatId) => {
+      windowManager.focusMainWindow();
+      windowManager.sendToRenderer('chats:open', chatId);
+    },
+    debugLog
+  });
+  // A press on one that stays behind would do nothing.
+  app.on('before-quit', () => notices.clearAll());
+  registerChatHandlers(ipc, windowManager, debugLog, chats, notices);
+  registerAgentHandlers(ipc, library);
+  registerChangesHandlers(ipc, turnRecorder);
+  registerCheckHandlers(ipc, doneChecks, (id) => chats.index.get(id) !== null);
+  registerHandoverHandlers(ipc, handovers);
+  registerCompareHandlers(ipc, comparisons);
+  registerTeamHandlers(ipc, teams);
+  registerModelServerHandlers(ipc, modelServers);
+  registerToolHandlers(ipc, tools);
+  registerKeyHandlers(ipc, keys);
+  registerBrainHandlers(ipc, brain);
+  registerThemeHandlers(ipc, look);
+  registerYoursHandlers(ipc, yours);
+  registerPanelHandlers(ipc, panels);
+  registerOwnCommandHandlers(ipc, ownCommands);
+  app.on('before-quit', () => tools.tests.stopAll());
+  registerWorktreeHandlers(ipc, worktrees, teams);
+  // A command must not go on without DRAM. `exit` also covers an end without a quit.
+  app.on('before-quit', () => doneChecks.stopAll());
+  process.once('exit', () => doneChecks.stopAll());
 
   // Secure internal bridge
   registerBridgeHandlers(ipc, stateManager, windowManager, debugLog);
+
+  // Gateway switcher
+  registerGatewaySwitcherHandlers(ipc, stateManager, windowManager, debugLog);
 
   debugLog('=== IPC Handlers registration complete ===');
 }

@@ -1,180 +1,70 @@
 /**
  * DRAM Message Rendering Logic
  */
+import { hasLasting } from '../../shared/message-parts.js';
+import { splitProposals } from '../../shared/reply-proposals.js';
+import { drawMemoryRows } from '../components/memory-rows.js';
+import { drawSkillRows } from '../components/skill-rows.js';
+import { drawRows } from '../components/work-rows.js';
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
-let codeBlockCounter = 0;
-const MAX_CODE_BLOCK_REGISTRY = 600;
-const codeBlockRegistry = new Map();
-let canvasCodeActionsBound = false;
+import { bindCodeBlocks, renderCodeBlock } from './code-blocks.js';
+import { renderMarkdown } from './markdown.js';
+import { noticeHtml, noticeTone } from './notice-text.js';
+import { announceActivity } from './chat-activity.js';
+import { rememberChat } from './chats.js';
+import { drawTold, makeBranchButton } from './branches.js';
+import { readPictures } from './saved-images.js';
+import { engineOf } from './chat-engines.js';
+import { goToEnd, isAtEnd, keepEnd } from './list-end.js';
+import { isShown, listOf, shownPanes } from './panes.js';
+import { closeWork, openWork } from './work-drawer.js';
+import { withReadableReport } from './team-text.js';
+import { workLabel } from './work-text.js';
+import { filesText } from './changes-text.js';
 
-function normalizeLanguageTag(language) {
-    const lower = String(language || '').trim().toLowerCase();
-    if (!lower) return 'text';
-    if (lower === 'py') return 'python';
-    if (lower === 'js') return 'javascript';
-    if (lower === 'ts') return 'typescript';
-    if (lower === 'sh' || lower === 'shell') return 'bash';
-    if (lower === 'yml') return 'yaml';
-    return lower;
-}
+/** The chat that holds a message. */
+const chatOf = (msg) => state.sessions.find(({ messages }) => messages.includes(msg))?.id ?? state.currentSessionId;
 
-function languageLabel(language) {
-    const value = normalizeLanguageTag(language);
-    if (value === 'text') return 'code';
-    return value;
-}
-
-function registerCodeBlock(language, content) {
-    const codeId = `code-${++codeBlockCounter}`;
-    if (codeBlockRegistry.size >= MAX_CODE_BLOCK_REGISTRY) {
-        const first = codeBlockRegistry.keys().next().value;
-        if (first) codeBlockRegistry.delete(first);
-    }
-    codeBlockRegistry.set(codeId, {
-        language: normalizeLanguageTag(language),
-        content: String(content || '')
-    });
-    return codeId;
-}
-
-async function openCodeBlockInCanvas(codeId, button = null) {
-    const entry = codeBlockRegistry.get(codeId);
-    if (!entry) return;
-    const previousLabel = button ? button.textContent : '';
-    if (button) {
-        button.disabled = true;
-        button.textContent = 'Opening...';
-    }
-    try {
-        const { pushToCanvas } = await import('./canvas.js');
-        if (entry.language === 'html') {
-            await pushToCanvas(entry.content, { type: 'html' });
-        } else {
-            await pushToCanvas(entry.content, {
-                type: 'code',
-                language: entry.language
-            });
-        }
-        if (button) {
-            button.textContent = 'In Canvas';
-        }
-    } catch (err) {
-        console.warn('[Renderer] Failed to open code block in canvas:', err?.message || err);
-        if (button) {
-            button.disabled = false;
-            button.textContent = previousLabel || 'Open in Canvas';
-        }
-    }
-}
-
-function ensureCanvasCodeActionsBound() {
-    if (canvasCodeActionsBound || !elements.messages) return;
-    elements.messages.addEventListener('click', (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const button = target.closest('.btn-open-canvas-code');
-        if (!button) return;
-        event.preventDefault();
-        const codeId = String(button.getAttribute('data-code-id') || '').trim();
-        if (!codeId) return;
-        void openCodeBlockInCanvas(codeId, button);
-    });
-    canvasCodeActionsBound = true;
-}
-
-function renderCodeBlock(language, code) {
-    const lang = normalizeLanguageTag(language);
-    const rawCode = String(code || '').replace(/\r\n/g, '\n');
-    const lines = rawCode.split('\n');
-    const previewLineCount = 10;
-    const preview = lines.slice(0, previewLineCount).join('\n');
-    const previewText = lines.length > previewLineCount ? `${preview}\n...` : preview;
-    const safePreview = escapeHtml(previewText);
-    const codeClass = lang ? `language-${lang.replace(/[^a-z0-9_-]/g, '')}` : '';
-    const codeId = registerCodeBlock(lang, rawCode);
-    const safeLanguageLabel = escapeHtml(languageLabel(lang));
-
-    return `
-<div class="code-block-canvas">
-    <div class="code-block-toolbar">
-        <span class="code-block-lang">${safeLanguageLabel}</span>
-        <button type="button" class="btn-open-canvas-code" data-code-id="${codeId}">Open in Canvas</button>
-    </div>
-    <pre class="code-block-preview"><code class="${codeClass}">${safePreview}</code></pre>
-    <div class="code-block-hint">Full code lives in Canvas (${lines.length} lines).</div>
-</div>`;
-}
+const labelOf = (name) => `<div class="message-speaker">${escapeHtml(name)}</div>`;
 
 /**
- * Simple markdown to HTML converter for chat messages
+ * Who speaks. A failure is told by DRAM, and the agent says the rest. Its name is the one in the waiting line.
+ * The user's own words have a box, which only a screen reader needs to be told about.
  */
-function renderMarkdown(text) {
-    if (!text) return '';
-
-    const source = String(text);
-    const codeBlocks = [];
-
-    const textWithCodePlaceholders = source.replace(/```([a-zA-Z0-9_+.-]*)[^\n]*\n([\s\S]*?)```/g, (_, language, code) => {
-        const idx = codeBlocks.length;
-        codeBlocks.push({
-            language,
-            code: String(code || '')
-        });
-        return `@@CODEBLOCK_${idx}@@`;
-    });
-
-    // Escape HTML after fencing so raw code can be safely re-rendered.
-    let html = escapeHtml(textWithCodePlaceholders);
-
-    // Inline code
-    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-    // Bold and italic
-    html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/__(.+?)__/g, '<strong>$1</strong>');
-    html = html.replace(/_(.+?)_/g, '<em>$1</em>');
-
-    // Headers (only at start of line)
-    html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
-    html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
-    html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
-    html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
-    html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
-    html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
-
-    // Links - validate protocol to prevent javascript: or file: injection
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, text, href) => {
-        const lowerHref = href.toLowerCase().trim();
-        const allowedProtocols = ['http:', 'https:', 'mailto:', 'tel:'];
-        const isSafe = allowedProtocols.some(p => lowerHref.startsWith(p)) || (!lowerHref.includes(':') && !lowerHref.startsWith('//'));
-
-        if (isSafe) {
-            return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
-        }
-        return `<u>${text}</u>`; // Render as underlined text if unsafe
-    });
-
-    // Line breaks (preserve newlines)
-    html = html.replace(/\n/g, '<br>');
-
-    // Restore protected code blocks
-    html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_match, idx) => {
-        const i = Number(idx);
-        const block = Number.isFinite(i) ? codeBlocks[i] : null;
-        return block ? renderCodeBlock(block.language, block.code) : '';
-    });
-
-    return html;
+function speakerLabel(msg) {
+    if (msg.role === 'note') return '';
+    if (msg.role === 'user') return '<span class="sr-only">You said: </span>';
+    return labelOf((!msg.meta?.failed && engineOf(chatOf(msg))?.name) || 'DRAM');
 }
 
+/** What an agent proposes, for the memory or as a skill, has rows of its own. `displayedContent` is for a voice that is behind. */
+function shownText({ role, displayedContent, content, meta }) {
+    const text = (typeof displayedContent === 'string' ? displayedContent : meta?.asked ?? content) || '';
+    return role === 'assistant' ? withReadableReport(splitProposals(text).text) : text;
+}
+
+/** Changes a message on screen. The end of the chat stays in view. */
+function change(msg, act) {
+    const div = findOnScreen(msg);
+    if (div) keepEnd(div.parentElement, () => act(div));
+}
+
+/** A message on screen, in whichever chat. */
+function findOnScreen(msg) {
+    for (const { list } of shownPanes()) {
+        const div = list?.querySelector<HTMLElement>(`[data-id="${msg.id}"]`);
+        if (div) return div;
+    }
+    return null;
+}
+
+/** Draws a message at the end of its chat, when that is on screen. */
 export function renderMessage(msg) {
-    if (!elements.messages) return;
-    ensureCanvasCodeActionsBound();
+    const list = listOf(chatOf(msg));
+    if (!list) return;
+    bindCodeBlocks(list);
 
     const hero = document.getElementById('hero-welcome');
     if (hero) hero.classList.add('hidden');
@@ -183,85 +73,157 @@ export function renderMessage(msg) {
     div.className = `message ${msg.role}`;
     div.dataset.id = msg.id;
 
-    const images = (msg.meta?.images || []).map(src => `<img class="message-image" src="${escapeHtml(src)}">`).join('');
-    const roleLabel = msg.role === 'user'
-        ? '<span class="system-label">USER // </span>'
-        : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
+    if (msg.role === 'notice') {
+        div.className += ` ${noticeTone(msg.meta.notice)}`;
+        div.setAttribute('role', 'status');
+        div.innerHTML = `<div class="message-content">${noticeHtml(msg.meta.notice, msg.meta.count)}</div>`;
+        insertMessage(list, div);
+        return;
+    }
 
-    // Use displayedContent if available (for TTS sync), otherwise full content
-    const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
+    const images = (msg.meta?.images || []).map(src => `<img class="message-image" alt="Image in this message" src="${escapeHtml(src)}">`).join('');
+    const roleLabel = speakerLabel(msg);
 
-    div.innerHTML = `${images}<div class="message-content">${roleLabel}${renderMarkdown(textToShow.trim())}</div><div class="message-meta"></div>`;
-    elements.messages.appendChild(div);
+    const textToShow = shownText(msg);
+
+    div.innerHTML = `${roleLabel}${images}<div class="message-content">${renderMarkdown(textToShow.trim(), renderCodeBlock)}</div><div class="message-meta"></div>`;
+    insertMessage(list, div);
+    if (msg.usage) updateMessageCost(msg, msg.usage);
+    updateChangesButton(msg);
+    updateRecord(msg);
+    drawTold(div, msg);
+    const branch = makeBranchButton(msg, chatOf(msg));
+    if (branch) div.querySelector('.message-meta')?.append(branch);
+    if (!images && msg.meta?.imageFiles?.length) void drawSavedImages(msg, div);
+}
+
+/** The chat may have been drawn again while its images were read. Then the newer drawing gets its own. */
+async function drawSavedImages(msg, drawn) {
+    const pictures = await readPictures(chatOf(msg), msg.meta);
+    change(msg, (div) => { if (div === drawn) div.querySelector('.message-content')?.before(...pictures); });
+}
+
+/** Above the typing indicator, so that its stop button stays in view while a long reply streams. */
+function insertMessage(list, div) {
+    const typing = typingIndicators.get(list);
+    list.insertBefore(div, typing?.parentNode === list ? typing : null);
+}
+
+/** The same notice came again. */
+export function drawNotice(msg) {
+    const content = findOnScreen(msg)?.querySelector('.message-content');
+    if (content) content.innerHTML = noticeHtml(msg.meta.notice, msg.meta.count);
 }
 
 export function updateMessageElement(msg) {
-    if (!elements.messages) return;
-    ensureCanvasCodeActionsBound();
-
-    const div = elements.messages.querySelector(`[data-id="${msg.id}"]`);
+    const div = findOnScreen(msg);
     if (div) {
-        const roleLabel = msg.role === 'user' ? '<span class="system-label">USER // </span>' : '<span class="system-label" style="color:var(--accent)">DRAM // </span>';
         const contentEl = div.querySelector('.message-content');
 
-        // Use displayedContent if available
-        const textToShow = (typeof msg.displayedContent === 'string' ? msg.displayedContent : msg.content) || '';
+        const textToShow = shownText(msg);
 
-        if (contentEl) contentEl.innerHTML = `${roleLabel}${renderMarkdown(textToShow.trim())}`;
-        elements.messages.scrollTop = elements.messages.scrollHeight;
+        keepEnd(div.parentElement, () => {
+            if (contentEl) contentEl.innerHTML = renderMarkdown(textToShow.trim(), renderCodeBlock);
+        });
     }
 }
 
 export function updateMessageCost(msg, usage) {
-    if (!elements.messages) return;
-
-    const div = elements.messages.querySelector(`[data-id="${msg.id}"]`);
-    if (div) {
+    msg.usage = usage;
+    change(msg, (div) => {
         const metaEl = div.querySelector('.message-meta');
         if (metaEl && usage) {
-            const costStr = formatCost(usage.cost);
+            const cost = usage.cost === null ? '<span class="tokens-badge">cost not reported</span>' : `<span class="cost-badge">${formatCost(usage.cost)}</span>`;
             const tokensStr = `${(usage.inputTokens || 0).toLocaleString()}+${(usage.outputTokens || 0).toLocaleString()} tokens`;
-            metaEl.innerHTML = `<span class="cost-badge">${costStr}</span><span class="tokens-badge">${tokensStr}</span>`;
+            metaEl.querySelectorAll('.cost-badge, .tokens-badge').forEach((badge) => badge.remove());
+            // Null is not the same as none: the agent did not say.
+            metaEl.insertAdjacentHTML('beforeend', usage.inputTokens === null
+                ? '<span class="tokens-badge">usage not reported</span>'
+                : `${cost}<span class="tokens-badge">${tokensStr}</span>`);
         }
-    }
+    });
+}
+
+/** Says under a reply how many files changed in its turn, and opens them. */
+export function updateChangesButton(msg) {
+    if (!msg.changes) return;
+    addMetaButton(msg, 'changes-button', `${filesText(msg.changes.files)} changed`, 'Show the changes, and undo them', () => {
+        import('../components/changes-panel.js').then(({ openChanges }) => openChanges(chatOf(msg), msg.changes.id));
+    });
+}
+
+/** Says under a reply how much was done for it, opens the record, and shows the parts that have a row of their own. */
+export function updateRecord(msg) {
+    const div = hasLasting(msg.parts) && findOnScreen(msg);
+    if (div) keepEnd(div.parentElement, () => drawRows(div, msg));
+    addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
+    change(msg, (message) => {
+        void drawMemoryRows(message, msg);
+        drawSkillRows(message, msg);
+    });
+}
+
+function addMetaButton(msg, name, label, title, onPress) {
+    if (!label) return;
+    change(msg, (div) => {
+        const metaEl = div.querySelector('.message-meta');
+        if (!metaEl) return;
+        let button = metaEl.querySelector(`.${name}`);
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = `work-button ${name}`;
+            button.title = title;
+            button.addEventListener('click', onPress);
+            metaEl.prepend(button);
+        }
+        button.textContent = label;
+    });
 }
 
 export function addMessage(role, content, streaming = false, scroll = true, meta = {}) {
-    const msg = { id: crypto.randomUUID(), role, content, streaming, meta };
-    state.messages.push(msg);
-    renderMessage(msg);
-    if (scroll && elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
+    return addMessageTo(state.currentSessionId, role, content, { streaming, scroll, meta });
+}
+
+/** Adds to one chat, and draws the message only when that chat is on screen. */
+export function addMessageTo(sessionId, role, content, { streaming = false, scroll = true, meta = {}, parts = undefined, changes = undefined, usage = undefined, runId = undefined } = {}) {
+    const msg = { id: crypto.randomUUID(), runId, role, content, streaming, meta, parts, changes, usage };
+    state.sessions.find(({ id }) => id === sessionId)?.messages.push(msg);
+    rememberChat(sessionId);
+    announceActivity();
+    if (isShown(sessionId)) {
+        const list = listOf(sessionId);
+        // What the user sends is where they want to be. Everything else leaves a reader in peace.
+        const isWanted = scroll && list && (role === 'user' || isAtEnd(list));
+        renderMessage(msg);
+        if (isWanted) goToEnd(list);
+    }
     return msg;
 }
 
 // ===== Typing Indicator =====
 import { getIcon } from './icons.js';
 
-let typingIndicatorEl = null;
+/** By the list that shows it. */
+const typingIndicators = new WeakMap();
 
-export function showTypingIndicator(modelName = 'DRAM', _runId = null) {
-    if (typingIndicatorEl) return; // Already showing
+export function showTypingIndicator(modelName = 'DRAM', chatId = state.currentSessionId) {
+    const list = listOf(chatId);
+    if (!list || typingIndicators.has(list)) return;
 
     const hero = document.getElementById('hero-welcome');
     if (hero) hero.classList.add('hidden');
 
     const div = document.createElement('div');
     div.className = 'message assistant typing';
-    div.id = 'typing-indicator';
-    const safeModelName = escapeHtml(modelName);
-    div.innerHTML = `
+    // Two chats can wait at once, and an id is for one element.
+    if (!document.getElementById('typing-indicator')) div.id = 'typing-indicator';
+
+    div.innerHTML = `${labelOf(modelName)}
         <div class="message-content">
-            <span class="system-label" style="color:var(--accent)">${safeModelName} // </span>
-            <span class="typing-dots">
-                <span class="dot"></span>
-                <span class="dot"></span>
-                <span class="dot"></span>
-            </span>
-            <span class="typing-text">thinking</span>
-            <button class="btn-stop-generation" title="Stop generating">${getIcon('STOP')}</button>
-        </div>
-        <div class="message-meta">
-            <span class="typing-status">generating response...</span>
+            <span class="typing-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+            <span class="typing-status"></span>
+            <button class="btn-stop-generation" title="Stop generating" aria-label="Stop generating">${getIcon('STOP')}</button>
         </div>
     `;
 
@@ -273,9 +235,8 @@ export function showTypingIndicator(modelName = 'DRAM', _runId = null) {
         });
     }
 
-    elements.messages.appendChild(div);
-    typingIndicatorEl = div;
-    elements.messages.scrollTop = elements.messages.scrollHeight;
+    keepEnd(list, () => list.appendChild(div));
+    typingIndicators.set(list, div);
 }
 
 function cancelGeneration() {
@@ -285,44 +246,56 @@ function cancelGeneration() {
             m.cancelActiveRequest();
         }
     });
-    hideTypingIndicator();
 }
 
-export function hideTypingIndicator() {
-    if (typingIndicatorEl) {
-        typingIndicatorEl.remove();
-        typingIndicatorEl = null;
-    }
+function removeTyping(list) {
+    typingIndicators.get(list)?.remove();
+    typingIndicators.delete(list);
 }
 
-export function updateTypingStatus(status, isFallback = false) {
-    if (!typingIndicatorEl) return;
-    const statusEl = typingIndicatorEl.querySelector('.typing-status');
+export function hideTypingIndicator(chatId = state.currentSessionId) {
+    removeTyping(listOf(chatId));
+}
+
+export function updateTypingStatus(status, isFallback = false, chatId = state.currentSessionId) {
+    const statusEl = typingIndicators.get(listOf(chatId))?.querySelector('.typing-status');
     if (statusEl) {
+        statusEl.classList.toggle('fallback-active', isFallback);
         statusEl.textContent = status;
-        if (isFallback) {
-            statusEl.classList.add('fallback-active');
-            statusEl.textContent = '[RECOVERY] ' + status;
-        }
     }
 }
 
-export function updateTypingWorklog(worklogText = '') {
-    // Worklog panel intentionally disabled to avoid duplicate waiting UI.
-    void worklogText;
-}
-
-export function clearMessages() {
+export function clearMessages({ keepTyping = false } = {}) {
     state.messages = [];
-    const hero = document.getElementById('hero-welcome');
+    clearMessageView({ keepTyping });
+}
 
+/** Takes the messages of the chat in use off the screen. The chat keeps them. */
+function clearMessageView({ keepTyping = false } = {}) {
+    if (!keepTyping) closeWork();
+    clearList(elements.messages, keepTyping);
+}
+
+function clearList(list, keepTyping = false) {
     // Selectively remove messages while keeping the hero structure
-    const messages = elements.messages.querySelectorAll('.message');
-    messages.forEach(m => m.remove());
+    if (!keepTyping) removeTyping(list);
+    list.querySelectorAll('.message:not(.typing)').forEach((message) => message.remove());
+    // DRAM's own notes are about the chat that was on screen.
+    if (!keepTyping) list.querySelectorAll(':scope > .system-label').forEach((note) => note.remove());
+    document.getElementById('hero-welcome')?.classList.remove('hidden');
+}
 
-    if (hero) {
-        hero.classList.remove('hidden');
-    }
+/** Draws every chat on screen again, from what was said in it. */
+export function drawPanes() {
+    closeWork();
+    const panes = shownPanes();
+    for (const { list } of panes) clearList(list);
+    for (const { chatId } of panes) state.sessions.find(({ id }) => id === chatId)?.messages.forEach((msg) => renderMessage(msg));
+}
+
+/** Goes to the last message of every chat on screen. */
+export function scrollPanes() {
+    for (const { list } of shownPanes()) list.scrollTop = list.scrollHeight;
 }
 
 function getAttachmentExtension(att) {
@@ -417,9 +390,3 @@ export function updateHeroCapabilities(skills) {
         </div>
     `).join('');
 }
-
-
-
-
-
-

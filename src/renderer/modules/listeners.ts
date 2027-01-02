@@ -7,9 +7,9 @@ import { handleConnectionStatus, setupGatewayListeners, shutdownGatewayListeners
 import { setupChatListeners } from './listeners/chat-listeners.js';
 import { setupSettingsListeners } from './listeners/settings-listeners.js';
 import { setupUtilListeners } from './listeners/util-listeners.js';
-import { setupMemoryListeners } from './listeners/memory-listeners.js';
+import { setupScheduleListeners } from './listeners/schedule-listeners.js';
 import { setupUiPromptListeners } from './listeners/ui-prompt-listeners.js';
-import { setupOpenClawManagementListeners } from './listeners/api-key-listeners.js';
+import { setupEngineInstallListeners } from './listeners/engine-install.js';
 import { setupUpdaterListeners, shutdownUpdaterListeners } from './listeners/updater-listeners.js';
 
 export { resetConnectionRetries, shutdownGatewayListeners, clearPendingRetries } from './listeners/gateway-listeners.js';
@@ -37,7 +37,7 @@ export function setupEventListeners() {
     setupChatListeners(on);
     setupSettingsListeners(on);
     setupUtilListeners(on);
-    setupMemoryListeners(on);
+    setupScheduleListeners(on);
 
     // Setup usage page listeners
     import('./usage-data.js').then(m => {
@@ -50,8 +50,8 @@ export function setupIpcListeners() {
         import('./socket.js').then(m => m.handleMessage(data));
     });
 
-    window.dram.socket.onStatus((status) => {
-        handleConnectionStatus(status);
+    window.dram.socket.onStatus((status, engineId) => {
+        handleConnectionStatus(status, engineId);
     });
 
     if (typeof window.dram.on === 'function') {
@@ -66,7 +66,7 @@ export function setupIpcListeners() {
     }
 
     setupUiPromptListeners();
-    setupOpenClawManagementListeners();
+    setupEngineInstallListeners();
     setupUpdaterListeners();
 }
 

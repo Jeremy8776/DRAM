@@ -6,43 +6,6 @@
 /** @typedef {import('../shared/types/preload.js').DramBridgeApi} DramBridgeApi */
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Pure JS path utilities (Node's path module isn't available in sandbox)
-const isWindows = process.platform === 'win32';
-const pathUtils = {
-    join: (...parts) => {
-        if (isWindows) {
-            // Windows: Use backslashes
-            return parts.filter(Boolean).join('\\').replace(/[\\/]+/g, '\\').replace(/\\$/, '') || '\\';
-        }
-        // POSIX: Use forward slashes
-        return parts.filter(Boolean).join('/').replace(/\/+/g, '/').replace(/\/$/, '') || '/';
-    },
-    basename: (p, ext) => {
-        const sep = isWindows ? '\\' : '/';
-        const name = p.replace(/[\\/]/g, sep).split(sep).pop() || '';
-        if (ext && name.endsWith(ext)) return name.slice(0, -ext.length);
-        return name;
-    },
-    dirname: (p) => {
-        const sep = isWindows ? '\\' : '/';
-        const normalized = p.replace(/[\\/]/g, sep);
-        const parts = normalized.split(sep);
-        parts.pop();
-        return parts.join(sep) || (isWindows ? '\\' : '/');
-    },
-    extname: (p) => {
-        const base = pathUtils.basename(p);
-        const idx = base.lastIndexOf('.');
-        return idx > 0 ? base.slice(idx) : '';
-    },
-    normalize: (p) => {
-        return p.replace(/\\/g, '/').replace(/\/+/g, '/');
-    },
-    isAbsolute: (p) => {
-        return /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('/');
-    }
-};
-
 const CHANNEL_RE = /^[a-zA-Z0-9:._-]{1,96}$/;
 
 /**
@@ -71,15 +34,256 @@ const dramApi = {
         wipe: () => safeInvoke('storage:wipe')
     },
     gateway: {
-        saveConnection: (config) => safeInvoke('gateway:saveConnection', config),
-        getConnection: () => safeInvoke('gateway:getConnection'),
-        getToken: () => safeInvoke('gateway:getToken'),
-        getPassword: () => safeInvoke('gateway:getPassword'),
         launchGateway: () => safeInvoke('app:launchGateway'),
-        writeConfig: (config) => safeInvoke('dram:writeConfig', config),
         patchConfig: (patch) => safeInvoke('gateway:patchConfig', patch),
         saveFallbackChain: (chain) => safeInvoke('gateway:saveFallbackChain', chain),
-        getFallbackChain: () => safeInvoke('gateway:getFallbackChain')
+        getFallbackChain: () => safeInvoke('gateway:getFallbackChain'),
+        getEngines: () => safeInvoke('gateway:getEngines'),
+        getCurrentEngine: () => safeInvoke('gateway:getCurrentEngine'),
+        switchEngine: (engineId) => safeInvoke('gateway:switchEngine', engineId),
+        onEngineChanged: (callback) => {
+            const handler = (event, data) => callback(data);
+            ipcRenderer.on('gateway:engineChanged', handler);
+            return () => ipcRenderer.removeListener('gateway:engineChanged', handler);
+        }
+    },
+    chats: {
+        list: () => safeInvoke('chats:list'),
+        create: (id, title) => safeInvoke('chats:create', id, title),
+        rename: (id, title) => safeInvoke('chats:rename', id, title),
+        place: (id, place) => safeInvoke('chats:place', id, place),
+        whyNoWorktree: (id) => safeInvoke('chats:whyNoWorktree', id),
+        makeWorktree: (id) => safeInvoke('chats:makeWorktree', id),
+        setTabs: (open, active) => safeInvoke('chats:setTabs', open, active),
+        remove: (id) => safeInvoke('chats:remove', id),
+        getMessages: (id) => safeInvoke('chats:getMessages', id),
+        saveMessages: (id, messages) => safeInvoke('chats:saveMessages', id, messages),
+        keepImage: (id, dataUrl) => safeInvoke('chats:keepImage', id, dataUrl),
+        readImage: (id, name) => safeInvoke('chats:readImage', id, name),
+        imageRoom: () => safeInvoke('chats:imageRoom'),
+        deleteImages: () => safeInvoke('chats:deleteImages'),
+        search: (question) => safeInvoke('chats:search', question),
+        onChanged: (callback) => {
+            const handler = (event, chat) => callback(chat);
+            ipcRenderer.on('chats:changed', handler);
+            return () => ipcRenderer.removeListener('chats:changed', handler);
+        },
+        listFromAgent: (id) => safeInvoke('chats:listFromAgent', id),
+        openFromAgent: (ownId) => safeInvoke('chats:openFromAgent', ownId),
+        setUnseen: (id, isUnseen) => safeInvoke('chats:setUnseen', id, isUnseen),
+        notify: (id, news) => safeInvoke('chats:notify', id, news),
+        clearNotice: (id) => safeInvoke('chats:clearNotice', id),
+        onOpen: (callback) => {
+            const handler = (event, id) => callback(id);
+            ipcRenderer.on('chats:open', handler);
+            return () => ipcRenderer.removeListener('chats:open', handler);
+        }
+    },
+    changes: {
+        list: (chatId) => safeInvoke('changes:list', chatId),
+        show: (chatId, turnId) => safeInvoke('changes:show', chatId, turnId),
+        lines: (chatId, turnId, path) => safeInvoke('changes:lines', chatId, turnId, path),
+        undo: (chatId, turnId, paths, overwrite) => safeInvoke('changes:undo', chatId, turnId, paths, overwrite),
+        redo: (chatId, turnId) => safeInvoke('changes:redo', chatId, turnId),
+        movePart: (chatId, turnId, path, part, isBack, seen) => safeInvoke('changes:movePart', chatId, turnId, path, part, isBack, seen),
+        keep: (chatId, turnId, paths, isKept) => safeInvoke('changes:keep', chatId, turnId, paths, isKept),
+        takeCut: () => safeInvoke('changes:takeCut'),
+        size: () => safeInvoke('changes:size'),
+        deleteAll: () => safeInvoke('changes:deleteAll'),
+        onTurn: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('changes:turn', handler);
+            return () => ipcRenderer.removeListener('changes:turn', handler);
+        },
+        onCopying: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('changes:copying', handler);
+            return () => ipcRenderer.removeListener('changes:copying', handler);
+        }
+    },
+    checks: {
+        list: () => safeInvoke('checks:list'),
+        set: (chatId, check) => safeInvoke('checks:set', chatId, check),
+        run: (chatId) => safeInvoke('checks:run', chatId),
+        send: (chatId) => safeInvoke('checks:send', chatId),
+        stop: (chatId) => safeInvoke('checks:stop', chatId),
+        onChanged: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('checks:changed', handler);
+            return () => ipcRenderer.removeListener('checks:changed', handler);
+        },
+        onMessage: (callback) => {
+            const handler = (event, message) => callback(message);
+            ipcRenderer.on('checks:message', handler);
+            return () => ipcRenderer.removeListener('checks:message', handler);
+        }
+    },
+    handover: {
+        build: (chatId, kind, at) => safeInvoke('handover:build', chatId, kind, at),
+        start: (chatId, kind, engineId, options) => safeInvoke('handover:start', chatId, kind, engineId, options),
+        tree: (chatId) => safeInvoke('handover:tree', chatId)
+    },
+
+    teams: {
+        list: () => safeInvoke('teams:list'),
+        start: (request) => safeInvoke('teams:start', request),
+        run: (teamId, tasks) => safeInvoke('teams:run', teamId, tasks),
+        pause: (teamId) => safeInvoke('teams:pause', teamId),
+        goOn: (teamId) => safeInvoke('teams:goOn', teamId),
+        tryAgain: (teamId, taskId, engineId) => safeInvoke('teams:tryAgain', teamId, taskId, engineId),
+        accept: (teamId, taskId) => safeInvoke('teams:accept', teamId, taskId),
+        onChanged: (callback) => {
+            const handler = (event, news) => callback(news);
+            ipcRenderer.on('teams:changed', handler);
+            return () => ipcRenderer.removeListener('teams:changed', handler);
+        },
+        onMessage: (callback) => {
+            const handler = (event, message) => callback(message);
+            ipcRenderer.on('teams:message', handler);
+            return () => ipcRenderer.removeListener('teams:message', handler);
+        }
+    },
+
+    compare: {
+        start: (chatId, left, right) => safeInvoke('compare:start', chatId, left, right)
+    },
+
+    worktrees: {
+        list: () => safeInvoke('worktrees:list'),
+        look: (id) => safeInvoke('worktrees:look', id),
+        lines: (id, path) => safeInvoke('worktrees:lines', id, path),
+        bringBack: (id, seen) => safeInvoke('worktrees:bringBack', id, seen),
+        remove: (id, seen) => safeInvoke('worktrees:remove', id, seen),
+        open: (id) => safeInvoke('worktrees:open', id)
+    },
+    brain: {
+        rules: () => safeInvoke('brain:rules'),
+        openRules: () => safeInvoke('brain:openRules'),
+        skills: () => safeInvoke('brain:skills'),
+        makeSkill: () => safeInvoke('brain:makeSkill'),
+        openSkills: () => safeInvoke('brain:openSkills'),
+        openSkill: (id) => safeInvoke('brain:openSkill', id),
+        turnSkill: (id, isOn) => safeInvoke('brain:turnSkill', id, isOn),
+        compareSkills: (texts) => safeInvoke('brain:compareSkills', texts),
+        addSkill: (text) => safeInvoke('brain:addSkill', text),
+        letSuggestSkills: (isOn) => safeInvoke('brain:letSuggestSkills', isOn),
+        memory: () => safeInvoke('brain:memory'),
+        openMemory: () => safeInvoke('brain:openMemory'),
+        remember: (line) => safeInvoke('brain:remember', line),
+        remembers: (lines) => safeInvoke('brain:remembers', lines),
+        letSuggest: (isOn) => safeInvoke('brain:letSuggest', isOn)
+    },
+    tools: {
+        list: () => safeInvoke('tools:list'),
+        openFile: () => safeInvoke('tools:openFile'),
+        askAgain: (name) => safeInvoke('tools:askAgain', name),
+        form: (name) => safeInvoke('tools:form', name),
+        save: (form) => safeInvoke('tools:save', form),
+        turn: (name, isOn) => safeInvoke('tools:turn', name, isOn),
+        remove: (name) => safeInvoke('tools:remove', name),
+        test: (name) => safeInvoke('tools:test', name),
+        stopTest: (name) => safeInvoke('tools:stopTest', name)
+    },
+    keys: {
+        list: () => safeInvoke('keys:list'),
+        add: (name, value) => safeInvoke('keys:add', name, value),
+        replace: (name) => safeInvoke('keys:replace', name),
+        forget: (name) => safeInvoke('keys:forget', name),
+        give: (name, engineId, variable) => safeInvoke('keys:give', name, engineId, variable),
+        takeBack: (name, engineId, variable) => safeInvoke('keys:takeBack', name, engineId, variable),
+        restart: (engineId) => safeInvoke('keys:restart', engineId)
+    },
+    themes: {
+        list: () => safeInvoke('themes:list'),
+        try: (id) => safeInvoke('themes:try', id),
+        choose: (id) => safeInvoke('themes:choose', id),
+        reset: () => safeInvoke('themes:reset'),
+        copy: (id) => safeInvoke('themes:copy', id),
+        openFile: (id) => safeInvoke('themes:openFile', id),
+        openFolder: () => safeInvoke('themes:openFolder'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('themes:changed', handler);
+            return () => ipcRenderer.removeListener('themes:changed', handler);
+        }
+    },
+    yours: {
+        get: () => safeInvoke('yours:get'),
+        save: (name, part, drop) => safeInvoke('yours:save', name, part, drop),
+        reset: (name) => safeInvoke('yours:reset', name),
+        openFile: (name) => safeInvoke('yours:openFile', name),
+        restart: (isSafe) => safeInvoke('yours:restart', isSafe),
+        onChanged: (callback) => {
+            const handler = (event, name, state) => callback(name, state);
+            ipcRenderer.on('yours:changed', handler);
+            return () => ipcRenderer.removeListener('yours:changed', handler);
+        }
+    },
+    ownCommands: {
+        list: () => safeInvoke('ownCommands:list'),
+        make: () => safeInvoke('ownCommands:make'),
+        remove: (id) => safeInvoke('ownCommands:remove', id),
+        openFile: (id) => safeInvoke('ownCommands:openFile', id),
+        openFolder: () => safeInvoke('ownCommands:openFolder'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('ownCommands:changed', handler);
+            return () => ipcRenderer.removeListener('ownCommands:changed', handler);
+        }
+    },
+    panels: {
+        list: () => safeInvoke('panels:list'),
+        open: (id, version, isBare) => safeInvoke('panels:open', id, version, isBare),
+        close: (run) => safeInvoke('panels:close', run),
+        allow: (id, version) => safeInvoke('panels:allow', id, version),
+        takeBack: (id) => safeInvoke('panels:takeBack', id),
+        make: () => safeInvoke('panels:make'),
+        remove: (id) => safeInvoke('panels:remove', id),
+        openFolder: (id) => safeInvoke('panels:openFolder', id),
+        answer: (id, answer) => ipcRenderer.send('panels:answer', id, answer),
+        tellChatChanged: () => ipcRenderer.send('panels:chatChanged'),
+        onChanged: (callback) => {
+            const handler = (event, overview) => callback(overview);
+            ipcRenderer.on('panels:changed', handler);
+            return () => ipcRenderer.removeListener('panels:changed', handler);
+        },
+        onAsk: (callback) => {
+            const handler = (event, id, ask) => callback(id, ask);
+            ipcRenderer.on('panels:ask', handler);
+            return () => ipcRenderer.removeListener('panels:ask', handler);
+        },
+        onKey: (callback) => {
+            const handler = (event, pressed) => callback(pressed);
+            ipcRenderer.on('panels:key', handler);
+            return () => ipcRenderer.removeListener('panels:key', handler);
+        },
+        onLeave: (callback) => {
+            const handler = () => callback();
+            ipcRenderer.on('panels:leave', handler);
+            return () => ipcRenderer.removeListener('panels:leave', handler);
+        }
+    },
+    modelServers: {
+        list: () => safeInvoke('modelServers:list'),
+        look: (form) => safeInvoke('modelServers:look', form),
+        save: (model) => safeInvoke('modelServers:save', model),
+        remove: (id) => safeInvoke('modelServers:remove', id)
+    },
+    agents: {
+        list: () => safeInvoke('agents:list'),
+        resolve: (target) => safeInvoke('agents:resolve', target),
+        test: (target) => safeInvoke('agents:test', target),
+        signIn: (engineId, wayId) => safeInvoke('agents:signIn', engineId, wayId),
+        add: () => safeInvoke('agents:add'),
+        downloadSize: (offerId) => safeInvoke('agents:downloadSize', offerId),
+        install: (offerId) => safeInvoke('agents:install', offerId),
+        stop: () => safeInvoke('agents:stop'),
+        remove: (engineId) => safeInvoke('agents:remove', engineId),
+        onProgress: (callback) => {
+            const handler = (event, progress) => callback(progress);
+            ipcRenderer.on('agents:progress', handler);
+            return () => ipcRenderer.removeListener('agents:progress', handler);
+        }
     },
     window: {
         minimize: () => safeInvoke('window:minimize'),
@@ -98,29 +302,19 @@ const dramApi = {
         getInfo: () => safeInvoke('app:getInfo'),
         getPath: (name) => safeInvoke('app:getPath', name),
         newWindow: (options) => safeInvoke('app:newWindow', options),
-        detectLegacyConfig: () => safeInvoke('app:detectLegacyConfig'),
-        migrateLegacyConfig: (config) => safeInvoke('app:migrateLegacyConfig', config),
-        // OpenClaw Discovery & Management
-        discoverOpenClaw: () => safeInvoke('openclaw:discover'),
-        installOpenClaw: (version) => safeInvoke('openclaw:install', version),
-        initializeEngine: () => safeInvoke('openclaw:initializeEngine'),
-        getOpenClawVersions: () => safeInvoke('openclaw:getVersions'),
-        readOpenClawConfig: () => safeInvoke('openclaw:readConfig'),
-        writeOpenClawConfig: (config) => safeInvoke('openclaw:writeConfig', config),
-        createOpenClawBackup: () => safeInvoke('openclaw:createBackup'),
-        listOpenClawBackups: () => safeInvoke('openclaw:listBackups'),
-        restoreOpenClawBackup: (backupPath) => safeInvoke('openclaw:restoreBackup', backupPath),
-        onOpenClawConfigChange: (callback) => {
-            const handler = (event, data) => callback(data);
-            ipcRenderer.on('openclaw:configChanged', handler);
-            return () => ipcRenderer.removeListener('openclaw:configChanged', handler);
-        }
+        // The engine for new chats
+        discoverEngine: () => safeInvoke('engine:discover'),
+        installEngine: (version) => safeInvoke('engine:install', version),
+        getEngineVersions: () => safeInvoke('engine:getVersions'),
+        createEngineBackup: () => safeInvoke('engine:createBackup'),
+        listEngineBackups: () => safeInvoke('engine:listBackups'),
+        restoreEngineBackup: (backupPath) => safeInvoke('engine:restoreBackup', backupPath)
     },
     fs: {
         read: (filePath) => safeInvoke('fs:read', filePath),
         write: (filePath, content) => safeInvoke('fs:write', filePath, content),
         list: (dirPath) => safeInvoke('fs:list', dirPath),
-        initWorkspace: (workspacePath) => safeInvoke('fs:initWorkspace', workspacePath)
+        openWorkspace: () => safeInvoke('fs:openWorkspace')
     },
     canvas: {
         getStatus: () => safeInvoke('canvas:getStatus'),
@@ -133,22 +327,27 @@ const dramApi = {
         // Existing
         getModels: (options) => safeInvoke('util:getModels', options),
         getPlugins: () => safeInvoke('util:getPlugins'),
+        getPluginVetting: () => safeInvoke('util:getPluginVetting'),
+        setPluginTrust: (pluginId, trustStatus) => safeInvoke('util:setPluginTrust', pluginId, trustStatus),
         // New data fetchers
         getChannels: () => safeInvoke('util:getChannels'),
-        getSkills: () => safeInvoke('util:getSkills'),
+        getSkills: (force = false) => safeInvoke('util:getSkills', !!force),
+        getSkillVetting: () => safeInvoke('util:getSkillVetting'),
+        setSkillTrust: (skillId, trustStatus) => safeInvoke('util:setSkillTrust', skillId, trustStatus),
         getDevices: () => safeInvoke('util:getDevices'),
         getCronJobs: () => safeInvoke('util:getCronJobs'),
         getMemoryStatus: () => safeInvoke('util:getMemoryStatus'),
         searchMemory: (query) => safeInvoke('util:searchMemory', query),
-        getDaemonStatus: () => safeInvoke('util:getDaemonStatus'),
         runDoctor: () => safeInvoke('util:runDoctor'),
         // Plugin management
         enablePlugin: (pluginId) => safeInvoke('util:enablePlugin', pluginId),
         disablePlugin: (pluginId) => safeInvoke('util:disablePlugin', pluginId),
+        repairPlugin: (pluginId) => safeInvoke('util:repairPlugin', pluginId),
         // Skill management
         installSkill: (skillId) => safeInvoke('util:installSkill', skillId),
+        installWslHomebrew: () => safeInvoke('util:installWslHomebrew'),
         updateSkill: (skillId) => safeInvoke('util:updateSkill', skillId),
-        toggleSkill: (skillId, enabled) => safeInvoke('util:toggleSkill', skillId, enabled),
+        toggleSkill: (skillId, enabled, options = {}) => safeInvoke('util:toggleSkill', skillId, enabled, options),
         getSkillBins: () => safeInvoke('util:getSkillBins'),
         getSkillStatusRaw: () => safeInvoke('util:getSkillStatusRaw'),
         // Device management
@@ -178,6 +377,7 @@ const dramApi = {
         // TTS
         generateTTS: (text, options) => safeInvoke('util:generateTTS', text, options),
         setTtsProvider: (provider) => safeInvoke('util:setTtsProvider', provider),
+        warmSpeech: (options) => safeInvoke('util:warmSpeech', options),
         transcribeAudio: (audioBase64, options) => safeInvoke('util:transcribeAudio', audioBase64, options),
         // WhatsApp Login
         whatsappStartLogin: (opts) => safeInvoke('util:whatsappStartLogin', opts),
@@ -188,9 +388,20 @@ const dramApi = {
         // Health check
         getHealth: () => safeInvoke('util:getHealth'),
         // Local Voice Setup
-        setupLocalVoice: () => safeInvoke('util:setupLocalVoice'),
         // Test Ollama Connection
         testOllamaConnection: (url) => safeInvoke('util:testOllamaConnection', url)
+    },
+    localVoice: {
+        state: () => safeInvoke('localVoice:state'),
+        get: () => safeInvoke('localVoice:get'),
+        stop: () => safeInvoke('localVoice:stop'),
+        remove: () => safeInvoke('localVoice:remove'),
+        warm: () => safeInvoke('localVoice:warm'),
+        onState: (callback) => {
+            const handler = (event, state) => callback(state);
+            ipcRenderer.on('localVoice:state', handler);
+            return () => ipcRenderer.removeListener('localVoice:state', handler);
+        }
     },
     updater: {
         getStatus: () => safeInvoke('updater:getStatus'),
@@ -205,10 +416,10 @@ const dramApi = {
         }
     },
     socket: {
-        connect: (url, token) => ipcRenderer.send('socket:connect', { url, token }),
+        connect: (sessionKey) => ipcRenderer.send('socket:connect', { sessionKey }),
         send: (payload) => ipcRenderer.send('socket:send', payload),
         onStatus: (callback) => {
-            const handler = (event, status) => callback(status);
+            const handler = (event, status, engineId) => callback(status, engineId);
             ipcRenderer.on('socket:status', handler);
             return () => ipcRenderer.removeListener('socket:status', handler);
         },
@@ -227,8 +438,7 @@ const dramApi = {
         }
         return () => { };
     },
-    platform: typeof process !== 'undefined' ? process.platform : 'unknown',
-    path: pathUtils
+    platform: typeof process !== 'undefined' ? process.platform : 'unknown'
 };
 
 contextBridge.exposeInMainWorld('dram', dramApi);

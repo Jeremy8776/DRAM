@@ -3,10 +3,15 @@
  */
 import { state } from '../state.js';
 import { elements } from '../elements.js';
-import { connect } from '../socket.js';
+import { connect, loadHistory } from '../socket.js';
+import { engineIdOf, isOnScreen } from '../chat-engines.js';
+import { closeReplies } from '../chat-handler.js';
+import { addMessageTo } from '../renderer.js';
+import { endTurns } from '../turns.js';
 import { updateConnectionUI } from '../connection-ui.js';
 import { humanizeError } from '../errors.js';
 import { getOnboardingComplete } from '../onboarding-state.js';
+import { openFirstStart } from '../../components/first-start.js';
 
 let connectionRetries = 0;
 let retryTimeoutId = null;
@@ -53,18 +58,8 @@ export function setupGatewayListeners(on) {
 
     const btnLaunch = document.getElementById('btn-launch-gateway');
     on(btnLaunch, 'click', async () => {
-        const onboardingComplete = await getOnboardingComplete();
-        const wsPath = await window.dram.storage.get('settings.workspacePath');
-
-        if (!onboardingComplete || !wsPath) {
-            const { wizardState } = await import('../wizard.js');
-            const startStep = wizardState.foundLegacy ? 1 : 2;
-
-            if (typeof window.showDramWizardStep === 'function') {
-                window.showDramWizardStep(startStep);
-            }
-            return;
-        }
+        if (!await getOnboardingComplete()) return openFirstStart();
+        if (!engineIdOf(state.currentSessionId)) return openFirstStart(false);
 
         if (state.gatewayRunning && !state.connected) {
             updateConnectionUI('connecting');
@@ -92,16 +87,57 @@ export function setupGatewayListeners(on) {
         }
     });
 
-    on(elements.connectionForm, 'submit', (e) => { e.preventDefault(); connect(); });
 }
 
-export function handleConnectionStatus(status) {
+/**
+ * No reply can arrive any more, so no chat may go on waiting for one.
+ * An engine that knows why it stopped says so just after this, and ends its own turns. So wait a moment.
+ */
+function reportLostTurns(engineId) {
+    setTimeout(() => {
+        for (const sessionId of endTurns((id) => !engineId || engineIdOf(id) === engineId)) {
+            closeReplies(sessionId);
+            addMessageTo(sessionId, 'assistant', '**The connection was lost before this reply was finished.**', { meta: { failed: true } });
+        }
+        // Work that went on after a turn, or that another app asked for, ends here too.
+        for (const { id } of state.sessions) if (!engineId || engineIdOf(id) === engineId) closeReplies(id);
+    }, 500);
+}
+
+/**
+ * Keeps the connection about the chat on screen. Another engine that is already connected answers at once.
+ * Nothing connects before the user, or the setting for it, asked for the first connection.
+ */
+export function followChatOnScreen() {
+    let engineId = engineIdOf(state.currentSessionId);
+    const follow = () => {
+        const next = engineIdOf(state.currentSessionId);
+        if (next === engineId) return loadHistory();
+        engineId = next;
+        clearPendingRetries();
+        connectionRetries = 0;
+        const isWanted = state.connected || state.connecting || state.isConnectionWanted;
+        state.connected = false;
+        state.connecting = false;
+        if (isWanted) connect();
+    };
+    window.addEventListener('dram:session:changed', follow);
+    window.addEventListener('dram:chat:changed', follow);
+}
+
+export function handleConnectionStatus(status, engineId = null) {
     if (isShuttingDown) return;
+    if (!isOnScreen(engineId)) {
+        // The chats of that engine stop waiting. The chat on screen has another engine, which is fine.
+        if (status !== 'connected') reportLostTurns(engineId);
+        return;
+    }
     state.connecting = false;
 
     if (status === 'disconnected') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
+        reportLostTurns(engineId);
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();
@@ -119,6 +155,7 @@ export function handleConnectionStatus(status) {
     } else if (status === 'error') {
         import('../usage-data.js').then(m => m.cancelPendingUsageRequests()).catch(() => { });
         state.connected = false;
+        reportLostTurns(engineId);
         if (connectionRetries < MAX_RETRIES) {
             connectionRetries++;
             const delay = getRetryDelay();

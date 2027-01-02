@@ -11,6 +11,8 @@ import os from 'os';
 import { spawn, exec, execFile, execSync, spawnSync } from 'child_process';
 import { promisify, stripVTControlCharacters } from 'util';
 import { fileURLToPath } from 'url';
+import { createLogReader } from './engine-words.js';
+import { allowedOrigins, DRAM_ORIGIN } from './gateway-origin.js';
 import { repairOllamaProvider } from './ollama-config.js';
 
 const execAsync = promisify(exec);
@@ -123,7 +125,7 @@ function resolveOpenClawEntryFromPackageDir(packageDir) {
 
   try {
     if (fs.existsSync(packageJsonPath)) {
-      const pkg = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+      const pkg = JSON.parse(normalizeJsonSource(fs.readFileSync(packageJsonPath, 'utf8')));
       const bin = pkg?.bin;
       const binPath = typeof bin === 'string'
         ? bin
@@ -223,6 +225,73 @@ function quoteForCmd(arg) {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
+function normalizeJsonSource(raw) {
+  const text = String(raw ?? '').replace(/^\uFEFF/, '');
+  const firstJsonToken = text.search(/[{\[]/);
+  if (firstJsonToken > 0) return text.slice(firstJsonToken);
+  return text;
+}
+
+function parseVersionScore(rawVersion) {
+  const value = String(rawVersion || '').trim();
+  if (!value) return -1;
+  const match = value.match(/(\d+)\.(\d+)\.(\d+)/) || value.match(/(\d+)\.(\d+)/);
+  if (!match) return -1;
+  const major = Number(match[1] || 0);
+  const minor = Number(match[2] || 0);
+  const patch = Number(match[3] || 0);
+  if (!Number.isFinite(major) || !Number.isFinite(minor) || !Number.isFinite(patch)) return -1;
+  return (major * 1_000_000) + (minor * 1_000) + patch;
+}
+
+function readPackageVersionFromDir(packageDir) {
+  if (!packageDir) return 'unknown';
+  try {
+    const packageJsonPath = path.join(packageDir, 'package.json');
+    if (!fs.existsSync(packageJsonPath)) return 'unknown';
+    const pkg = JSON.parse(normalizeJsonSource(fs.readFileSync(packageJsonPath, 'utf8')));
+    const version = typeof pkg?.version === 'string' ? pkg.version.trim() : '';
+    return version || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+function inferPackageDirFromCliPath(cliPath) {
+  if (typeof cliPath !== 'string' || !cliPath.trim()) return null;
+  const normalized = path.normalize(cliPath);
+  const marker = `${path.sep}node_modules${path.sep}openclaw`;
+  const idx = normalized.toLowerCase().indexOf(marker.toLowerCase());
+  if (idx !== -1) {
+    return normalized.slice(0, idx + marker.length);
+  }
+
+  const parentCandidates = [];
+  let current = path.dirname(normalized);
+  for (let i = 0; i < 6; i += 1) {
+    parentCandidates.push(current);
+    const next = path.dirname(current);
+    if (!next || next === current) break;
+    current = next;
+  }
+
+  for (const dir of parentCandidates) {
+    try {
+      const packageJsonPath = path.join(dir, 'package.json');
+      if (!fs.existsSync(packageJsonPath)) continue;
+      const pkg = JSON.parse(normalizeJsonSource(fs.readFileSync(packageJsonPath, 'utf8')));
+      const hasOpenClawBin = typeof pkg?.bin === 'string'
+        || (pkg?.bin && typeof pkg.bin === 'object' && Object.keys(pkg.bin).some((key) => String(key).toLowerCase().includes('openclaw')));
+      if (String(pkg?.name || '').toLowerCase().includes('openclaw') || hasOpenClawBin) {
+        return dir;
+      }
+    } catch {
+      // ignore parse/probe failures
+    }
+  }
+  return null;
+}
+
 function listListeningPidsOnPortSync(port) {
   if (!Number.isFinite(Number(port))) return [];
 
@@ -281,6 +350,7 @@ class DramEngine {
     this.initialized = false;
     this.initializingPromise = null;
     this.cliPath = null;
+    this.cliSource = null;
     this.useNodeSpawn = false;
     this.configDir = OPENCLAW_CONFIG_DIR;
     this.configPath = OPENCLAW_CONFIG_PATH;
@@ -289,6 +359,7 @@ class DramEngine {
     this.engineProcess = null;
     this.ws = null;
     this.pendingRequests = new Map();
+    this.wsUnsupportedMgmtMethods = new Set(['plugins.list', 'skills.check']);
     this.embeddedGatewayToken = crypto.randomUUID();
     this.deviceIdentity = null;
     this.lastCliProbeAt = 0;
@@ -314,7 +385,7 @@ class DramEngine {
       restartGatewayForRuntimeSecrets: this.restartGatewayForRuntimeSecrets.bind(this)
     };
 
-    console.log(`[DramEngine] Generated gateway token (masked): ${this.embeddedGatewayToken.substring(0, 4)}****`);
+    console.log('[DramEngine] Generated gateway token');
   }
 
   _clearReconnectTimer() {
@@ -356,16 +427,27 @@ class DramEngine {
     }, delay);
   }
 
-  async findCli() {
+  async findCli(options = {}) {
     console.log('[DramEngine] findCli() starting...');
+    const preferGlobal = options?.preferGlobal === undefined ? !app.isPackaged : Boolean(options?.preferGlobal);
+    const ignoreCurrent = Boolean(options?.ignoreCurrent);
+    const forceSource = options?.forceSource === 'global' || options?.forceSource === 'bundled'
+      ? options.forceSource
+      : null;
 
-    if (this.cliPath) {
+    if (this.cliPath && !ignoreCurrent) {
       try {
         if (fs.existsSync(this.cliPath)) return true;
       } catch {
         // stale path, continue probe
       }
       this.cliPath = null;
+      this.cliSource = null;
+      this.useNodeSpawn = false;
+    }
+    if (ignoreCurrent) {
+      this.cliPath = null;
+      this.cliSource = null;
       this.useNodeSpawn = false;
     }
 
@@ -375,54 +457,74 @@ class DramEngine {
       return false;
     }
 
+    const candidates = [];
+    const seen = new Set();
+    const addCandidate = (candidate) => {
+      if (!candidate?.path || !candidate?.source) return;
+      const normalized = path.normalize(candidate.path);
+      const key = normalized.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const source = candidate.source === 'bundled' ? 'bundled' : 'global';
+      const inferredPackageDir = candidate.packageDir || inferPackageDirFromCliPath(normalized);
+      const version = candidate.version || readPackageVersionFromDir(inferredPackageDir);
+      const score = parseVersionScore(version);
+      candidates.push({
+        path: normalized,
+        source,
+        useNodeSpawn: Boolean(candidate.useNodeSpawn),
+        version: version || 'unknown',
+        score
+      });
+    };
+
     const bundledEntry = resolveBundledOpenClawEntry();
     if (bundledEntry) {
-      this.cliPath = bundledEntry;
-      this.useNodeSpawn = true;
-      this.lastCliProbeAt = now;
-      this.lastCliProbeOk = true;
-      console.log('[DramEngine] Using bundled OpenClaw entry:', bundledEntry);
-      return true;
+      addCandidate({
+        path: bundledEntry,
+        source: 'bundled',
+        useNodeSpawn: true
+      });
     }
 
-    const candidatePaths = new Set();
-    const packageDirs = new Set();
+    const globalCandidatePaths = new Set();
+    const globalPackageDirs = new Set();
     if (process.platform === 'win32') {
       const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
       const npmPrefix = process.env.npm_config_prefix || path.join(appData, 'npm');
-      candidatePaths.add(path.join(npmPrefix, 'openclaw.cmd'));
-      candidatePaths.add(path.join(npmPrefix, 'node_modules', '.bin', 'openclaw.cmd'));
-      packageDirs.add(path.join(npmPrefix, 'node_modules', 'openclaw'));
-      packageDirs.add(path.join(appData, 'npm', 'node_modules', 'openclaw'));
+      globalCandidatePaths.add(path.join(npmPrefix, 'openclaw.cmd'));
+      globalCandidatePaths.add(path.join(npmPrefix, 'node_modules', '.bin', 'openclaw.cmd'));
+      globalPackageDirs.add(path.join(npmPrefix, 'node_modules', 'openclaw'));
+      globalPackageDirs.add(path.join(appData, 'npm', 'node_modules', 'openclaw'));
       for (const hit of listExecutablesInPath(['openclaw.cmd', 'openclaw'])) {
-        candidatePaths.add(hit);
+        globalCandidatePaths.add(hit);
       }
     } else {
-      candidatePaths.add('/usr/local/bin/openclaw');
-      candidatePaths.add('/usr/bin/openclaw');
-      packageDirs.add('/usr/local/lib/node_modules/openclaw');
-      packageDirs.add('/usr/lib/node_modules/openclaw');
+      globalCandidatePaths.add('/usr/local/bin/openclaw');
+      globalCandidatePaths.add('/usr/bin/openclaw');
+      globalPackageDirs.add('/usr/local/lib/node_modules/openclaw');
+      globalPackageDirs.add('/usr/lib/node_modules/openclaw');
       for (const hit of listExecutablesInPath(['openclaw'])) {
-        candidatePaths.add(hit);
+        globalCandidatePaths.add(hit);
       }
     }
 
-    for (const packageDir of packageDirs) {
+    for (const packageDir of globalPackageDirs) {
       const resolvedEntry = resolveOpenClawEntryFromPackageDir(packageDir);
-      if (resolvedEntry) {
-        this.cliPath = resolvedEntry;
-        this.useNodeSpawn = true;
-        this.lastCliProbeAt = now;
-        this.lastCliProbeOk = true;
-        console.log('[DramEngine] Found global OpenClaw entry:', resolvedEntry);
-        return true;
-      }
+      if (!resolvedEntry) continue;
+      addCandidate({
+        path: resolvedEntry,
+        source: 'global',
+        useNodeSpawn: true,
+        packageDir
+      });
     }
 
-    for (const candidate of candidatePaths) {
+    for (const candidate of globalCandidatePaths) {
       if (!candidate) continue;
       const normalized = path.normalize(candidate);
       const lower = normalized.toLowerCase();
+      // Avoid recursive dram-desktop hits
       if (lower.includes('dram-desktop') || lower.includes('resources') || lower.includes('dist')) {
         continue;
       }
@@ -434,25 +536,48 @@ class DramEngine {
 
       const resolvedMjs = resolveOpenClawMjsFromShim(normalized);
       if (resolvedMjs) {
-        this.cliPath = resolvedMjs;
-        this.useNodeSpawn = true;
-        this.lastCliProbeAt = now;
-        this.lastCliProbeOk = true;
-        console.log('[DramEngine] Found OpenClaw mjs via shim:', resolvedMjs);
-        return true;
+        addCandidate({
+          path: resolvedMjs,
+          source: 'global',
+          useNodeSpawn: true
+        });
+        continue;
       }
 
-      this.cliPath = normalized;
-      this.useNodeSpawn = lower.endsWith('.mjs') || lower.endsWith('.js');
-      this.lastCliProbeAt = now;
-      this.lastCliProbeOk = true;
-      console.log('[DramEngine] Found OpenClaw in PATH:', normalized);
-      return true;
+      addCandidate({
+        path: normalized,
+        source: 'global',
+        useNodeSpawn: lower.endsWith('.mjs') || lower.endsWith('.js')
+      });
     }
 
+    let eligible = forceSource ? candidates.filter((candidate) => candidate.source === forceSource) : candidates;
+    if (eligible.length === 0 && forceSource) {
+      eligible = candidates;
+    }
+    if (eligible.length === 0) {
+      this.lastCliProbeAt = now;
+      this.lastCliProbeOk = false;
+      return false;
+    }
+
+    eligible.sort((left, right) => {
+      if (left.score !== right.score) return right.score - left.score;
+      if (left.source !== right.source) {
+        if (preferGlobal) return left.source === 'global' ? -1 : 1;
+        return left.source === 'bundled' ? -1 : 1;
+      }
+      return left.path.localeCompare(right.path);
+    });
+
+    const selected = eligible[0];
+    this.cliPath = selected.path;
+    this.cliSource = selected.source;
+    this.useNodeSpawn = selected.useNodeSpawn;
     this.lastCliProbeAt = now;
-    this.lastCliProbeOk = false;
-    return false;
+    this.lastCliProbeOk = true;
+    console.log(`[DramEngine] Selected ${selected.source} OpenClaw entry: ${selected.path} (version ${selected.version})`);
+    return true;
   }
 
   /**
@@ -515,14 +640,21 @@ class DramEngine {
     if (!config.gateway.controlUi || typeof config.gateway.controlUi !== 'object' || Array.isArray(config.gateway.controlUi)) {
       config.gateway.controlUi = {};
     }
-    if (!Array.isArray(config.gateway.controlUi.allowedOrigins) || config.gateway.controlUi.allowedOrigins.length === 0) {
-      config.gateway.controlUi.allowedOrigins = ['*'];
-    }
+    config.gateway.controlUi.allowedOrigins = allowedOrigins(config.gateway);
+
+    // Do not force-create models.providers.ollama here.
+    // OpenClaw implicit Ollama discovery requires the explicit ollama provider
+    // entry to be absent unless users intentionally configure it manually.
 
     // OpenClaw schema does not support agents.defaults.thinkLevel.
     // Keep this setting renderer-local and strip stale values to avoid boot failures.
     if (config.agents?.defaults && Object.prototype.hasOwnProperty.call(config.agents.defaults, 'thinkLevel')) {
       delete config.agents.defaults.thinkLevel;
+    }
+    // Legacy DRAM builds wrote sendPolicy under agents.defaults, but OpenClaw
+    // expects session.sendPolicy. Strip the legacy key on every startup pass.
+    if (config.agents?.defaults && Object.prototype.hasOwnProperty.call(config.agents.defaults, 'sendPolicy')) {
+      delete config.agents.defaults.sendPolicy;
     }
 
     return config;
@@ -535,7 +667,7 @@ class DramEngine {
   _syncGatewayTokenFromConfig() {
     try {
       if (!fs.existsSync(this.configPath)) return;
-      const raw = fs.readFileSync(this.configPath, 'utf-8');
+      const raw = normalizeJsonSource(fs.readFileSync(this.configPath, 'utf-8'));
       const parsed = JSON.parse(raw);
       const token = typeof parsed?.gateway?.auth?.token === 'string'
         ? parsed.gateway.auth.token.trim()
@@ -543,7 +675,7 @@ class DramEngine {
       if (!token) return;
       if (token !== this.embeddedGatewayToken) {
         this.embeddedGatewayToken = token;
-        console.log(`[DramEngine] Synced gateway token from config (masked): ${token.substring(0, 4)}****`);
+        console.log('[DramEngine] Synced gateway token from config');
       }
     } catch (err) {
       console.warn('[DramEngine] Failed to sync gateway token from config:', err.message);
@@ -693,6 +825,41 @@ class DramEngine {
     return claim;
   }
 
+  _isBundledCliCompatibilityFailure(err) {
+    const message = String(err?.message || err || '');
+    if (!message) return false;
+    return /newer OpenClaw|program\.configureHelp is not a function|Failed to start CLI|Config invalid/i.test(message);
+  }
+
+  async _retryInitializationWithGlobalCli(originalError) {
+    if (this.cliSource !== 'bundled') return false;
+    if (!this._isBundledCliCompatibilityFailure(originalError)) return false;
+
+    console.warn('[DramEngine] Bundled OpenClaw appears incompatible with current config. Retrying with global CLI...');
+    this.debugLog('[DramEngine] Bundled OpenClaw appears incompatible with current config. Retrying with global CLI...');
+
+    if (this.ws) {
+      try { this.ws.close(); } catch { /* noop */ }
+      this.ws = null;
+    }
+    if (this.engineProcess) {
+      try { this.engineProcess.kill(); } catch { /* noop */ }
+      this.engineProcess = null;
+    }
+
+    const hasGlobalCli = await this.findCli({ preferGlobal: true, ignoreCurrent: true, forceSource: 'global' });
+    if (!hasGlobalCli || this.cliSource !== 'global') {
+      return false;
+    }
+
+    this.debugLog('DramEngine: Retrying OpenClaw startup with global CLI:', this.cliPath);
+    await this._spawnGateway();
+    await this._connectGateway();
+    this.initialized = true;
+    this.debugLog('DramEngine: Ready (OpenClaw Symbiotic Mode)');
+    return true;
+  }
+
   /**
    * Initialize the engine by spawning OpenClaw process and connecting via WS.
    */
@@ -724,6 +891,12 @@ class DramEngine {
         this.initialized = true;
         this.debugLog('DramEngine: Ready (OpenClaw Symbiotic Mode)');
       } catch (err) {
+        try {
+          const recovered = await this._retryInitializationWithGlobalCli(err);
+          if (recovered) return;
+        } catch (retryErr) {
+          console.error('[DramEngine] Global CLI retry failed:', retryErr?.message || retryErr);
+        }
         console.error('[DramEngine] Initialization failed:', err.message);
         this.debugLog('DramEngine: Initialization failed:', err.message);
         throw err;
@@ -757,6 +930,16 @@ class DramEngine {
     }
 
     console.log('[DramEngine] Spawning OpenClaw gateway in background...');
+    const startupFailureLines = [];
+    const rememberFailureLine = (rawLine) => {
+      const line = String(rawLine || '').trim();
+      if (!line) return;
+      if (!/Config was last written by a newer OpenClaw|Failed to start CLI|program\.configureHelp is not a function|Config invalid/i.test(line)) {
+        return;
+      }
+      startupFailureLines.push(line);
+      if (startupFailureLines.length > 6) startupFailureLines.shift();
+    };
 
     // Ensure we have a config file with security settings but NOT our ephemeral token
     await this._prepareConfig();
@@ -812,11 +995,20 @@ class DramEngine {
     }
     this.managedGateway = true;
 
+    // The engine writes some failures only to its log.
+    const send = (event, payload) => this.windowManager?.sendToRenderer('socket:data', { type: 'event', event, payload });
+    const readLog = createLogReader({
+      getModel: () => this.loadConfig()?.agents?.defaults?.model?.primary,
+      onFailure: (failure) => send('chat', { state: 'error', ...failure }),
+      onProblem: (problem) => send('engine', problem)
+    });
+
     this.engineProcess.stdout.on('data', (data) => {
       const line = data.toString().trim();
       if (line) {
         console.log(`[OpenClaw] ${line}`);
         this.debugLog(`[OpenClaw] ${line}`);
+        rememberFailureLine(line);
       }
     });
 
@@ -825,28 +1017,14 @@ class DramEngine {
       if (line) {
         console.error(`[OpenClaw] ${line}`);
         this.debugLog(`[OpenClaw:err] ${line}`);
+        rememberFailureLine(line);
 
-        // Intercept agent-level errors and forward as synthetic chat error events.
-        // The gateway logs these to stderr but doesn't always send WS events.
-        // Only match the definitive "Embedded agent failed" line to avoid duplicates
-        // from the multiple diagnostic lines the gateway emits for the same failure.
-        const agentErrorMatch = line.match(/Embedded agent failed before reply:\s*(.+)/);
-        if (agentErrorMatch && this.windowManager) {
-          this.windowManager.sendToRenderer('socket:data', {
-            type: 'event',
-            event: 'chat',
-            payload: {
-              state: 'error',
-              errorMessage: agentErrorMatch[1].trim()
-            }
-          });
-        }
+        readLog(line);
       }
     });
 
     this.engineProcess.on('exit', (code) => {
-      console.log(`[DramEngine] OpenClaw process exited with code ${code}`);
-      this.debugLog(`[DramEngine] OpenClaw process exited with code ${code}`);
+      this.debugLog(this.shuttingDown ? '[DramEngine] OpenClaw process ended, as asked' : `[DramEngine] OpenClaw process exited with code ${code}`);
       this.engineProcess = null;
       this.managedGateway = false;
       this.initialized = false;
@@ -869,7 +1047,10 @@ class DramEngine {
         if (!resolved) {
           resolved = true;
           cleanup();
-          reject(new Error(`OpenClaw gateway exited before ready (code ${code})`));
+          const failureSummary = startupFailureLines.length > 0
+            ? `: ${startupFailureLines.join(' | ')}`
+            : '';
+          reject(new Error(`OpenClaw gateway exited before ready (code ${code})${failureSummary}`));
         }
       };
 
@@ -915,7 +1096,7 @@ class DramEngine {
     // Load existing config if present
     if (fs.existsSync(this.configPath)) {
       try {
-        const content = fs.readFileSync(this.configPath, 'utf-8');
+        const content = normalizeJsonSource(fs.readFileSync(this.configPath, 'utf-8'));
         config = JSON.parse(content);
       } catch (err) {
         console.warn('[DramEngine] Failed to load existing config:', err.message);
@@ -927,9 +1108,9 @@ class DramEngine {
       : '';
     config = repairOllamaProvider(this._ensureGatewayDefaults(config));
     if (existingToken) {
-      console.log(`[DramEngine] Adopted existing gateway token from config (masked): ${existingToken.substring(0, 4)}****`);
+      console.log('[DramEngine] Adopted existing gateway token from config');
     } else {
-      console.log(`[DramEngine] Wrote generated gateway token to config (masked): ${this.embeddedGatewayToken.substring(0, 4)}****`);
+      console.log('[DramEngine] Wrote generated gateway token to config');
     }
 
     // Write a separate tokens.json for older engine versions that use it for scope mapping
@@ -994,6 +1175,14 @@ class DramEngine {
         respond(true, this._normalizeUsageFallback(req, null));
         return;
       }
+      if (this.wsUnsupportedMgmtMethods.has(req.method)) {
+        if (!isUsageMethod) {
+          this.debugLog(`[DramEngine] WS mgmt skipped for ${req.method} (known unsupported), using CLI fallback...`);
+        }
+        const result = await this._executeMgmtCLI(req);
+        respond(true, result);
+        return;
+      }
 
       // 1. Try via WebSocket first if connected
       if (this.ws && this.ws.readyState === 1) {
@@ -1008,6 +1197,14 @@ class DramEngine {
               if (isUsageMethod) {
                 respond(true, this._normalizeUsageFallback(req, null));
                 return;
+              }
+              const errorText = String(error?.message || error?.error?.message || error || '').toLowerCase();
+              if (
+                errorText.includes('unknown method')
+                || errorText.includes('method not found')
+                || (errorText.includes('invalid_request') && errorText.includes(req.method.toLowerCase()))
+              ) {
+                this.wsUnsupportedMgmtMethods.add(req.method);
               }
               this.debugLog(`[DramEngine] WS mgmt failed for ${req.method}, checking CLI fallback...`);
               this._executeMgmtCLI(req).then(res => respond(true, res)).catch(e => respond(false, null, e));
@@ -1061,7 +1258,13 @@ class DramEngine {
       // Subcommands: skills.status => skills status
       const subcommand = req.method.split('.').join(' ');
       // Note: --json is not supported by all subcommands (e.g. skills status)
-      const needsJson = req.method.includes('plugins') || req.method.includes('models') || req.method.includes('cron');
+      const needsJson = (
+        req.method.includes('plugins')
+        || req.method.includes('models')
+        || req.method.includes('cron')
+        || req.method === 'skills.check'
+        || req.method === 'skills.list'
+      );
       cliArgs.push(...subcommand.split(' '));
       if (needsJson) cliArgs.push('--json');
     }
@@ -1155,7 +1358,7 @@ class DramEngine {
 
       const ws = new WebSocket(url, {
         handshakeTimeout: 5000,
-        origin: 'http://localhost'
+        origin: DRAM_ORIGIN
       });
 
       const timeout = setTimeout(() => {
@@ -1347,7 +1550,19 @@ class DramEngine {
     }
 
     // Intercept management methods for local or CLI handling (bypass WebSocket scope issues)
-    const mgmtMethods = ['plugins.list', 'models.list', 'skills.status', 'channels.status', 'usage.status', 'usage.cost', 'system.version', 'config.get', 'config.patch'];
+    const mgmtMethods = [
+      'plugins.list',
+      'models.list',
+      'skills.status',
+      'skills.check',
+      'skills.list',
+      'channels.status',
+      'usage.status',
+      'usage.cost',
+      'system.version',
+      'config.get',
+      'config.patch'
+    ];
     const isUsageMethod = req.method === 'usage.status' || req.method === 'usage.cost';
 
     if (mgmtMethods.includes(req.method)) {
@@ -1384,37 +1599,6 @@ class DramEngine {
       }
 
       return this._handleMgmtRequest(req, respond);
-    }
-
-    // Intercept voice methods for local handling
-    if (req.method === 'voice.transcribe') {
-      try {
-        const { audio } = req.params;
-        const buffer = Buffer.from(audio, 'base64');
-        const config = this.loadConfig();
-        const configuredStt = config?.agents?.defaults?.voice?.stt;
-        const sttConfig = {
-          ...(configuredStt && typeof configuredStt === 'object' ? configuredStt : {})
-        };
-        const requestedProvider = typeof req.params?.provider === 'string'
-          ? req.params.provider.trim().toLowerCase()
-          : '';
-        const requestedModel = typeof req.params?.model === 'string'
-          ? req.params.model.trim()
-          : '';
-        const requestedMimeType = typeof req.params?.mimeType === 'string'
-          ? req.params.mimeType.trim().toLowerCase()
-          : '';
-        if (requestedProvider) sttConfig.provider = requestedProvider;
-        if (requestedModel) sttConfig.model = requestedModel;
-        if (requestedMimeType) sttConfig.inputMimeType = requestedMimeType;
-        const envVars = config?.env?.vars;
-        const text = await this.transcribeAudio(buffer, sttConfig, envVars);
-        respond(true, { transcript: text });
-      } catch (err) {
-        respond(false, null, { message: err.message });
-      }
-      return;
     }
 
     // In config-only mode, reject requests that strictly require WebSocket (like chat)
@@ -1553,7 +1737,7 @@ class DramEngine {
   loadConfig() {
     try {
       if (!fs.existsSync(this.configPath)) return {};
-      const raw = fs.readFileSync(this.configPath, 'utf-8');
+      const raw = normalizeJsonSource(fs.readFileSync(this.configPath, 'utf-8'));
       return JSON.parse(raw);
     } catch (err) {
       console.error('[DramEngine] Failed to load config:', err.message);

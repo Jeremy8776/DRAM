@@ -1,0 +1,98 @@
+/* The "Done when" check (components/check-row.ts, components/check-dialog.ts). Form fields come from agents-window.css. */
+
+.chat-bar-command {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.check-row-place {
+    width: 100%;
+    max-width: var(--chat-width);
+}
+
+.check-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px;
+    margin-bottom: var(--space-2);
+    font-size: calc(12px * var(--text-scale));
+    line-height: 1.5;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-left-width: 2px;
+    border-radius: calc(8px * var(--corner-scale));
+}
+
+.check-row[data-phase='running'],
+.check-row[data-phase='sent'] {
+    border-left-color: var(--accent);
+}
+
+.check-row[data-phase='passed'] {
+    border-left-color: var(--color-success);
+}
+
+.check-row[data-phase='failed'],
+.check-row[data-phase='refused'] {
+    border-left-color: var(--color-error);
+}
+
+.check-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+}
+
+.check-row-words {
+    display: flex;
+    flex: 1 1 260px;
+    gap: 10px;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.check-row-title {
+    flex-shrink: 0;
+    color: var(--text-primary);
+}
+
+.check-row-command {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.check-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.check-row-actions .dialog-choice-button {
+    padding: 4px 10px;
+}
+
+.check-row-why {
+    margin: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.check-row-output summary {
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.check-row-output pre {
+    max-height: 20vh;
+    margin: 6px 0 0;
+    overflow-y: auto;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

@@ -7,6 +7,10 @@ const npmBin = 'npm';
 
 const checks = [
   { name: 'Typecheck', args: ['run', 'typecheck'] },
+  { name: 'Lint', args: ['run', 'lint'] },
+  { name: 'File sizes', args: ['run', 'check:loc'] },
+  { name: 'Agnostic interface', args: ['run', 'check:agnostic'] },
+  { name: 'Interface calls', args: ['run', 'check:ipc'] },
   { name: 'Tests', args: ['run', 'test'] },
   { name: 'Build smoke', args: ['run', 'build:runtime'] },
   { name: 'Bundle smoke', args: ['run', 'bundle-engine'] }

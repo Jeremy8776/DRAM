@@ -8,14 +8,29 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { debugLog } from './debug-log.js';
+import { reportPage } from './page-log.js';
+import { placeWindow, SMALLEST } from './window-place.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** The page shows through, so that the buttons never stand in a block of another colour. */
+const TITLE_BAR = '#00000000';
+const TITLE_BAR_HEIGHT = 48;
+const PLACE = 'window.bounds';
 
 export class WindowManager {
   secureStorage: any;
   windows: Set<BrowserWindow>;
   settingsWindow: BrowserWindow | null;
   mainWindow: BrowserWindow | null;
+  /** What the system draws itself: the window before the page is there, and its buttons. */
+  look = { background: '#000000', muted: '#8e8e93' };
+  /** The size of everything on the page, from the user's layout. */
+  zoom = 1;
+  private placeKept: Promise<unknown> = Promise.resolve();
+  /** A minimised window does not say that it was maximised. */
+  private wasMaximized = false;
 
   constructor(secureStorage) {
     this.secureStorage = secureStorage;
@@ -45,8 +60,8 @@ export class WindowManager {
       // Security: Use preload script for safe API exposure
       preload: path.join(__dirname, '../preload/index.cjs'),
 
-      // Security: Disable webview tag
-      webviewTag: false,
+      // Only for the user's panels. Any other page in a webview is refused (panels/panel-guests.ts).
+      webviewTag: true,
 
       // Security: Don't allow running insecure content
       allowRunningInsecureContent: false,
@@ -59,48 +74,58 @@ export class WindowManager {
     };
   }
 
+  /** Follows the theme. `setTitleBarOverlay` is not there on macOS, which draws its own buttons. */
+  setLook({ background, muted }: { background: string; muted: string }) {
+    this.look = { background, muted };
+    for (const win of this.windows) {
+      if (win.isDestroyed()) continue;
+      win.setBackgroundColor(background);
+      win.setTitleBarOverlay?.(this.titleBar());
+    }
+  }
+
+  setZoom(zoom: number) {
+    this.zoom = zoom;
+    for (const win of this.windows) {
+      if (win.isDestroyed()) continue;
+      win.webContents.setZoomFactor(zoom);
+      win.setTitleBarOverlay?.(this.titleBar());
+    }
+  }
+
+  /** As high as the top row of the page, which grows with the zoom. */
+  private titleBar() {
+    return { color: TITLE_BAR, symbolColor: this.look.muted, height: Math.round(TITLE_BAR_HEIGHT * this.zoom) };
+  }
+
   /**
    * Create a main application window
    */
   async createMainWindow(options: any = {}) {
     const { sessionKey } = options;
 
-    // Get saved window bounds or use defaults
-    const savedBounds = await this.secureStorage.get('window.bounds');
-    const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-
-    const defaultBounds = {
-      width: 1344,
-      height: 840,
-      x: undefined,
-      y: undefined
-    };
-
-    // Ensure it fits on smaller screens
-    if (width < 1344) {
-      defaultBounds.width = Math.min(1200, width * 0.9);
-      defaultBounds.height = Math.min(800, height * 0.9);
-    }
-
-    const bounds = savedBounds || defaultBounds;
+    const first = screen.getPrimaryDisplay();
+    const others = screen.getAllDisplays().filter(({ id }) => id !== first.id);
+    const { bounds, isMaximized } = placeWindow(await this.secureStorage.get(PLACE), [first, ...others].map(({ workArea }) => workArea));
 
     const win = new BrowserWindow({
       ...bounds,
-      minWidth: 400,
-      minHeight: 300,
+      minWidth: SMALLEST.width,
+      minHeight: SMALLEST.height,
       title: 'DRAM',
       icon: path.join(__dirname, '../../resources/png/icon-256.png'),
-      backgroundColor: '#060607',
-      show: true,
+      backgroundColor: this.look.background,
+      // Shown below, in its full size at once when it was maximised.
+      show: false,
       titleBarStyle: 'hidden',
-      titleBarOverlay: {
-        color: '#060607',
-        symbolColor: '#8e8e93',
-        height: 48
-      },
+      titleBarOverlay: this.titleBar(),
       autoHideMenuBar: true,
-      webPreferences: this.getSecureWebPreferences()
+      webPreferences: { ...this.getSecureWebPreferences(), zoomFactor: this.zoom }
     });
+    // The browser keeps the last zoom of a page by itself, and would bring it back.
+    win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(this.zoom));
+
+    reportPage(win.webContents, debugLog);
 
     this.windows.add(win);
 
@@ -109,7 +134,19 @@ export class WindowManager {
       this.mainWindow = win;
     }
 
-    // Ensure the window is focused and visible
+    // With more windows, the last one counts.
+    win.on('close', () => { if (this.windows.size === 1) void this.keepPlace(); });
+    win.on('closed', () => {
+      this.windows.delete(win);
+      if (this.mainWindow === win) {
+        this.mainWindow = null;
+      }
+    });
+
+    this.wasMaximized = false;
+    win.on('maximize', () => { this.wasMaximized = true; });
+    win.on('unmaximize', () => { this.wasMaximized = false; });
+    if (isMaximized) win.maximize();
     win.show();
     win.focus();
 
@@ -147,26 +184,17 @@ export class WindowManager {
       console.error('Failed to load DRAM UI:', err);
     }
 
-    // Save window bounds on close (only for the first window usually)
-    win.on('close', async () => {
-      try {
-        if (win && !win.isDestroyed() && this.windows.size === 1) {
-          const bounds = win.getBounds();
-          await this.secureStorage.set('window.bounds', bounds);
-        }
-      } catch (err) {
-        console.warn('[WindowManager] Failed to save window bounds:', err.message);
-      }
-    });
-
-    win.on('closed', () => {
-      this.windows.delete(win);
-      if (this.mainWindow === win) {
-        this.mainWindow = null;
-      }
-    });
-
     return win;
+  }
+
+  /** Keeps where the window is, for the next start. Without a window, it waits for what was being written. */
+  keepPlace(): Promise<unknown> {
+    const win = this.getMainWindow();
+    if (win && !win.isDestroyed()) {
+      const place = { ...win.getNormalBounds(), isMaximized: win.isMinimized() ? this.wasMaximized : win.isMaximized() };
+      this.placeKept = this.secureStorage.set(PLACE, place).catch((err) => console.warn('[WindowManager] Failed to save the place of the window:', err.message));
+    }
+    return this.placeKept;
   }
 
   /**
@@ -246,13 +274,3 @@ export class WindowManager {
     }
   }
 }
-
-
-
-
-
-
-
-
-
-

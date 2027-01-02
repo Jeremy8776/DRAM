@@ -18,7 +18,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -27,12 +27,25 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck (advisory)
+      - name: Typecheck
         run: npm run typecheck
-        continue-on-error: true
 
+      # npm ci does not fetch the program itself.
+      - name: Get Electron
+        run: npx --no-install install-electron --no
+
+      # Electron's sandbox needs this on Ubuntu. Turning the sandbox off instead would test other walls than DRAM has.
+      - name: Let Electron use its sandbox
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
+      # A virtual screen, for the tests that open a window.
       - name: Test
-        run: npm run test
+        run: xvfb-run --auto-servernum npm run test
 
       - name: LOC policy
         run: npm run check:loc
+
+      - name: Agnostic interface
+        run: npm run check:agnostic

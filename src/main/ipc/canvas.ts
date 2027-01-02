@@ -3,7 +3,7 @@
  * Manages Canvas/A2UI integration with the embedded engine
  */
 
-import { getDramEngine } from '../engine/core.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 
 const MAX_CANVAS_TEXT_CHARS = 200_000;
 const MAX_CANVAS_HTML_CHARS = 400_000;
@@ -75,24 +75,7 @@ function normalizePushOptions(rawOptions) {
     return { html, evalScript, evalInline, text, jsonl, reset };
 }
 
-function gatewayOriginFromConnection(connectionUrl = 'ws://127.0.0.1:18789') {
-    const raw = String(connectionUrl || '').trim() || 'ws://127.0.0.1:18789';
-    const normalized = raw
-        .replace(/^ws:\/\//i, 'http://')
-        .replace(/^wss:\/\//i, 'https://');
-    try {
-        return new URL(normalized).origin;
-    } catch {
-        return 'http://127.0.0.1:18789';
-    }
-}
-
-async function probeCanvasUrl(origin) {
-    const candidates = [
-        `${origin}/__openclaw__/canvas/`,
-        `${origin}/__openclaw__/canvas/index.html`
-    ];
-
+async function probeCanvasUrl(candidates: string[]) {
     for (const candidate of candidates) {
         try {
             const controller = new AbortController();
@@ -123,19 +106,18 @@ async function probeCanvasUrl(origin) {
 /**
  * Register canvas-related IPC handlers
  */
-export function registerCanvasHandlers(ipc, secureStorage, windowManager, debugLog) {
-    const dramEngine = getDramEngine(windowManager, debugLog);
+export function registerCanvasHandlers(ipc, _secureStorage, _windowManager, debugLog) {
     let a2uiPushJsonlSupported = null;
     let a2uiPushJsonlUnsupportedLogged = false;
     const requestCanvasMethod = (method, params = {}): Promise<any> => new Promise<any>((resolve) => {
-        dramEngine.handleRequest({
+        backendRegistry.executeRequest({
             type: 'req',
             id: `canvas-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
             method,
             params
         }, (ok, data, error) => {
             resolve({ ok, data, error });
-        });
+        }).catch((error) => resolve({ ok: false, error }));
     });
 
     /**
@@ -143,16 +125,16 @@ export function registerCanvasHandlers(ipc, secureStorage, windowManager, debugL
      */
     ipc.handle('canvas:getStatus', async () => {
         try {
-            const connection = await secureStorage.get('gateway.url') || 'ws://127.0.0.1:18789';
-            const gatewayOrigin = gatewayOriginFromConnection(connection);
-            const probe = await probeCanvasUrl(gatewayOrigin);
+            const canvas = backendRegistry.getCurrentEngine()?.getCanvas?.();
+            if (!canvas) return { available: false, url: null };
+            const probe = await probeCanvasUrl(canvas.pages);
 
             return {
                 available: probe.ok,
                 url: probe.url,
                 status: probe.status,
-                a2uiUrl: `${gatewayOrigin}/__openclaw__/a2ui`,
-                gatewayUrl: connection,
+                a2uiUrl: canvas.drawings,
+                newsUrl: canvas.news,
                 a2uiPushJsonlSupported
             };
         } catch (err: any) {

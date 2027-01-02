@@ -1,0 +1,53 @@
+/* The list of commands (components/palette.ts), the page for shortcuts, and what the user hid (modules/yours.ts). */
+
+.hidden-by-user {
+    display: none !important;
+}
+
+/* It stays where it is while the list gets shorter. */
+.palette {
+    position: fixed;
+    top: 12vh;
+    overflow: hidden;
+    gap: 8px;
+    padding: 12px;
+}
+
+.palette-input {
+    flex-shrink: 0;
+    width: 100%;
+}
+
+.palette-status:empty {
+    display: none;
+}
+
+.palette-status {
+    padding: 8px;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.palette .popup-list {
+    position: static;
+    max-width: none;
+    max-height: 56vh;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+}
+
+.palette .popup-row-title {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+}
+
+.shortcut-keys {
+    flex-shrink: 0;
+    min-width: 120px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    text-align: right;
+}

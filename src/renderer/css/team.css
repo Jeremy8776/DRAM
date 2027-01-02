@@ -1,0 +1,461 @@
+/* A team of agents (components/team-panel.ts, team-plan-form.ts, team-dialog.ts). The frame of the panel comes from canvas.css and changes-panel.css. */
+
+.team-panel .canvas-panel-title {
+    flex: 1;
+}
+
+.team-body {
+    container: team / inline-size;
+}
+
+.team-body :is(p, ul, ol, h3) {
+    margin: 0;
+}
+
+.team-body .agents-status:empty {
+    display: none;
+}
+
+.team-goal {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: calc(15px * var(--text-scale));
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.4;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+/* One piece for each task, in the order of the plan. */
+.team-bar {
+    display: flex;
+    gap: 3px;
+    height: 6px;
+}
+
+.team-bar span {
+    flex: 1;
+    background: var(--border);
+    border-radius: calc(3px * var(--corner-scale));
+    transition: background-color 0.3s ease;
+}
+
+.team-bar .is-done {
+    background: var(--color-success);
+}
+
+.team-bar .is-working {
+    background: var(--accent);
+}
+
+.team-bar .is-needs {
+    background: var(--color-warning);
+}
+
+.team-line,
+.team-facts,
+.team-note {
+    font-size: calc(12px * var(--text-scale));
+    line-height: 1.5;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.team-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.team-buttons:empty {
+    display: none;
+}
+
+.team-body .dialog-choice-button {
+    padding: 5px 10px;
+}
+
+.team-board {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.team-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.team-column-title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    font-size: calc(12px * var(--text-scale));
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+}
+
+.team-count {
+    font-weight: var(--font-weight-normal);
+    color: var(--text-secondary);
+}
+
+.team-cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+}
+
+.team-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: calc(8px * var(--corner-scale));
+}
+
+.team-card.is-needs {
+    border-color: color-mix(in srgb, var(--color-warning) 55%, transparent);
+}
+
+.team-card-head {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+}
+
+.team-card-head .chat-mark {
+    margin-top: 2px;
+}
+
+.team-title {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    font: inherit;
+    font-size: calc(13px * var(--text-scale));
+    font-weight: var(--font-weight-medium);
+    line-height: 1.4;
+    color: var(--text-primary);
+    text-align: left;
+    overflow-wrap: anywhere;
+    background: transparent;
+    border: 0;
+    border-radius: calc(2px * var(--corner-scale));
+}
+
+button.team-title {
+    cursor: pointer;
+}
+
+button.team-title:is(:hover, [aria-current='true']) {
+    color: var(--accent-text);
+}
+
+.team-body :is(button, input, textarea, select):focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.team-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+}
+
+.team-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.team-now {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.team-why {
+    font-size: calc(13px * var(--text-scale));
+    line-height: 1.5;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+/* An earlier try of the same task. */
+.team-past {
+    padding: 0;
+    font: inherit;
+    color: var(--text-secondary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: calc(2px * var(--corner-scale));
+}
+
+.team-past:hover {
+    color: var(--accent-text);
+}
+
+/* The question of an agent, as in its chat but without its own frame. The place on the board says already that it asks. */
+.team-body .team-question {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.team-question .question-card-words {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+}
+
+.team-question .dialog-choice-title {
+    display: none;
+}
+
+.team-question .dialog-choice-message {
+    font-size: calc(13px * var(--text-scale));
+    line-height: 1.5;
+}
+
+.team-question.question-card .dialog-choice-detail {
+    max-height: 20vh;
+}
+
+.team-question .dialog-choice-buttons {
+    justify-content: flex-start;
+    margin: 0;
+}
+
+.team-reply {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-end;
+}
+
+.team-reply .mono-input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    max-height: 30vh;
+    padding-block: 5px;
+    line-height: 1.5;
+    resize: none;
+    field-sizing: content;
+}
+
+.team-reply .dialog-choice-button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+/* The plan */
+.team-plan {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.team-edit-head,
+.team-edit-row {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.team-edit-row {
+    flex-wrap: wrap;
+}
+
+.team-edit-head .mono-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.team-edit-row > .mono-input {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+}
+
+.team-number {
+    flex-shrink: 0;
+    min-width: 2ch;
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-secondary);
+    text-align: right;
+}
+
+.team-details.mono-input {
+    width: 100%;
+    height: auto;
+    min-height: 76px;
+    padding-block: 8px;
+    line-height: 1.5;
+    resize: vertical;
+    field-sizing: content;
+    max-height: 40vh;
+}
+
+.team-after {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-secondary);
+    border: 0;
+}
+
+.team-after legend {
+    float: left;
+    padding: 0;
+    margin-right: 4px;
+}
+
+.team-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+.team-chip input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+    opacity: 0;
+}
+
+.team-chip:has(:checked) {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.team-chip:has(:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.team-add {
+    align-self: flex-start;
+}
+
+.team-foot {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    justify-content: flex-end;
+    padding-block: var(--space-2);
+    background: var(--bg-surface);
+}
+
+.team-foot .agents-status {
+    flex: 1;
+}
+
+/* The dialog */
+.dialog-choice.team-dialog {
+    max-width: 640px;
+}
+
+.team-dialog .agents-note {
+    margin: 0;
+}
+
+.team-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.team-group legend {
+    padding: 0;
+    margin-bottom: 4px;
+}
+
+.team-tick {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    font-size: calc(13px * var(--text-scale));
+    line-height: 1.5;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.team-tick input {
+    flex-shrink: 0;
+    margin: 3px 0 0;
+    accent-color: var(--accent);
+}
+
+.team-tick input:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.team-folder {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.team-folder-name {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+/* A panel that the user made wide is a board with columns. */
+@container team (min-width: 720px) {
+    .team-board {
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .team-bar span {
+        transition: none;
+    }
+}

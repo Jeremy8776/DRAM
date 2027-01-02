@@ -2,24 +2,57 @@
  * DRAM Desktop - Renderer Application (Entry Point)
  * 2026 Golden Edition
  */
+import { withProvider } from '../shared/model-id.js';
 import { state } from './modules/state.js';
 import { elements } from './modules/elements.js';
 import { connect } from './modules/socket.js';
-import { loadUserSettings, loadSavedConnection } from './modules/settings.js';
+import { settingAt } from './modules/setting-at.js';
+import { loadUserSettings } from './modules/settings.js';
 import { addSystemMessage } from './modules/utils.js';
 import { humanizeError } from './modules/errors.js';
+import { startFallbacks } from './modules/start-fallbacks.js';
 import { loadUiComponents, setProgressCallback } from './modules/ui-loader.js';
 import { refreshElements } from './modules/elements.js';
-import { initRateLimitUI, updateModelStats } from './modules/rate-limits.js';
-import { setupWizardLogic } from './modules/wizard-logic.js';
+import { initRateLimitUI, refreshMainDisplay, updateModelStats } from './modules/rate-limits.js';
+import { initSessionInfo } from './modules/session-info.js';
 import { setupEventListeners, setupIpcListeners, shutdownAllListeners } from './modules/listeners.js';
 import { setupStateBridge } from './modules/state-bridge.js';
 import { initTabs } from './modules/tabs.js';
+import { loadChats } from './modules/chats.js';
+import { initChatWatch } from './modules/chat-watch.js';
+import { initChatBar } from './components/chat-bar.js';
+import { initChatList } from './components/chat-list.js';
+import { initWidthHandles } from './components/width-handle.js';
+import { initChangesPanel } from './components/changes-panel.js';
+import { initTreePanel } from './components/tree-panel.js';
+import { initChatStart } from './components/chat-start.js';
+import { addEndButton } from './components/end-button.js';
+import { initTeamPanel } from './components/team-panel.js';
+import { initPanelPlace, reopenOwnPanel } from './components/panel-place.js';
+import { initChanges } from './modules/changes.js';
+import { initChecks } from './modules/checks.js';
+import { initTeams } from './modules/teams.js';
+import { initCheckRow } from './components/check-row.js';
+import { initCompareHeads } from './components/compare-heads.js';
+import { watchSizes } from './modules/list-end.js';
+import { allLists } from './modules/panes.js';
+import { initQuestionCard } from './components/question-card.js';
+import { renderAgentOptions } from './components/agent-options.js';
+import { refreshCommandMenu } from './components/command-menu.js';
+import { renderContextMeter } from './components/context-meter.js';
+import { followChatOnScreen } from './modules/listeners/gateway-listeners.js';
 import { setupSecureLogging } from './modules/logger.js';
 import { initInfoTooltips } from './modules/info-tooltip.js';
+import { initTheme } from './modules/theme.js';
+import { registerOwnActions } from './modules/own-actions.js';
+import { initOwnCommands } from './modules/own-commands.js';
+import { initYours } from './modules/yours.js';
 
 // Initialize security layer immediately
 setupSecureLogging();
+// Early, so that the way back from a theme does not wait for anything else.
+initTheme();
+registerOwnActions();
 
 // Loading screen helpers
 const loadingScreen = {
@@ -69,7 +102,6 @@ async function init() {
   try {
     // Initialize core logic and state links
     loadingScreen.setProgress(5, 'Initializing core logic...');
-    setupWizardLogic();
     setupStateBridge();
     setupIpcListeners();
 
@@ -93,6 +125,9 @@ async function init() {
     }
 
     setupEventListeners();
+    await initYours();
+    await initPanelPlace();
+    await initOwnCommands();
 
     // Apply platform class for OS-specific styling
     const platform = window.dram.platform || 'unknown';
@@ -101,40 +136,16 @@ async function init() {
     // Set initial model state from storage
     loadingScreen.setProgress(85, 'Checking AI engine...');
 
-    // OpenClaw discovery/installation is handled by wizard flow in ui-loader.
-    loadingScreen.setProgress(90, 'Preparing onboarding...');
-
     loadingScreen.setProgress(92, 'Loading state...');
     const s: any = await window.dram.storage.getAll();
 
-    // Helper to get nested value from storage
-    const getSetting = (key): any => {
-      const parts = key.split('.');
-      let current = s;
-      for (const part of parts) {
-        if (current === undefined || current === null) return undefined;
-        current = current[part];
-      }
-      return current;
-    };
+    const getSetting = (key: string) => settingAt(s, key);
 
-    const normalizeModelId = (rawId) => {
-      const id = String(rawId || '').trim();
-      if (!id) return '';
-      if (id.includes('/')) return id;
-      const lower = id.toLowerCase();
-      if (lower.includes('claude') || lower.includes('sonnet') || lower.includes('opus') || lower.includes('haiku')) return `anthropic/${id}`;
-      if (lower.includes('gpt') || lower.includes('o1') || lower.includes('o3')) return `openai/${id}`;
-      if (lower.includes('gemini') || lower.includes('antigravity')) return `google/${id}`;
-      if (lower.includes('llama') || lower.includes('groq')) return `groq/${id}`;
-      if (lower === 'ollama' || lower.includes('local')) return `ollama/${id}`;
-      return id;
-    };
     const normalizeModelChain = (items, primaryModelId) => {
       const seen = new Set();
       const result = [];
       for (const raw of items || []) {
-        const id = normalizeModelId(raw);
+        const id = withProvider(raw);
         if (!id) continue;
         if (id === primaryModelId) continue;
         const key = id.toLowerCase();
@@ -145,12 +156,12 @@ async function init() {
       return result;
     };
 
-    const cloudPrimaryId = normalizeModelId(getSetting('settings.model') || 'anthropic/claude-3-7-sonnet-latest');
-    const localPrimaryId = normalizeModelId(getSetting('settings.modelLocal') || 'ollama/ollama');
+    const cloudPrimaryId = withProvider(getSetting('settings.model') || '');
+    const localPrimaryId = withProvider(getSetting('settings.modelLocal') || 'ollama/llama3:latest');
     const primaryModeLocal = Boolean(getSetting('settings.primaryModeLocal'));
     const primaryId = primaryModeLocal && localPrimaryId ? localPrimaryId : cloudPrimaryId;
     const localFallbacks = (Array.isArray(getSetting('settings.fallbackChain')) ? getSetting('settings.fallbackChain') : [])
-      .map((id: any) => normalizeModelId(id))
+      .map((id: any) => withProvider(id))
       .filter(Boolean);
 
     const getModelName = (id) => {
@@ -169,58 +180,17 @@ async function init() {
     };
 
     const urlParams = new URLSearchParams(window.location.search);
-    const sessionKey = urlParams.get('session') || 'main';
-
-    state.sessionKey = sessionKey;
+    await loadChats(urlParams.get('session'));
     state.model = primaryId;
     state.currentActiveModelId = primaryId;
     state.models.primary = { id: primaryId, name: getModelName(primaryId), limit: 100, active: true, cooldown: 0 };
 
-    // Load fallback chain - try engine config first, then local storage
-    try {
-      const fallbackResult = await window.dram.gateway.getFallbackChain();
-      const engineFallbacks = (fallbackResult.success ? fallbackResult.fallbacks : [])
-        .map(normalizeModelId)
-        .filter(Boolean);
-
-      // Use engine fallbacks if available, otherwise use local storage
-      const fallbacks = normalizeModelChain(
-        engineFallbacks.length > 0 ? engineFallbacks : localFallbacks,
-        primaryId
-      );
-
-      if (fallbacks && fallbacks.length > 0) {
-        state.fallbackChain = fallbacks;
-        state.models.fallback = {
-          id: fallbacks[0],
-          name: getModelName(fallbacks[0]),
-          limit: 100,
-          active: false,
-          cooldown: 0
-        };
-        console.log('App: Loaded fallbacks:', fallbacks);
-      } else {
-        state.models.fallback = { id: 'none', name: 'None', limit: 100, active: false, cooldown: 0 };
-        state.fallbackChain = [];
-      }
-    } catch (err) {
-      console.error('Failed to load fallback chain:', err);
-      // Fallback to local storage
-      if (localFallbacks && localFallbacks.length > 0) {
-        const normalizedLocalFallbacks = normalizeModelChain(localFallbacks, primaryId);
-        state.fallbackChain = normalizedLocalFallbacks;
-        state.models.fallback = {
-          id: normalizedLocalFallbacks[0],
-          name: getModelName(normalizedLocalFallbacks[0]),
-          limit: 100,
-          active: false,
-          cooldown: 0
-        };
-      } else {
-        state.models.fallback = { id: 'none', name: 'None', limit: 100, active: false, cooldown: 0 };
-        state.fallbackChain = [];
-      }
-    }
+    startFallbacks({
+      saved: localFallbacks,
+      clean: (ids) => normalizeModelChain(ids, primaryId),
+      nameOf: getModelName,
+      onChange: updateModelStats
+    });
 
     console.log('App: State initialized - primary:', state.models.primary.id, 'fallbacks:', state.fallbackChain);
 
@@ -242,11 +212,35 @@ async function init() {
     }
 
     loadingScreen.setProgress(96, 'Loading preferences...');
-    await loadSavedConnection();
     await loadUserSettings();
 
     loadingScreen.setProgress(98, 'Registering handlers...');
     initTabs();
+    // Before the watch begins, because a result from before the start is not news.
+    await initChecks();
+    await initTeams();
+    initChatWatch();
+    initQuestionCard();
+    initWidthHandles();
+    initChatList();
+    initChatBar();
+    initChanges();
+    initChangesPanel();
+    initTreePanel();
+    initTeamPanel();
+    initCheckRow();
+    initCompareHeads();
+    watchSizes(allLists());
+    allLists().forEach(addEndButton);
+    initChatStart();
+    initSessionInfo(() => {
+      refreshMainDisplay();
+      renderAgentOptions();
+      renderContextMeter();
+      refreshCommandMenu();
+    });
+    followChatOnScreen();
+    void reopenOwnPanel();
     initInfoTooltips();
 
     // Initialize Voice Mode
@@ -265,23 +259,9 @@ async function init() {
       shutdownAllListeners();
     });
 
-    // Check if setup wizard needs to show
-    const setupScreen = document.getElementById('setup-screen');
-    const isWizardVisible = setupScreen && !setupScreen.classList.contains('hidden');
-
-    if (isWizardVisible) {
-      // Wizard is showing - hide loading screen to reveal it
-      loadingScreen.setProgress(100, 'Setup Required');
-      // Small delay to ensure wizard HTML is rendered, then hide loading screen
-      setTimeout(() => {
-        loadingScreen.hide();
-        console.log('App: Loading screen hidden, wizard should be visible');
-      }, 300);
-    } else {
-      // Complete loading and show app
-      loadingScreen.setProgress(100, 'Ready');
-      setTimeout(() => loadingScreen.hide(), 200);
-    }
+    // The first page, if there is one, is below the loading screen.
+    loadingScreen.setProgress(100, 'Ready');
+    setTimeout(() => loadingScreen.hide(), 200);
 
     // Auto-connect if enabled
     const autoConnect = await window.dram.storage.get('settings.autoConnect');
@@ -298,9 +278,3 @@ async function init() {
 }
 
 init();
-
-
-
-
-
-

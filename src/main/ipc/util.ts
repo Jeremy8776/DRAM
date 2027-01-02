@@ -4,16 +4,18 @@
  * Complies with Golden Rule: Modular structure, files under 500 lines.
  * Delegates to feature-specific modules.
  */
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 import { getDramEngine } from '../engine/core.js';
 import { registerPluginHandlers } from './plugins.js';
 import { registerDeviceHandlers } from './devices.js';
+import { registerScheduleHandlers } from './schedules.js';
 import { registerSystemHandlers } from './system.js';
 import { registerChannelHandlers } from './channels.js';
 import { registerSkillsHandlers } from './skills.js';
 import { registerModelHandlers } from './models.js';
-import { registerConfigHandlers } from './config-handler.js';
 import { registerTtsHandlers } from './tts.js';
 import { registerVoiceHandlers } from './voice.js';
+import { registerLocalVoiceHandlers } from './local-voice.js';
 
 // Request deduplication cache
 const pendingRequests = new Map();
@@ -54,7 +56,8 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
             }, timeout);
 
             console.log(`[Util] internalRequest: ${method} (${req.id})`);
-            dramEngine.handleRequest(req, (ok, data, error) => {
+            // Through the registry, so that a settings page never starts an engine the user did not select.
+            backendRegistry.executeRequest(req, (ok, data, error) => {
                 clearTimeout(timeoutId);
                 if (useDedupe && requestKey) pendingRequests.delete(requestKey);
                 resolve({ ok, data, error });
@@ -69,53 +72,16 @@ export function registerUtilHandlers(ipc, secureStorage, windowManager, debugLog
         return requestPromise;
     }
 
-    ipc.handle('util:transcribeAudio', async (_event, audioBase64, options: any = {}) => {
-        try {
-            const audio = typeof audioBase64 === 'string' ? audioBase64.trim() : '';
-            if (!audio) {
-                return { success: false, error: 'Missing audio payload' };
-            }
-
-            const provider = typeof options?.provider === 'string'
-                ? options.provider.trim().toLowerCase()
-                : '';
-            const model = typeof options?.model === 'string'
-                ? options.model.trim()
-                : '';
-            const mimeType = typeof options?.mimeType === 'string'
-                ? options.mimeType.trim().toLowerCase()
-                : '';
-            const timeoutMsRaw = Number(options?.timeoutMs);
-            const timeoutMs = Number.isFinite(timeoutMsRaw)
-                ? Math.max(2000, Math.min(120000, timeoutMsRaw))
-                : 120000;
-
-            const params: any = { audio };
-            if (provider) params.provider = provider;
-            if (model) params.model = model;
-            if (mimeType) params.mimeType = mimeType;
-
-            const response = await internalRequest('voice.transcribe', params, timeoutMs, { dedupe: false });
-            if (!response.ok) {
-                return { success: false, error: response.error?.message || 'Transcription failed' };
-            }
-
-            return { success: true, transcript: String(response.data?.transcript || '').trim() };
-        } catch (err) {
-            return { success: false, error: err.message };
-        }
-    });
-
     // Register feature-specific handlers
-    registerConfigHandlers(ipc, windowManager);
     registerModelHandlers(ipc, internalRequest);
-    registerPluginHandlers(ipc, internalRequest);
+    registerPluginHandlers(ipc, internalRequest, secureStorage);
     registerChannelHandlers(ipc, internalRequest);
-    registerSkillsHandlers(ipc, internalRequest);
+    registerSkillsHandlers(ipc, internalRequest, secureStorage);
     registerDeviceHandlers(ipc, internalRequest);
+    registerScheduleHandlers(ipc, internalRequest, () => backendRegistry.getCurrentEngine()?.name ?? null);
     registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog);
-    registerTtsHandlers(ipc, internalRequest);
-    registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog);
+    registerTtsHandlers(ipc, internalRequest, secureStorage, registerLocalVoiceHandlers(ipc, windowManager, debugLog));
+    registerVoiceHandlers(ipc, secureStorage, windowManager, debugLog, dramEngine);
 }
 
 

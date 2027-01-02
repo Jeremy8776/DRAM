@@ -5,6 +5,7 @@
 
 import { showToast } from '../../../components/dialog.js';
 import { state } from '../../../modules/state.js';
+import { withPicker } from '../../../modules/canvas-picker.js';
 
 const CHAT_CANVAS_FILE_KEY = '__canvas_chat_output__';
 const CHAT_CANVAS_FILE_LABEL = 'Chat Canvas Output';
@@ -92,7 +93,6 @@ const LANGUAGE_BY_EXTENSION = {
     '.txt': 'text'
 };
 const KNOWN_CANVAS_ASSET_MAP = Object.freeze({
-    'wizard-logic.impl.js': 'modules/wizard-logic.js',
     'elements.js': 'modules/elements.js',
     'renderer.js': 'modules/renderer.js',
     'errors.js': 'modules/errors.js',
@@ -102,7 +102,6 @@ const KNOWN_CANVAS_ASSET_MAP = Object.freeze({
     'model-capabilities.js': 'modules/model-capabilities.js',
     'chat-handler.js': 'modules/chat-handler.js',
     'logger.js': 'modules/logger.js',
-    'wizard.js': 'modules/wizard.js',
     'dialog.js': 'components/dialog.js'
 });
 const WINDOWS_RESERVED_NAMES = new Set([
@@ -150,7 +149,6 @@ export const canvasState = {
     maxReconnectAttempts: 5,
     loadAttempts: 0,
     maxLoadAttempts: 8,
-    width: 50, // percentage
     workspacePath: null,
     files: [],
     versionsByFile: {},
@@ -379,7 +377,7 @@ function buildHighlightedCodeLines(content, language = 'text') {
     const lines = String(content || '').replace(/\r\n/g, '\n').split('\n');
     return lines.map((line, idx) => {
         const highlighted = highlightCodeLine(line, normalized) || '&nbsp;';
-        return `<div class="code-line"><span class="ln">${idx + 1}</span><span class="lc">${highlighted}</span></div>`;
+        return `<div class="code-line" data-dram-line="${idx + 1}"><span class="ln">${idx + 1}</span><span class="lc">${highlighted}</span></div>`;
     }).join('');
 }
 
@@ -1119,16 +1117,31 @@ async function saveCanvasContent() {
     }
 }
 
-function gatewayOriginFromConnection(connectionUrl = 'ws://127.0.0.1:18789') {
-    const raw = String(connectionUrl || '').trim() || 'ws://127.0.0.1:18789';
-    const normalized = raw
-        .replace(/^ws:\/\//i, 'http://')
-        .replace(/^wss:\/\//i, 'https://');
-    try {
-        return new URL(normalized).origin;
-    } catch {
-        return 'http://127.0.0.1:18789';
-    }
+/**
+ * The only way to put a page in the canvas. What an agent made gets no origin, so it cannot reach DRAM.
+ * A page from the engine's own web server keeps its origin, which is not DRAM's.
+ * shortcut: agent pages cannot use localStorage. Give the canvas an address of its own to allow it.
+ */
+function showInFrame(frame, { html = null, url = 'about:blank' }) {
+    const isWebPage = html === null && /^https?:/i.test(url);
+    frame.setAttribute('sandbox', `allow-scripts allow-forms allow-modals${isWebPage ? ' allow-same-origin' : ''}`);
+    if (html === null) frame.removeAttribute('srcdoc');
+    frame.src = url;
+    if (html !== null) frame.srcdoc = withPicker(html);
+    // Only here can the user point at a place (components/canvas-notes.ts).
+    window.dispatchEvent(new CustomEvent('dram:canvas:shown', { detail: html !== null }));
+}
+
+/** What the user looks at, for a note about it. */
+export function shownInCanvas() {
+    const selected = getSelectedVersionRecord();
+    if (!selected || !canvasState.localContentDocument) return null;
+    const { fileEntry, version } = selected;
+    return {
+        file: fileEntry.isVirtual ? null : (fileEntry.relativePath || fileEntry.path),
+        isCode: canvasState.currentRenderMode === 'code',
+        isOld: version !== getVersionList(fileEntry.key).at(-1)
+    };
 }
 
 function revokeLocalCanvasUrl() {
@@ -1273,8 +1286,7 @@ function renderLocalHtmlToFrameDocument(content) {
     canvasState.isLoaded = true;
     canvasState.loadAttempts = 0;
     canvasState.runtimeMode = 'local';
-    frame.src = 'about:blank';
-    frame.srcdoc = html;
+    showInFrame(frame, { html });
     renderCanvasControlState();
 
     return true;
@@ -1296,7 +1308,6 @@ export function initCanvas() {
 
     setupCanvasListeners();
     bindCanvasSessionSync();
-    setupResizeHandle();
     renderWorkspacePath();
     renderFileList();
     renderVersionList();
@@ -1432,73 +1443,6 @@ function setupCanvasListeners() {
     window.addEventListener('message', handleCanvasMessage);
 }
 
-function setupResizeHandle() {
-    const handle = document.getElementById('canvas-resize-handle');
-    const panel = document.getElementById('canvas-panel');
-
-    if (!handle || !panel) return;
-
-    let pointerId = null;
-    let startX = 0;
-    let startWidth = 0;
-    const minWidthPx = 320;
-    const defaultWidthPercent = 48;
-
-    const finishResize = () => {
-        if (pointerId === null) return;
-        pointerId = null;
-        handle.classList.remove('dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-    };
-
-    handle.style.touchAction = 'none';
-
-    handle.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
-        if (panel.classList.contains('collapsed')) return;
-
-        pointerId = event.pointerId;
-        startX = event.clientX;
-        startWidth = panel.getBoundingClientRect().width;
-        handle.classList.add('dragging');
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-        handle.setPointerCapture?.(event.pointerId);
-        event.preventDefault();
-    });
-
-    document.addEventListener('pointermove', (event) => {
-        if (pointerId === null || event.pointerId !== pointerId) return;
-
-        const containerWidth = panel.parentElement?.offsetWidth || 0;
-        if (!containerWidth) return;
-
-        const deltaX = startX - event.clientX;
-        const maxWidthPx = Math.max(minWidthPx + 40, Math.floor(containerWidth * 0.82));
-        const nextWidthPx = Math.max(minWidthPx, Math.min(maxWidthPx, startWidth + deltaX));
-        const nextPercent = (nextWidthPx / containerWidth) * 100;
-
-        canvasState.width = Math.max(28, Math.min(78, nextPercent));
-        panel.style.width = `${canvasState.width}%`;
-    });
-
-    document.addEventListener('pointerup', (event) => {
-        if (pointerId === null || event.pointerId !== pointerId) return;
-        finishResize();
-    });
-
-    document.addEventListener('pointercancel', finishResize);
-    window.addEventListener('blur', finishResize);
-
-    handle.addEventListener('dblclick', (event) => {
-        if (panel.classList.contains('collapsed')) return;
-        canvasState.width = defaultWidthPercent;
-        panel.style.width = `${defaultWidthPercent}%`;
-        event.preventDefault();
-    });
-}
-
 async function checkCanvasAvailability() {
     try {
         const health = await window.dram.util.getHealth();
@@ -1526,15 +1470,12 @@ export function toggleCanvas() {
 
 export function openCanvas() {
     console.log('[Canvas] Opening side panel');
+    window.dispatchEvent(new CustomEvent('dram:canvas:opened'));
     const panel = document.getElementById('canvas-panel');
     const toggleBtn = document.getElementById('btn-canvas-toggle');
 
     if (panel) {
         panel.classList.remove('collapsed');
-
-        if (canvasState.width && canvasState.width !== 50) {
-            panel.style.width = `${canvasState.width}%`;
-        }
 
         canvasState.isOpen = true;
         renderUploadHistory();
@@ -1555,7 +1496,6 @@ export function closeCanvas() {
 
     if (panel) {
         panel.classList.add('collapsed');
-        panel.style.width = '';
         canvasState.isOpen = false;
         renderCanvasControlState();
 
@@ -1569,31 +1509,30 @@ async function loadCanvas() {
     if (!frame) return;
 
     try {
-        const connection = await window.dram.gateway.getConnection();
-        const gatewayOrigin = gatewayOriginFromConnection(connection?.url);
         const status = await window.dram.canvas.getStatus().catch(() => null);
-        const canvasUrl = status?.url || `${gatewayOrigin}/__openclaw__/canvas/`;
+        const canvasUrl = status?.url || null;
         canvasState.remoteUrl = canvasUrl;
         canvasState.remoteAvailable = Boolean(status?.available);
         if (typeof status?.a2uiPushJsonlSupported === 'boolean') {
             canvasState.remoteA2uiPushSupported = status.a2uiPushJsonlSupported;
         }
         renderCanvasControlState();
-        if (!status?.available) {
+        // This engine has no page of its own. The canvas still shows what is in the chat.
+        if (!canvasUrl) return;
+        if (!status.available) {
             console.warn('[Canvas] Probe unavailable, attempting direct load:', canvasUrl, 'status:', status?.status);
         }
         canvasState.url = canvasUrl;
         canvasState.runtimeMode = 'idle';
 
-        frame.removeAttribute('srcdoc');
-        frame.src = canvasUrl;
+        showInFrame(frame, { url: canvasUrl });
 
         frame.onload = () => {
             canvasState.isLoaded = true;
             canvasState.loadAttempts = 0;
             canvasState.runtimeMode = 'remote';
             renderCanvasControlState();
-            connectCanvasWebSocket(gatewayOrigin);
+            connectCanvasWebSocket(status.newsUrl);
         };
 
         frame.onerror = (loadErr) => {
@@ -1647,23 +1586,20 @@ export function reloadCanvas() {
     if (frame) {
         if (canvasState.localContentDocument) {
             canvasState.runtimeMode = 'local';
-            frame.src = 'about:blank';
-            frame.srcdoc = canvasState.localContentDocument;
+            showInFrame(frame, { html: canvasState.localContentDocument });
             renderCanvasControlState();
             return;
         }
         if (canvasState.localContentUrl) {
             canvasState.runtimeMode = 'local';
-            frame.removeAttribute('srcdoc');
-            frame.src = canvasState.localContentUrl;
+            showInFrame(frame, { url: canvasState.localContentUrl });
             renderCanvasControlState();
             return;
         }
         canvasState.isLoaded = false;
         canvasState.runtimeMode = 'idle';
         renderCanvasControlState();
-        frame.removeAttribute('srcdoc');
-        frame.src = 'about:blank';
+        showInFrame(frame, { url: 'about:blank' });
         setTimeout(() => { void loadCanvas(); }, 100);
     }
 }
@@ -1737,7 +1673,7 @@ function openCanvasInBrowser() {
     showToast({ message: 'Opened gateway canvas in browser', type: 'success' });
 }
 
-function connectCanvasWebSocket(gatewayUrl) {
+function connectCanvasWebSocket(wsUrl) {
     try {
         if (canvasState.ws) {
             try {
@@ -1749,8 +1685,6 @@ function connectCanvasWebSocket(gatewayUrl) {
         }
         canvasState.wsConnected = false;
         renderCanvasControlState();
-
-        const wsUrl = gatewayUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/__openclaw__/ws';
 
         const ws = new WebSocket(wsUrl);
 
@@ -1774,7 +1708,7 @@ function connectCanvasWebSocket(gatewayUrl) {
 
             if (canvasState.reconnectAttempts < canvasState.maxReconnectAttempts) {
                 canvasState.reconnectAttempts++;
-                setTimeout(() => connectCanvasWebSocket(gatewayUrl), 3000 * canvasState.reconnectAttempts);
+                setTimeout(() => connectCanvasWebSocket(wsUrl), 3000 * canvasState.reconnectAttempts);
             }
         };
 
@@ -1878,8 +1812,7 @@ export async function clearCanvas() {
 
     const frame = document.getElementById('canvas-frame');
     if (frame) {
-        frame.removeAttribute('srcdoc');
-        frame.src = 'about:blank';
+        showInFrame(frame, { url: 'about:blank' });
     }
 
     const panel = document.getElementById('canvas-panel');

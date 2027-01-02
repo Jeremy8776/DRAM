@@ -37,6 +37,7 @@ coverage/
 
 # Generated Resources
 resources/engine/
+resources/engine.broken*/
 
 .reference/
 
@@ -55,3 +56,6 @@ Microsoft/
 openclaw_help.txt
 gateway_help.txt
 help_gateway.txt
+
+# Local memory snapshots
+memory/

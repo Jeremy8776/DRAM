@@ -21,70 +21,71 @@ export function showNoteDialog({
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-surface, #1a1a2e);
-                border: 1px solid var(--border, #333);
-                border-radius: 8px;
-                padding: 28px 32px;
+                background: var(--bg-elevated);
+                border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+                border-radius: calc(6px * var(--corner-scale));
+                padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
                     display: flex;
                     align-items: center;
-                    gap: 12px;
-                    margin-bottom: 16px;
+                    gap: 10px;
+                    margin-bottom: 12px;
                 ">
                     <div class="dialog-icon" style="
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 50%;
-                        background: #3b82f620;
-                        border: 1px solid #3b82f640;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        background: color-mix(in srgb, var(--accent) 10%, transparent);
+                        border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 12px;
-                        color: #3b82f6;
+                        font-size: calc(12px * var(--text-scale));
+                        color: var(--accent);
+                        font-weight: 700;
                         letter-spacing: 0.08em;
                     ">INFO</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 18px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
 
-                <div class="dialog-body" style="margin-bottom: 24px;">
+                <div class="dialog-body" style="margin-bottom: 18px;">
                     <p style="
                         margin: 0;
-                        font-size: 13px;
+                        font-size: calc(13px * var(--text-scale));
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         white-space: pre-wrap;
                     ">${escapeHtml(message)}</p>
                 </div>
 
                 <div class="dialog-footer" style="
                     display: flex;
-                    gap: 12px;
+                    gap: 8px;
                     justify-content: flex-end;
                 ">
                     <button class="dialog-btn dialog-btn-confirm" style="
-                        padding: 10px 20px;
-                        border: none;
-                        background: #3b82f6;
-                        color: white;
-                        border-radius: 6px;
-                        font-size: 13px;
+                        padding: 8px 14px;
+                        border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+                        background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
+                        color: var(--text-primary);
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
-                        box-shadow: 0 2px 8px #3b82f640;
+                        box-shadow: none;
                     ">${escapeHtml(confirmText)}</button>
                 </div>
             </div>
@@ -127,6 +128,7 @@ export function showNoteDialog({
  * @param {string} options.initialValue
  * @param {string} options.confirmText
  * @param {string} options.cancelText
+ * @param {boolean} options.isSecret Hides what is typed.
  * @returns {Promise<string|null>}
  */
 export function showTextPrompt({
@@ -135,7 +137,8 @@ export function showTextPrompt({
     placeholder = '',
     initialValue = '',
     confirmText = 'Continue',
-    cancelText = 'Cancel'
+    cancelText = 'Cancel',
+    isSecret = false
 } = {}) {
     return new Promise((resolve) => {
         closeDialog();
@@ -144,39 +147,40 @@ export function showTextPrompt({
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-surface, #1a1a2e);
-                border: 1px solid var(--border, #333);
-                border-radius: 8px;
-                padding: 28px 32px;
+                background: var(--bg-elevated);
+                border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+                border-radius: calc(6px * var(--corner-scale));
+                padding: 22px 24px;
                 max-width: 520px;
                 width: 90%;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
                     display: flex;
                     align-items: center;
-                    gap: 12px;
-                    margin-bottom: 16px;
+                    gap: 10px;
+                    margin-bottom: 12px;
                 ">
                     <div class="dialog-icon" style="
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 50%;
-                        background: #8b5cf620;
-                        border: 1px solid #8b5cf640;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        background: var(--accent-subtle);
+                        border: 1px solid var(--accent-border);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 12px;
-                        color: #8b5cf6;
+                        font-size: calc(12px * var(--text-scale));
+                        color: var(--accent-text);
+                        font-weight: 700;
                         letter-spacing: 0.08em;
                     ">ASK</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 18px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
@@ -184,12 +188,12 @@ export function showTextPrompt({
                 <div class="dialog-body" style="margin-bottom: 20px;">
                     <p style="
                         margin: 0 0 12px 0;
-                        font-size: 13px;
+                        font-size: calc(13px * var(--text-scale));
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         white-space: pre-wrap;
                     ">${escapeHtml(message)}</p>
-                    <input class="mono-input" type="text" id="prompt-input" placeholder="${escapeHtml(placeholder)}" style="
+                    <input class="mono-input" type="${isSecret ? 'password' : 'text'}" autocomplete="off" id="prompt-input" aria-label="${escapeHtml(title)}" placeholder="${escapeHtml(placeholder)}" style="
                         width: 100%;
                         box-sizing: border-box;
                     ">
@@ -197,32 +201,32 @@ export function showTextPrompt({
 
                 <div class="dialog-footer" style="
                     display: flex;
-                    gap: 12px;
+                    gap: 8px;
                     justify-content: flex-end;
                 ">
                     <button class="dialog-btn dialog-btn-cancel" style="
-                        padding: 10px 20px;
-                        border: 1px solid var(--border, #333);
+                        padding: 8px 14px;
+                        border: 1px solid var(--border);
                         background: transparent;
-                        color: var(--text-secondary, #888);
-                        border-radius: 6px;
-                        font-size: 13px;
+                        color: var(--text-secondary);
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
                     ">${escapeHtml(cancelText)}</button>
                     <button class="dialog-btn dialog-btn-confirm" style="
-                        padding: 10px 20px;
-                        border: none;
-                        background: #8b5cf6;
-                        color: white;
-                        border-radius: 6px;
-                        font-size: 13px;
+                        padding: 8px 14px;
+                        border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+                        background: color-mix(in srgb, var(--accent) 22%, var(--bg-elevated));
+                        color: var(--text-primary);
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
-                        box-shadow: 0 2px 8px #8b5cf640;
+                        box-shadow: none;
                     ">${escapeHtml(confirmText)}</button>
                 </div>
             </div>

@@ -1,0 +1,87 @@
+/* A panel of the user beside the chat (components/panel-place.ts). Its frame comes from canvas.css and changes-panel.css. */
+
+.panel-place:not(.collapsed) {
+    width: 38%;
+    min-width: 320px;
+}
+
+/* Over the edge of the panel. Without an open panel, or where it lies over the chat, there is nothing to drag. */
+.panel-resize {
+    z-index: 21;
+}
+
+.panel-resize:not(:has(~ .changes-panel:not(.collapsed))) {
+    display: none;
+}
+
+/* The pointer stays with the handle, also over the page of a panel. */
+.panel-resize.dragging ~ .panel-place .panel-page {
+    pointer-events: none;
+}
+
+@media (min-width: 901px) {
+    /* The width that the user chose, for as far as the chat keeps some room. */
+    .own-panel-width .changes-panel:not(.collapsed) {
+        width: var(--panel-width);
+        min-width: 320px;
+        max-width: calc(100% - 320px);
+    }
+}
+
+@media (max-width: 900px) {
+    .panel-resize {
+        display: none;
+    }
+}
+
+.panel-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.panel-page {
+    flex: 1;
+    min-height: 0;
+    border: 0;
+}
+
+.panel-page:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.panel-status {
+    margin: 0;
+    padding: var(--space-2) var(--chat-gutter);
+    font-size: calc(12px * var(--text-scale));
+    line-height: 1.5;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.panel-status:empty {
+    display: none;
+}
+
+.panel-question {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: var(--space-5) var(--chat-gutter);
+}
+
+.panel-question :is(h3, p, ul) {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.panel-powers {
+    padding-left: 20px;
+    font-size: calc(14px * var(--text-scale));
+    line-height: 1.6;
+    color: var(--text-primary);
+}

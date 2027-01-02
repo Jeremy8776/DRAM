@@ -26,28 +26,28 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    font-size: 0.8rem;
+    font-size: calc(0.8rem * var(--text-scale));
     flex-shrink: 0;
 }
 
 .health-icon.pass {
-    background: rgba(16, 185, 129, 0.15);
+    background: color-mix(in srgb, var(--color-success) 15%, transparent);
     color: var(--success);
 }
 
 .health-icon.warn {
-    background: rgba(245, 158, 11, 0.15);
+    background: color-mix(in srgb, var(--color-warning) 15%, transparent);
     color: var(--warning);
 }
 
 .health-icon.fail {
-    background: rgba(239, 68, 68, 0.15);
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
     color: var(--danger);
 }
 
 .health-icon.unknown {
     background: var(--bg-hover);
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .health-info {
@@ -57,13 +57,13 @@
 
 .health-name {
     font-weight: 500;
-    color: var(--text);
-    font-size: 0.9rem;
+    color: var(--text-primary);
+    font-size: calc(0.9rem * var(--text-scale));
 }
 
 .health-message {
-    font-size: 0.8rem;
-    color: var(--text-muted);
+    font-size: calc(0.8rem * var(--text-scale));
+    color: var(--text-secondary);
     margin-top: 2px;
 }
 

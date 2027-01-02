@@ -9,10 +9,6 @@ export function refreshElements() {
     elements.currentModel = document.getElementById('current-model');
 
     // Core Chat Elements
-    elements.connectionPanel = document.getElementById('connection-panel');
-    elements.connectionForm = document.getElementById('connection-form'); // Note: This might be missing if I replaced with a simple div
-    elements.gatewayUrl = document.getElementById('gateway-url');
-    elements.gatewayToken = document.getElementById('gateway-token');
     // elements.saveCredentials = document.getElementById('save-credentials'); // Removed from UI
     elements.connectionStatus = document.getElementById('status-indicator'); // matched with index.html
     elements.messages = document.getElementById('message-container'); // matched with index.html
@@ -34,17 +30,6 @@ export function refreshElements() {
     elements.viewChatContainer = document.getElementById('chat-view');
     elements.toolNavItems = document.querySelectorAll('.tool-nav .nav-item');
     elements.btnSettings = document.getElementById('btn-show-settings');
-    // Memory Editor View (DAM Style)
-    elements.viewMemory = document.getElementById('memory-view');
-    elements.memoryAssetList = document.getElementById('memory-asset-list');
-    elements.editorMemory = document.getElementById('editor-memory');
-    elements.btnSaveMemory = document.getElementById('btn-save-memory');
-    elements.btnReloadMemory = document.getElementById('btn-reload-memory');
-    elements.editorFileIcon = document.getElementById('editor-file-icon');
-    elements.editorFileName = document.getElementById('editor-file-name');
-    elements.editorFileDesc = document.getElementById('editor-file-desc');
-    elements.displayWorkspacePath = document.getElementById('display-workspace-path');
-
     // Dashboard UI
     elements.viewSettings = document.getElementById('settings-view');
     elements.btnCloseSettings = document.getElementById('btn-close-settings');
@@ -58,7 +43,7 @@ export function refreshElements() {
     elements.settingSessionKey = document.getElementById('setting-session-key');
     elements.settingModel = document.getElementById('setting-model');
     elements.settingTemp = document.getElementById('setting-temp');
-    elements.settingThink = document.getElementById('setting-think');
+    elements.settingThink = document.getElementById('chat-thinking-select') || document.getElementById('setting-think');
 
     // API Vault
     elements.settingKeyAnthropic = document.getElementById('setting-key-anthropic');
@@ -66,17 +51,18 @@ export function refreshElements() {
     elements.settingKeyGoogle = document.getElementById('setting-key-google');
     elements.settingKeyGroq = document.getElementById('setting-key-groq');
     elements.settingOllamaHost = document.getElementById('setting-ollama-host');
+    elements.settingKeyOllama = document.getElementById('setting-key-ollama');
 
     elements.settingWebTools = document.getElementById('setting-web-tools');
     elements.settingWebHeadless = document.getElementById('setting-web-headless');
-    elements.settingGatewayUrl = document.getElementById('setting-gateway-url-dash');
-    elements.settingGatewayToken = document.getElementById('setting-gateway-token-dash');
     elements.settingAutoConnect = document.getElementById('setting-autoconnect');
-    elements.settingDaemonActive = document.getElementById('setting-daemon-active');
     elements.settingTray = document.getElementById('setting-tray');
     elements.settingAdvancedMode = document.getElementById('setting-advanced-mode');
     elements.settingHaptics = document.getElementById('setting-haptics');
     elements.settingDmPolicy = document.getElementById('setting-dm-policy');
+    elements.settingWebSearchProvider = document.getElementById('setting-web-search-provider');
+    elements.settingWhatsappOutboundEnabled = document.getElementById('setting-whatsapp-outbound-enabled');
+    elements.settingDeviceAccessPolicy = document.getElementById('setting-device-access-policy');
 
     // Actions & Status
     elements.btnRotateToken = document.getElementById('btn-rotate-token');
@@ -85,8 +71,6 @@ export function refreshElements() {
     elements.encryptionStatus = document.getElementById('encryption-status');
     elements.appVersion = document.getElementById('app-version');
 
-    // Add btn-connect since it's used in socket.js/settings.js
-    elements.btnConnect = document.getElementById('btn-connect');
 
     // ===== New Settings Tabs Elements =====
 
@@ -101,9 +85,6 @@ export function refreshElements() {
     // Devices Tab
     elements.deviceRegistry = document.getElementById('device-registry');
 
-    // Cron Tab
-    elements.cronRegistry = document.getElementById('cron-registry');
-
     // Logs Tab
     elements.btnStartLogs = document.getElementById('btn-start-logs');
     elements.btnStopLogs = document.getElementById('btn-stop-logs');
@@ -111,17 +92,9 @@ export function refreshElements() {
     elements.logOutput = document.getElementById('log-output');
     elements.logStatus = document.getElementById('log-status');
 
-    // Memory Tab
-    elements.memorySearchInput = document.getElementById('memory-search-input');
-    elements.btnSearchMemory = document.getElementById('btn-search-memory');
-    elements.memoryResults = document.getElementById('memory-results');
-
     // Health Tab
     elements.healthDiagnosticsContainer = document.getElementById('health-diagnostics-container');
     elements.btnRunDoctor = document.getElementById('btn-run-doctor');
-
-    // Daemon Tab
-    elements.daemonStatusContainer = document.getElementById('daemon-status-container');
 
     // Wizard
     elements.setupScreen = document.getElementById('setup-screen');
@@ -151,7 +124,6 @@ export function refreshElements() {
     elements.btnCanvasToggle = document.getElementById('btn-canvas-toggle');
     elements.btnCanvasClose = document.getElementById('btn-canvas-close');
     elements.btnCanvasPopout = document.getElementById('btn-canvas-popout');
-    elements.canvasResizeHandle = document.getElementById('canvas-resize-handle');
     elements.inputZone = document.querySelector('.input-zone');
 
     // Usage View

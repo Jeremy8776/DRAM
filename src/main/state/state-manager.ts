@@ -3,6 +3,7 @@
  * The single source of truth for persistent application state.
  */
 import { EventEmitter } from 'events';
+import { withoutKeys } from '../../shared/saved-keys.js';
 
 export class StateManager extends EventEmitter {
     [key: string]: any;
@@ -13,6 +14,8 @@ export class StateManager extends EventEmitter {
         this.windowManager = windowManager;
         this.state = {};
         this.initialized = false;
+        /** True when nothing was saved before this start. */
+        this.isNew = false;
     }
 
     /**
@@ -25,6 +28,7 @@ export class StateManager extends EventEmitter {
             // Load all settings from secure storage
             const allSettings = await this.secureStorage.getDataSnapshot();
             this.state = { ...allSettings };
+            this.isNew = Object.keys(this.state).length === 0;
 
             this.initialized = true;
             console.log('[StateManager] Initialized with', Object.keys(this.state).length, 'keys');
@@ -137,13 +141,13 @@ export class StateManager extends EventEmitter {
     }
 
     /**
-     * Broadcast change to renderer
+     * Broadcast change to renderer, with a mark in place of each key
      * @param {string} key 
      * @param {*} value 
      */
     broadcastChange(key, value) {
         if (this.windowManager) {
-            this.windowManager.sendToRenderer('state:changed', { key, value });
+            this.windowManager.sendToRenderer('state:changed', { key, value: withoutKeys(value, key) });
         }
     }
 

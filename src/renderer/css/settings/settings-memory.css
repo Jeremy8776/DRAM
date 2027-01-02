@@ -19,15 +19,15 @@
 }
 
 .stat-value {
-    font-size: 1.5rem;
+    font-size: calc(1.5rem * var(--text-scale));
     font-weight: 600;
-    color: var(--primary);
+    color: var(--accent);
     font-family: var(--font-mono);
 }
 
 .stat-label {
-    font-size: 0.75rem;
-    color: var(--text-muted);
+    font-size: calc(0.75rem * var(--text-scale));
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-top: var(--space-1);
@@ -58,13 +58,13 @@
 }
 
 .memory-result-item:hover {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: color-mix(in srgb, var(--line) 8%, transparent);
     background: var(--bg-elevated);
 }
 
 .memory-result-content {
-    font-size: 0.85rem;
-    color: var(--text);
+    font-size: calc(0.85rem * var(--text-scale));
+    color: var(--text-primary);
     line-height: 1.5;
     margin-bottom: var(--space-2);
 }
@@ -72,12 +72,12 @@
 .memory-result-meta {
     display: flex;
     justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--text-muted);
+    font-size: calc(0.75rem * var(--text-scale));
+    color: var(--text-secondary);
 }
 
 .memory-score {
-    color: var(--primary);
+    color: var(--accent);
     font-family: var(--font-mono);
 }
 
@@ -98,14 +98,14 @@
 }
 
 .status-label {
-    font-size: 10px;
+    font-size: calc(10px * var(--text-scale));
     color: var(--text-tertiary);
     text-transform: uppercase;
     letter-spacing: 0.2em;
 }
 
 .status-value {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale));
     font-weight: 600;
     color: var(--text-primary);
     font-family: var(--font-mono);

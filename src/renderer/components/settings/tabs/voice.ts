@@ -2,10 +2,20 @@
  * Voice & Audio Settings Tab
  * Enhanced with provider-specific options and validation feedback
  */
+import { DEFAULT_LOCAL_VOICE, localVoices } from '../../../../shared/local-voices.js';
 import { renderSelect, renderSection, renderSwitch, renderInput } from '../../../modules/ui-components.js';
 
 export function renderVoiceTab() {
     const sttContent = `
+        ${renderSelect({
+        id: 'setting-audio-input',
+        label: 'Microphone Input',
+        description: 'Select the input device used for Voice Mode.',
+        options: [
+            { value: '', text: 'Default System Device' }
+        ],
+        value: ''
+    })}
         ${renderSelect({
         id: 'setting-stt-provider',
         label: 'Speech Recognition (STT)',
@@ -52,12 +62,33 @@ export function renderVoiceTab() {
         label: 'Voice Generation (TTS)',
         description: 'Engine for generating spoken responses.',
         options: [
-            { value: 'edge', text: 'Microsoft Edge (Free / Fastest)' },
+            { value: 'local', text: 'DRAM (Ten natural voices, offline, any agent)' },
+            { value: 'computer', text: 'This computer (Offline, any agent)' },
+            { value: 'edge', text: 'Microsoft Edge (Free, where the agent has it)' },
             { value: 'elevenlabs', text: 'ElevenLabs (Ultra-Realistic, API Key Required)' },
             { value: 'openai', text: 'OpenAI (Nova / Shimmer / Alloy)' }
         ],
         value: 'edge'
     })}
+        <div id="tts-local-options" class="provider-specific-options hidden">
+            ${renderSelect({
+        id: 'setting-tts-voice-local',
+        label: 'Voice',
+        description: 'Once they are downloaded, you hear each voice when you choose it.',
+        options: localVoices.map(({ id, name }) => ({ value: id, text: name })),
+        value: DEFAULT_LOCAL_VOICE
+    })}
+            <div class="settings-control">
+                <div class="control-label">
+                    <span class="label-text">Voice files</span>
+                    <span class="label-description" id="local-voice-text" role="status"></span>
+                </div>
+                <div class="input-group">
+                    <button class="tactile-btn sm secondary hidden" id="btn-local-voice-listen">Listen</button>
+                    <button class="tactile-btn sm" id="btn-local-voice">Download</button>
+                </div>
+            </div>
+        </div>
         <div id="tts-voice-options">
             ${renderSelect({
         id: 'setting-tts-voice-edge',
@@ -113,7 +144,7 @@ export function renderVoiceTab() {
         ${renderSwitch({
         id: 'setting-tts-enabled',
         label: 'Auto-Spoken Responses',
-        description: 'Automatically speak incoming messages in Voice Mode.',
+        description: 'Automatically speak incoming messages in Voice Mode. Speak to interrupt a reply. This does not work with the voice of this computer.',
         checked: true
     })}
         <div id="tts-status" class="setting-status-indicator"></div>
@@ -131,7 +162,7 @@ export function renderVoiceTab() {
         title: 'Neural Voice',
         subtitle: 'Configure synthesized speech and vocal identity.',
         content: ttsContent,
-        infoTooltip: 'Text-to-Speech converts AI responses to spoken audio. Edge is free and fast, ElevenLabs offers the most realistic voices, OpenAI provides consistent quality.'
+        infoTooltip: 'Text-to-Speech converts AI responses to spoken audio. DRAM has ten voices of its own that need no key. ElevenLabs offers the most realistic voices, OpenAI provides consistent quality.'
     })}
         </div>
     `;
@@ -162,6 +193,7 @@ export function updateVoiceProviderUI() {
     const ttsElevenlabsOptions = document.getElementById('tts-elevenlabs-options');
     const ttsOpenaiOptions = document.getElementById('tts-openai-options');
 
+    document.getElementById('tts-local-options')?.classList.toggle('hidden', ttsProvider !== 'local');
     if (ttsVoiceOptions) ttsVoiceOptions.classList.add('hidden');
     if (ttsElevenlabsOptions) ttsElevenlabsOptions.classList.add('hidden');
     if (ttsOpenaiOptions) ttsOpenaiOptions.classList.add('hidden');
@@ -214,6 +246,8 @@ export function showSettingStatus(elementId, message, type = 'success') {
 export function getCurrentTTSVoice() {
     const provider = document.getElementById('setting-tts-provider')?.value || 'edge';
 
+    if (provider === 'local') return localVoices.find(({ id }) => id === document.getElementById('setting-tts-voice-local')?.value)?.name || localVoices[0].name;
+    if (provider === 'computer') return 'the voice of your system';
     if (provider === 'elevenlabs') {
         const voiceSelect = document.getElementById('setting-tts-voice-elevenlabs');
         const selectedVoice = voiceSelect?.value || '21m00Tcm4TlvDq8ikWAM';

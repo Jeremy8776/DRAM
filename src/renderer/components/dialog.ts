@@ -33,96 +33,103 @@ export function showConfirmDialog({
         const overlay = createDialogOverlay();
 
         const typeConfig = {
-            warning: { icon: '!', color: '#f59e0b', border: '#f59e0b' },
-            danger: { icon: 'X', color: '#ef4444', border: '#ef4444' },
-            info: { icon: 'INFO', color: '#3b82f6', border: '#3b82f6' },
-            confirm: { icon: '?', color: '#8b5cf6', border: '#8b5cf6' }
+            warning: { icon: '!', color: 'var(--accent-text)', border: 'var(--accent-border)' },
+            danger: { icon: '!', color: 'var(--accent-text)', border: 'var(--accent-border)' },
+            info: { icon: 'i', color: 'var(--accent)', border: 'var(--accent-border)' },
+            confirm: { icon: '?', color: 'var(--accent)', border: 'var(--accent-border)' }
         };
         const config = typeConfig[type] || typeConfig.confirm;
 
         overlay.innerHTML = `
             <div class="dialog-box" style="
-                background: var(--bg-surface, #1a1a2e);
+                background: var(--bg-elevated);
                 border: 1px solid ${config.border};
-                border-radius: 8px;
-                padding: 28px 32px;
+                border-radius: calc(6px * var(--corner-scale));
+                padding: 22px 24px;
                 max-width: 420px;
                 width: 90%;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+                box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 36%, transparent);
                 animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             ">
                 <div class="dialog-header" style="
                     display: flex;
                     align-items: center;
-                    gap: 12px;
-                    margin-bottom: 16px;
+                    gap: 10px;
+                    margin-bottom: 12px;
                 ">
                     <div class="dialog-icon" style="
-                        width: 40px;
-                        height: 40px;
-                        border-radius: 50%;
-                        background: ${config.color}20;
-                        border: 1px solid ${config.color}40;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: calc(4px * var(--corner-scale));
+                        background: color-mix(in srgb, ${config.color} 10%, transparent);
+                        border: 1px solid color-mix(in srgb, ${config.color} 28%, transparent);
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 20px;
+                        font-size: calc(12px * var(--text-scale));
+                        font-weight: 700;
                         color: ${config.color};
+                        letter-spacing: 0.05em;
                     ">${config.icon}</div>
                     <h3 style="
                         margin: 0;
-                        font-size: 18px;
+                        font-size: calc(16px * var(--text-scale));
                         font-weight: 600;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
                         letter-spacing: 0.02em;
                     ">${escapeHtml(title)}</h3>
                 </div>
                 
                 <div class="dialog-body" style="
-                    margin-bottom: 24px;
+                    margin-bottom: 18px;
                 ">
                     <p style="
                         margin: 0 0 8px 0;
-                        font-size: 14px;
+                        font-size: calc(14px * var(--text-scale));
                         line-height: 1.6;
-                        color: var(--text-primary, #e0e0e0);
+                        color: var(--text-primary);
+                        overflow-wrap: anywhere;
                     ">${escapeHtml(message)}</p>
                     ${detail ? `<p style="
                         margin: 0;
-                        font-size: 12px;
+                        font-size: calc(12px * var(--text-scale));
                         line-height: 1.5;
-                        color: var(--text-secondary, #888);
+                        color: var(--text-secondary);
+                        white-space: pre-wrap;
+                        overflow-wrap: anywhere;
+                        max-height: 40vh;
+                        overflow-y: auto;
                     ">${escapeHtml(detail)}</p>` : ''}
                 </div>
                 
                 <div class="dialog-footer" style="
                     display: flex;
-                    gap: 12px;
+                    gap: 8px;
                     justify-content: flex-end;
                 ">
                     <button class="dialog-btn dialog-btn-cancel" style="
-                        padding: 10px 20px;
-                        border: 1px solid var(--border, #333);
+                        padding: 8px 14px;
+                        border: 1px solid var(--border);
                         background: transparent;
-                        color: var(--text-secondary, #888);
-                        border-radius: 6px;
-                        font-size: 13px;
+                        color: var(--text-secondary);
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
                     ">${escapeHtml(cancelText)}</button>
                     <button class="dialog-btn dialog-btn-confirm" style="
-                        padding: 10px 20px;
-                        border: none;
-                        background: ${config.color};
-                        color: white;
-                        border-radius: 6px;
-                        font-size: 13px;
+                        padding: 8px 14px;
+                        border: 1px solid color-mix(in srgb, ${config.color} 60%, transparent);
+                        background: color-mix(in srgb, ${config.color} 22%, var(--bg-elevated));
+                        color: var(--text-primary);
+                        border-radius: calc(4px * var(--corner-scale));
+                        font-size: calc(12px * var(--text-scale));
                         font-weight: 500;
                         cursor: pointer;
                         transition: all 0.15s ease;
                         font-family: inherit;
-                        box-shadow: 0 2px 8px ${config.color}40;
+                        box-shadow: none;
                     ">${escapeHtml(confirmText)}</button>
                 </div>
             </div>
@@ -139,8 +146,8 @@ export function showConfirmDialog({
         });
 
         confirmBtn.addEventListener('click', () => {
-            closeDialog();
             resolve(true);
+            closeDialog();
         });
 
         overlay.addEventListener('click', (e) => {
@@ -158,7 +165,7 @@ export function showConfirmDialog({
         };
         document.addEventListener('keydown', handleEscape);
 
-        setActiveDialog({ overlay, handleEscape });
+        setActiveDialog({ overlay, handleEscape, onClose: () => resolve(false) });
         document.body.appendChild(overlay);
     });
 }

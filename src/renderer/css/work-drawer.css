@@ -1,0 +1,99 @@
+/* What the agent thought and did for one reply (modules/work-drawer.ts). A box of its own above the message box. */
+
+.thinking-drawer {
+    display: flex;
+    /* When there is little room, this gives way before the chat does. */
+    flex: 0 1 auto;
+    flex-direction: column;
+    width: 100%;
+    max-width: var(--chat-width);
+    min-height: 34px;
+    margin-bottom: var(--space-2);
+    overflow: hidden;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.thinking-drawer.expanded {
+    flex-basis: 200px;
+    border-color: var(--accent);
+}
+
+.thinking-drawer.collapsed .thinking-content {
+    display: none;
+}
+
+.thinking-drawer-header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    height: 32px;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    cursor: pointer;
+    user-select: none;
+}
+
+.thinking-drawer-title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: calc(10px * var(--text-scale));
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+#thinking-status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.thinking-drawer-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+    align-items: center;
+}
+
+.toggle-thinking-btn,
+.close-thinking-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    border-radius: calc(4px * var(--corner-scale));
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.toggle-thinking-btn:hover,
+.close-thinking-btn:hover {
+    color: var(--text-primary);
+    background: var(--border-subtle);
+}
+
+.thinking-drawer.expanded .toggle-thinking-btn {
+    transform: rotate(180deg);
+}
+
+.thinking-content {
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-3);
+    overflow-y: auto;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    border-top: 1px solid var(--border-subtle);
+}

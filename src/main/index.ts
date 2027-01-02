@@ -3,7 +3,6 @@
  * Uses bundled engine from extraResources
  */
 import { app, BrowserWindow, ipcMain, Menu, protocol, shell, dialog } from 'electron';
-import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
@@ -30,16 +29,21 @@ process.on('unhandledRejection', (reason: any, promise) => {
 });
 
 import { WindowManager } from './window-manager.js';
-import { registerIpcHandlers } from './ipc-handlers.js';
+import { debugLog, registerIpcHandlers } from './ipc-handlers.js';
+import { serveApp } from './app-protocol.js';
+import { engineOrigins, fillPolicy } from './engine-pages.js';
+import { securePages } from './page-security.js';
+import { startOwnCommands } from './own-commands/start-own-commands.js';
+import { limitPanels } from './panels/panel-guests.js';
+import { startPanels } from './panels/start-panels.js';
+import { startThemes } from './themes/start-themes.js';
+import { SAFE_MODE, startYours } from './yours/start-yours.js';
 import { TrayManager } from './tray.js';
 import { SecureStorage } from './secure-storage.js';
 import { AutoUpdater } from './auto-updater.js';
 import { getStateManager } from './state/state-manager.js';
-import { setupConfigSync } from './state/config-sync.js';
-import { getDramEngine, peekDramEngine, killGatewayProcessesOnPort } from './engine/core.js';
-import { debugLog } from './ipc-handlers.js';
+import { backendRegistry } from './engine/backends/backend-registry.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
-import { getTokenManager } from './token-manager.js';
 
 // Prevent multiple instances
 const gotTheLock = app.requestSingleInstanceLock();
@@ -51,223 +55,54 @@ if (!gotTheLock) {
   let secureStorage;
   let autoUpdater;
   let trayManager;
+  let look;
+  let panels;
   let quitCleanupStarted = false;
   let processCleanupBound = false;
 
-  const forceCleanupGateway = () => {
-    try {
-      const killedPids = killGatewayProcessesOnPort(18789);
-      if (killedPids.length > 0) {
-        console.log(`[Main] Forced gateway cleanup. Killed PIDs: ${killedPids.join(', ')}`);
+  // Before the first page, or it does not count.
+  limitPanels(app);
+
+  // Windows shows notifications only for an app with a name. This one is on the shortcut that the installer makes.
+  if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.dram.desktop' : process.execPath);
+
+  const forceStopEngines = () => {
+    for (const engine of backendRegistry.getUsedEngines()) {
+      try {
+        engine.forceStop?.();
+      } catch (err) {
+        console.warn('[Main] Forced engine cleanup failed:', err.message);
       }
-    } catch (err) {
-      console.warn('[Main] Forced gateway cleanup failed:', err.message);
     }
   };
 
   async function initialize() {
     try {
-      // 1. Register Protocol
+      // 1. The address of the interface, and the limits of every page
       const rendererDir = path.resolve(__dirname, '../renderer');
       const appRootDir = path.resolve(__dirname, '../..');
-      const sharedResourcesDir = path.resolve(appRootDir, 'resources');
-
-      protocol.handle('dram', async (request) => {
-        let urlPath = request.url.replace('dram://app/', '');
-        urlPath = urlPath.split('?')[0]; // Remove query params
-
-        if (!urlPath || urlPath === '/' || urlPath === '') {
-          urlPath = 'index.html';
-        }
-
-        const normalizedUrlPath = urlPath.replace(/^\/+/, '');
-        const useSharedResources = normalizedUrlPath.startsWith('resources/');
-        const baseDir = useSharedResources ? sharedResourcesDir : rendererDir;
-        const relativePath = useSharedResources
-          ? normalizedUrlPath.slice('resources/'.length)
-          : normalizedUrlPath;
-        const filePath = path.join(baseDir, relativePath);
-        const baseDirWithSep = `${baseDir}${path.sep}`;
-
-        try {
-          // Security: Prevent path traversal
-          const resolvedPath = path.resolve(filePath);
-          if (!resolvedPath.startsWith(baseDirWithSep) && resolvedPath !== baseDir) {
-            console.error(`[Protocol] Traversal attempt blocked: ${urlPath}`);
-            return new Response('Access Denied', { status: 403 });
-          }
-
-          let data;
-          try {
-            data = await fs.readFile(resolvedPath);
-          } catch (readErr) {
-            // Fallback for modules if not found in root (legacy support)
-            if (!useSharedResources && !relativePath.includes('/') && !relativePath.includes('\\')) {
-              const fallbackPath = path.join(rendererDir, 'modules', urlPath);
-              try {
-                data = await fs.readFile(fallbackPath);
-              } catch {
-                throw readErr;
-              }
-            } else {
-              throw readErr;
-            }
-          }
-
-          const ext = path.extname(resolvedPath).toLowerCase();
-          const mimeTypes = {
-            '.html': 'text/html',
-            '.js': 'application/javascript',
-            '.css': 'text/css',
-            '.json': 'application/json',
-            '.png': 'image/png',
-            '.jpg': 'image/jpeg',
-            '.jpeg': 'image/jpeg',
-            '.gif': 'image/gif',
-            '.svg': 'image/svg+xml',
-            '.webp': 'image/webp',
-            '.ico': 'image/x-icon',
-            '.woff': 'font/woff',
-            '.woff2': 'font/woff2',
-            '.ttf': 'font/ttf',
-            '.otf': 'font/otf',
-            '.mp3': 'audio/mpeg',
-            '.wav': 'audio/wav',
-            '.mp4': 'video/mp4'
-          };
-
-          return new Response(data, {
-            status: 200,
-            headers: {
-              'Content-Type': mimeTypes[ext] || 'application/octet-stream',
-              'X-Content-Type-Options': 'nosniff'
-            }
-          });
-        } catch (err) {
-          console.error(`[Protocol] Failed to load ${urlPath}:`, err.message);
-          return new Response('Not Found', { status: 404 });
-        }
+      serveApp(protocol, {
+        rendererDir,
+        // Addresses outside the interface's own folder. `shared/` holds code that main uses too.
+        otherDirs: { resources: path.resolve(appRootDir, 'resources'), shared: path.resolve(__dirname, '../shared') },
+        // Without a version it is a page that starts, where a try of another theme is over.
+        themeCss: async (isStart) => {
+          if (isStart) await look.themes.endTry();
+          return look.themes.css();
+        },
+        fillPage: (html) => fillPolicy(html, engineOrigins())
       });
-
-      const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-      const isInternalUrl = (urlStr) => {
-        try {
-          const url = new URL(urlStr);
-          if (url.protocol === 'dram:' && url.hostname === 'app') return true;
-          if ((url.protocol === 'http:' || url.protocol === 'https:') &&
-            loopbackHosts.has(url.hostname) &&
-            url.port === '18789') {
-            return true;
-          }
-          return false;
-        } catch {
-          return false;
-        }
-      };
-
-      const isSafeExternalUrl = (urlStr) => {
-        try {
-          const url = new URL(urlStr);
-          return ['http:', 'https:', 'mailto:'].includes(url.protocol);
-        } catch {
-          return false;
-        }
-      };
-
-      const openExternalSafely = (url) => {
-        if (isSafeExternalUrl(url)) {
-          shell.openExternal(url).catch(err => {
-            console.warn('[Security] Failed to open external URL:', err.message);
-          });
-        } else {
-          console.warn(`[Security] Blocked unsafe external URL: ${url}`);
-        }
-      };
-
-      // 2. Global WebContents Security & CSP
-      app.on('web-contents-created', (_event, contents) => {
-        // Block popups and only open explicit external links safely.
-        contents.setWindowOpenHandler(({ url }) => {
-          if (!isInternalUrl(url)) {
-            openExternalSafely(url);
-          }
-          return { action: 'deny' };
-        });
-
-        // Security: Block navigation away from the app
-        contents.on('will-navigate', (event, url) => {
-          if (!isInternalUrl(url)) {
-            console.warn(`[Security] Blocked navigation attempt to: ${url}`);
-            event.preventDefault();
-            openExternalSafely(url);
-          }
-        });
-
-        contents.on('will-redirect', (event, url) => {
-          if (!isInternalUrl(url)) {
-            console.warn(`[Security] Blocked redirect attempt to: ${url}`);
-            event.preventDefault();
-            openExternalSafely(url);
-          }
-        });
-
-        const allowedPermissions = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write']);
-        const isTrustedOrigin = (origin) => isInternalUrl(origin);
-
-        contents.session.setPermissionRequestHandler((webContents, permission, callback, details: any) => {
-          const requestingUrl = details?.requestingUrl || details?.embeddingOrigin || webContents.getURL();
-          callback(isTrustedOrigin(requestingUrl) && allowedPermissions.has(permission));
-        });
-
-        contents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details: any) => {
-          const origin = requestingOrigin || details?.embeddingOrigin || webContents?.getURL?.() || '';
-          return isTrustedOrigin(origin) && allowedPermissions.has(permission);
-        });
-
-        // Set CSP
-        contents.session.webRequest.onHeadersReceived((details, callback) => {
-          // Keep gateway-owned responses untouched.
-          if (details.url.startsWith('http://127.0.0.1:18789')) {
-            return callback({ responseHeaders: details.responseHeaders });
-          }
-
-          callback({
-            responseHeaders: {
-              ...details.responseHeaders,
-              'Content-Security-Policy': [
-                "default-src 'self' dram:; " +
-                "script-src 'self' 'unsafe-inline' dram: blob:; " +
-                "style-src 'self' 'unsafe-inline' dram:; " +
-                "img-src 'self' data: blob: dram: https:; " +
-                "font-src 'self' data: dram:; " +
-                "connect-src 'self' dram: " +
-                'http://127.0.0.1:18789 http://localhost:18789 ' +
-                'ws://127.0.0.1:18789 ws://localhost:18789 ' +
-                'wss://127.0.0.1:18789 wss://localhost:18789 ' +
-                'https://*.google.com https://www.google.com; ' +
-                "frame-src 'self' dram: " +
-                'blob: data: http://127.0.0.1:18789 http://localhost:18789; ' +
-                "media-src 'self' data: blob: dram:; " +
-                "object-src 'none'; " +
-                "frame-ancestors 'none'; " +
-                "base-uri 'self'; " +
-                "form-action 'self';"
-              ]
-            }
-          });
-        });
-      });
+      securePages(app, shell, () => panels.guests, engineOrigins);
 
       // 3. System Components
       secureStorage = new SecureStorage();
       await secureStorage.initialize();
 
-      // 3a. Initialize Performance Monitor & Token Manager
+      // 3a. Initialize Performance Monitor
       const perfMonitor = getPerformanceMonitor();
       perfMonitor.startTimer('app:startup');
       perfMonitor.startRecording(10000); // Record every 10 seconds
 
-      getTokenManager(secureStorage);
       console.log('[Main] Token manager initialized');
 
       // 4. Build UI
@@ -277,7 +112,16 @@ if (!gotTheLock) {
       const stateManager = getStateManager(secureStorage, windowManager);
       await stateManager.initialize();
 
-      registerIpcHandlers(ipcMain, stateManager, windowManager, () => autoUpdater || null);
+      // Before the first window, which already has the colours of the theme.
+      const readsFile = !process.argv.includes(SAFE_MODE);
+      look = await startThemes({ stateManager, windowManager, readsFolder: readsFile, debugLog, onLook: () => panels?.guests.tellLook() });
+      const yours = await startYours({ stateManager, windowManager, readsFile, debugLog });
+
+      panels = await startPanels({ stateManager, windowManager, readsFolder: readsFile, look: () => look.themes.css(), rendererDir, debugLog });
+
+      const ownCommands = await startOwnCommands({ windowManager, readsFolder: readsFile, debugLog });
+
+      registerIpcHandlers(ipcMain, stateManager, windowManager, { look, yours, panels, ownCommands }, () => autoUpdater || null);
       Menu.setApplicationMenu(null);
 
       await windowManager.createMainWindow();
@@ -291,36 +135,24 @@ if (!gotTheLock) {
         autoUpdater.checkForUpdates({ reason: 'startup' });
       }
 
-      // 6. Background Engine Initialization & Config Sync
+      // 6. Background start of the engine that the user chose
       setTimeout(() => {
         try {
+          const engine = backendRegistry.getCurrentEngine();
+          // Null until the user has chosen one on the first page.
+          if (!engine) return;
           console.log('[Main] Triggering background engine initialization...');
-          const engine = getDramEngine(windowManager, debugLog);
           perfMonitor.startTimer('engine:initialize');
 
-          engine.initialize().then(async () => {
+          backendRegistry.startEngine(engine).then(async () => {
             const initTime = perfMonitor.endTimer('engine:initialize');
             const startupTime = perfMonitor.endTimer('app:startup');
             console.log(`[Main] Engine initialized in ${Math.round(initTime)}ms`);
             console.log(`[Main] Total startup time: ${Math.round(startupTime)}ms`);
 
-            // Save gateway token to secure storage for renderer access
-            if (engine.embeddedGatewayToken) {
-              const secureStorage = new SecureStorage();
-              await secureStorage.set('gateway.token', engine.embeddedGatewayToken);
-              console.log('[Main] Gateway token saved to secure storage');
-            }
-
             // Log performance metrics
             const metrics = perfMonitor.getHealthStatus();
             console.log('[Main] Performance status:', metrics.status);
-
-            setupConfigSync(stateManager, {
-              loadConfig: engine.modules.loadConfig,
-              writeConfigFile: engine.modules.writeConfigFile,
-              configPath: engine.modules.configPath,
-              restartGatewayForRuntimeSecrets: engine.modules.restartGatewayForRuntimeSecrets
-            });
           }).catch(err => {
             console.error('[Main] Background engine init failed:', err.message);
           });
@@ -331,9 +163,9 @@ if (!gotTheLock) {
 
       if (!processCleanupBound) {
         processCleanupBound = true;
-        process.once('SIGINT', forceCleanupGateway);
-        process.once('SIGTERM', forceCleanupGateway);
-        process.once('exit', forceCleanupGateway);
+        process.once('SIGINT', forceStopEngines);
+        process.once('SIGTERM', forceStopEngines);
+        process.once('exit', forceStopEngines);
       }
     } catch (err) {
       console.error('Boot Error:', err);
@@ -361,6 +193,8 @@ if (!gotTheLock) {
 
     (async () => {
       try {
+        // `app.exit` below closes the window without its close event, and does not wait for a file.
+        await windowManager?.keepPlace();
         if (trayManager) {
           trayManager.destroy();
           trayManager = null;
@@ -369,15 +203,12 @@ if (!gotTheLock) {
           autoUpdater.dispose();
         }
 
-        const engine = peekDramEngine();
-        if (engine) {
-          await Promise.race([
-            engine.stop(),
-            new Promise((resolve) => setTimeout(resolve, 2000))
-          ]);
-        }
+        await Promise.race([
+          Promise.allSettled(backendRegistry.getUsedEngines().map((engine) => engine.shutdown())),
+          new Promise((resolve) => setTimeout(resolve, 2000))
+        ]);
 
-        forceCleanupGateway();
+        forceStopEngines();
       } catch (err) {
         console.warn('[Main] Quit cleanup failed:', err.message);
       } finally {
@@ -387,11 +218,11 @@ if (!gotTheLock) {
   });
 
   app.on('will-quit', () => {
-    forceCleanupGateway();
+    forceStopEngines();
   });
 
   app.on('quit', () => {
-    forceCleanupGateway();
+    forceStopEngines();
   });
 
   app.on('activate', () => {
@@ -400,9 +231,3 @@ if (!gotTheLock) {
     }
   });
 }
-
-
-
-
-
-

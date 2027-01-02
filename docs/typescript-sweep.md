@@ -61,7 +61,6 @@ Highest-priority conversion targets:
 - `src/renderer/modules/settings.js`
 - `src/renderer/modules/renderer.js`
 - `src/renderer/modules/ui-loader.js`
-- `src/renderer/modules/wizard.js`
 - `src/renderer/modules/listeners/{api-key-listeners,settings-listeners,util-listeners,chat-listeners,plugin-config}.js`
 - `src/renderer/modules/voice-mode.js`
 - `src/renderer/app.js`

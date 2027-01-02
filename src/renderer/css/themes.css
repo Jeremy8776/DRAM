@@ -1,0 +1,43 @@
+/* The list of themes in Settings, and the bar while one is tried (components/settings/themes.ts, components/theme-bar.ts). */
+
+/* The only colours on the page that are not the theme's own: each swatch shows another theme. */
+.theme-swatch {
+    display: flex;
+    flex: 0 0 auto;
+    overflow: hidden;
+    width: 64px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+.theme-swatch span {
+    flex: 1;
+}
+
+.theme-row {
+    gap: 10px;
+}
+
+.theme-row .saved-chat-about {
+    white-space: normal;
+}
+
+.theme-bar {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    z-index: 10001;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    max-width: calc(100vw - 32px);
+    padding: 10px 14px;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 60%, transparent);
+    transform: translateX(-50%);
+}

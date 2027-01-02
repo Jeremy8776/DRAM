@@ -1,0 +1,102 @@
+/* A question with several answers (components/dialog-choice.ts) */
+
+.dialog-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 90%;
+    max-width: 520px;
+    max-height: 86vh;
+    padding: 22px 24px;
+    overflow-y: auto;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: calc(8px * var(--corner-scale));
+    animation: dialogSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A dialog gets the focus when it opens, only so that the keyboard starts there. */
+.dialog-choice:focus-visible {
+    outline: none;
+}
+
+:is(.dialog-choice, .question-card) :is(h3, p, pre) {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.dialog-choice-title {
+    font-size: calc(16px * var(--text-scale));
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.dialog-choice-message {
+    font-size: calc(14px * var(--text-scale));
+    line-height: 1.6;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+}
+
+.dialog-choice-raw summary {
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-secondary);
+}
+
+.dialog-choice-raw summary {
+    cursor: pointer;
+}
+
+.dialog-choice-detail {
+    max-height: 36vh;
+    overflow-y: auto;
+    font-size: calc(12px * var(--text-scale));
+    line-height: 1.5;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+}
+
+.dialog-choice-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.dialog-choice-button {
+    max-width: 100%;
+    padding: 8px 14px;
+    font: inherit;
+    font-size: calc(12px * var(--text-scale));
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+.dialog-choice-button.yes {
+    border-color: var(--accent);
+}
+
+.dialog-choice-button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.dialog-choice-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.dialog-choice-note {
+    margin-left: 6px;
+    color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dialog-choice {
+        animation: none;
+    }
+}

@@ -1,42 +1,11 @@
-/**
- * DRAM IPC - Model Handlers (Symbiotic Mode)
- * Fetches available AI models from OpenClaw or fallback list.
- */
-
-const FALLBACK_MODELS = [
-    { id: 'claude-3-7-sonnet-latest', name: 'Claude 3.7 Sonnet', provider: 'anthropic' },
-    { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', provider: 'anthropic' },
-    { id: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku', provider: 'anthropic' },
-    { id: 'gpt-4o', name: 'GPT-4o', provider: 'openai' },
-    { id: 'gpt-4o-mini', name: 'GPT-4o Mini', provider: 'openai' },
-    { id: 'gemini-1.5-flash-latest', name: 'Gemini 1.5 Flash', provider: 'google' },
-    { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B', provider: 'groq' },
-    { id: 'ollama', name: 'Local (Ollama)', provider: 'ollama' }
-];
+/** The models that the engine for new chats lists. None when it does not say, because DRAM cannot know them. */
+import { providerOf } from '../../shared/model-id.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
-let cachedModels = null;
-let cachedModelsAt = 0;
-
-const isCacheFresh = (force) => {
-    if (force) return false;
-    if (!cachedModels || cachedModels.length === 0) return false;
-    if (!cachedModelsAt) return false;
-    return (Date.now() - cachedModelsAt) < MODEL_CACHE_TTL_MS;
-};
-
-const inferProvider = (modelId) => {
-    if (typeof modelId !== 'string') return 'unknown';
-    const id = modelId.toLowerCase();
-    if (id.includes('/')) return id.split('/')[0];
-    if (id.includes('claude')) return 'anthropic';
-    if (id.includes('gpt') || id.includes('o1')) return 'openai';
-    if (id.includes('gemini')) return 'google';
-    if (id.includes('llama') || id.includes('groq')) return 'groq';
-    if (id.includes('ollama')) return 'ollama';
-    return 'unknown';
-};
+/** Each engine has its own models. */
+const cache = new Map<string, { models: any[]; at: number }>();
 
 const normalizeGatewayModels = (rawModels) => {
     if (!Array.isArray(rawModels)) return [];
@@ -44,10 +13,11 @@ const normalizeGatewayModels = (rawModels) => {
     return rawModels
         .map((entry) => {
             if (!entry || typeof entry !== 'object') return null;
-            const provider = entry.provider || inferProvider(entry.id || entry.model || entry.key || '');
+            const provider = entry.provider
+                || (entry.local === true ? 'ollama' : providerOf(entry.id || entry.model || entry.key || ''));
             const rawId = entry.id || entry.model || entry.key || entry.name;
             if (!rawId || typeof rawId !== 'string') return null;
-            const id = rawId.includes('/') || !provider || provider === 'unknown'
+            const id = rawId.includes('/') || !provider
                 ? rawId
                 : `${provider}/${rawId}`;
 
@@ -60,7 +30,7 @@ const normalizeGatewayModels = (rawModels) => {
             return {
                 id,
                 name: entry.name || entry.label || defaultName,
-                provider,
+                provider: provider || 'unknown',
                 // Preserve common multimodal capability hints for renderer-side gating.
                 supportsImages: entry.supportsImages ?? entry.supportsImageInput ?? capabilities?.supportsImages ?? capabilities?.supportsImageInput ?? null,
                 supportsVision: entry.supportsVision ?? entry.vision ?? capabilities?.supportsVision ?? capabilities?.vision ?? null,
@@ -79,42 +49,23 @@ function normalizeModelRequestOptions(options) {
     return { force: options.force === true };
 }
 
-export function registerModelHandlers(ipc, internalRequest = null) {
-    /**
-     * Get all supported models
-     * In symbiotic mode, query OpenClaw first and fallback if unavailable.
-     */
+/** `getEngineId` names the engine for new chats, which is the one that answers `internalRequest`. */
+export function registerModelHandlers(ipc, internalRequest, getEngineId: () => string | null = () => backendRegistry.getCurrentEngineId()) {
     ipc.handle('util:getModels', async (_event, options = {}) => {
         const { force } = normalizeModelRequestOptions(options);
+        const engineId = getEngineId() || '';
+        const kept = cache.get(engineId);
+        if (!force && kept && Date.now() - kept.at < MODEL_CACHE_TTL_MS) return kept.models;
 
-        if (isCacheFresh(force)) {
-            console.log(`util:getModels: Returning ${cachedModels.length} cached models`);
-            return cachedModels;
+        let models: any[] = [];
+        try {
+            const result = await internalRequest('models.list', {});
+            if (result?.ok) models = normalizeGatewayModels(result.data?.models || result.data);
+        } catch (err) {
+            console.warn('util:getModels: the engine gave no models:', err.message);
         }
-
-        if (typeof internalRequest === 'function') {
-            try {
-                const result = await internalRequest('models.list', {});
-                const payload = result?.data?.models || result?.data || [];
-                const normalized = normalizeGatewayModels(payload);
-                if (result?.ok && normalized.length > 0) {
-                    cachedModels = normalized;
-                    cachedModelsAt = Date.now();
-                    console.log(`util:getModels: Loaded ${normalized.length} models from OpenClaw`);
-                    return normalized;
-                }
-            } catch (err) {
-                console.warn('util:getModels: OpenClaw query failed, using fallback models:', err.message);
-            }
-        }
-
-        console.log('util:getModels: Using fallback model list');
-        cachedModels = FALLBACK_MODELS;
-        cachedModelsAt = Date.now();
-        return FALLBACK_MODELS;
+        // An empty list is not kept, so that the engine is asked again when it runs.
+        if (models.length > 0) cache.set(engineId, { models, at: Date.now() });
+        return models;
     });
 }
-
-
-
-

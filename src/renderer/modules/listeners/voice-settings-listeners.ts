@@ -2,6 +2,8 @@
  * DRAM Listeners - Voice & Audio Settings
  * Handles STT, TTS, and audio device settings
  */
+import { OWN_PROVIDERS } from '../../../shared/local-voices.js';
+import { setupLocalVoiceSettings } from './local-voice-settings.js';
 import { showToast } from '../../components/dialog.js';
 
 /**
@@ -9,6 +11,8 @@ import { showToast } from '../../components/dialog.js';
  * @param {function} on - Event binding helper
  */
 export function setupVoiceSettingsListeners(on) {
+    setupLocalVoiceSettings(on);
+
     // STT Provider
     on(document.getElementById('setting-stt-provider'), 'change', async (e) => {
         const val = e.target.value;
@@ -61,10 +65,13 @@ export function setupVoiceSettingsListeners(on) {
         const { updateVoiceProviderUI, showSettingStatus, getCurrentTTSVoice } = await import('../../components/settings/tabs/voice.js');
         updateVoiceProviderUI();
 
-        await window.dram.util.setTtsProvider(val);
-
         const voice = getCurrentTTSVoice();
-        if (val === 'elevenlabs') {
+        // DRAM does these itself, so no engine has to know of them.
+        const isOwn = OWN_PROVIDERS.includes(val);
+        if (!isOwn) await window.dram.util.setTtsProvider(val);
+        if (isOwn) {
+            // Nothing to tell.
+        } else if (val === 'elevenlabs') {
             await window.dram.gateway.patchConfig({
                 messages: { tts: { provider: val, elevenlabs: { voiceId: voice } } }
             });

@@ -1,118 +1,57 @@
 /**
  * DRAM IPC - Gateway Handlers
  */
-import { getDramEngine } from '../engine/core.js';
-import { validateGatewayUrl, validateString } from '../ipc-validation.js';
+import { withProvider } from '../../shared/model-id.js';
+import { backendRegistry } from '../engine/backends/backend-registry.js';
 
-export function registerGatewayHandlers(ipc, secureStorage, windowManager, debugLog) {
-    const dramEngine = getDramEngine(windowManager, debugLog);
-    const ensureConfigIo = async () => {
-        await dramEngine.initialize();
-        const loadConfig = dramEngine.modules?.loadConfig;
-        const writeConfigFile = dramEngine.modules?.writeConfigFile;
-
-        if (typeof loadConfig !== 'function' || typeof writeConfigFile !== 'function') {
-            throw new Error('Engine config I/O is not available');
-        }
-        return { loadConfig, writeConfigFile };
-    };
-
-    const toProviderModelId = (modelId) => {
-        if (typeof modelId !== 'string' || !modelId.trim()) return null;
-        const trimmed = modelId.trim();
-        if (trimmed.includes('/')) return trimmed;
-        if (trimmed.includes('claude')) return `anthropic/${trimmed}`;
-        if (trimmed.includes('gpt') || trimmed.includes('o1')) return `openai/${trimmed}`;
-        if (trimmed.includes('gemini')) return `google/${trimmed}`;
-        if (trimmed.includes('llama')) return `groq/${trimmed}`;
-        if (trimmed === 'ollama') return 'ollama/llama3';
-        return `unknown/${trimmed}`;
-    };
-
-    /**
-     * Save gateway connection settings
-     */
-    ipc.handle('gateway:saveConnection', async (event, { url, token, password }) => {
-        try {
-            if (url) {
-                validateGatewayUrl(url);
-                await secureStorage.set('gateway.url', url);
-            }
-            if (token) {
-                validateString(token, 500);
-                await secureStorage.set('gateway.token', token);
-            }
-            if (password) {
-                validateString(password, 500);
-                await secureStorage.set('gateway.password', password);
-            }
-            return true;
-        } catch (err) {
-            console.error('gateway:saveConnection error:', err);
-            throw err;
-        }
-    });
-
-    /**
-     * Get gateway connection settings
-     */
-    ipc.handle('gateway:getConnection', async () => {
-        try {
-            return {
-                url: await secureStorage.get('gateway.url') || 'ws://127.0.0.1:18789',
-                token: await secureStorage.get('gateway.token'),
-                hasPassword: !!(await secureStorage.get('gateway.password'))
+export function registerGatewayHandlers(ipc, secureStorage, _windowManager, debugLog) {
+    const engineRequest = async (method, params = {}, timeoutMs = 12000) => {
+        return await new Promise((resolve) => {
+            let settled = false;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(result);
             };
-        } catch (err) {
-            console.error('gateway:getConnection error:', err);
-            return { url: 'ws://127.0.0.1:18789', token: null, hasPassword: false };
-        }
-    });
+            const timer = setTimeout(() => {
+                finish({ ok: false, error: { message: `${method} timed out after ${timeoutMs}ms` } });
+            }, timeoutMs);
 
-    /**
-     * Get gateway token (for WebSocket auth)
-     */
-    ipc.handle('gateway:getToken', async () => {
-        try {
-            return await secureStorage.get('gateway.token');
-        } catch {
-            return null;
-        }
-    });
-
-    /**
-     * Get gateway password (for WebSocket auth)
-     */
-    ipc.handle('gateway:getPassword', async () => {
-        try {
-            return await secureStorage.get('gateway.password');
-        } catch {
-            return null;
-        }
-    });
+            const req = { type: 'req', id: `${method}-${Date.now()}`, method, params };
+            try {
+                Promise.resolve(
+                    backendRegistry.executeRequest(req, (ok: any, data: any, error: any) => finish({ ok, data, error }))
+                ).catch((err: any) => {
+                    finish({ ok: false, error: { message: err?.message || String(err || 'Unknown error') } });
+                });
+            } catch (err: any) {
+                finish({ ok: false, error: { message: err?.message || String(err || 'Unknown error') } });
+            }
+        });
+    };
+    const ensureConfigIo = async () => {
+        const engine = backendRegistry.getCurrentEngine();
+        if (!engine?.getConfigIo) throw new Error(`${engine?.name || 'This engine'} keeps its own config`);
+        return engine.getConfigIo();
+    };
 
     /**
      * Launch DRAM Engine (Internal Core)
      */
     ipc.handle('app:launchGateway', async () => {
         try {
-            debugLog('Main: Synchronizing Embedded Gateway...');
+            debugLog('Main: Starting the selected engine...');
 
-            // With the embedded core, "launching" means ensuring initialize() is called.
-            // This bypasses the need for external terminals or port binding.
-            await dramEngine.initialize();
+            // "Launching" means ensuring initialize() is called, so no external terminal is needed.
+            const engine = backendRegistry.getCurrentEngine();
+            if (!engine) throw new Error('Choose an agent first.');
+            await backendRegistry.startEngine(engine);
 
-            // Sync gateway token to secure storage for renderer access
-            const gatewayToken = dramEngine.embeddedGatewayToken;
-            if (gatewayToken) {
-                await secureStorage.set('gateway.token', gatewayToken);
-                debugLog('Main: Gateway token synced to secure storage');
-            }
-
-            debugLog('Main: Embedded Gateway synchronized.');
+            debugLog('Main: Engine started.');
             return { success: true, status: 'online' };
         } catch (err) {
-            debugLog('Main: Failed to launch embedded gateway:', err.message);
+            debugLog('Main: Failed to start the engine:', err.message);
             console.error('Failed to launch gateway:', err);
             return { success: false, error: err.message, status: 'error' };
         }
@@ -136,7 +75,7 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
 
             // Convert fallback chain to engine format
             const formattedFallbacks = (fallbackChain || [])
-                .map(toProviderModelId)
+                .map(withProvider)
                 .filter(Boolean);
 
             cfg.agents.defaults.model.fallbacks = formattedFallbacks;
@@ -155,12 +94,14 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
      * Get fallback chain from engine config
      */
     ipc.handle('gateway:getFallbackChain', async () => {
+        // An engine that keeps its own config is no fault.
+        if (!backendRegistry.getCurrentEngine()?.getConfigIo) return { success: true, fallbacks: [] };
         try {
             const { loadConfig } = await ensureConfigIo();
             const cfg = loadConfig();
             const fallbacks = cfg.agents?.defaults?.model?.fallbacks || [];
             const normalizedFallbacks = (fallbacks || [])
-                .map(toProviderModelId)
+                .map(withProvider)
                 .filter(Boolean);
             return { success: true, fallbacks: normalizedFallbacks };
         } catch (err) {
@@ -174,16 +115,19 @@ export function registerGatewayHandlers(ipc, secureStorage, windowManager, debug
      */
     ipc.handle('gateway:patchConfig', async (event, patch) => {
         try {
-            const getRes: any = await new Promise(resolve => {
-                dramEngine.handleRequest({ type: 'req', id: `pc-${Date.now()}`, method: 'config.get', params: {} }, (ok: any, data: any) => resolve({ ok, data }));
-            });
+            if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+                throw new Error('Invalid patch payload');
+            }
 
-            const result: any = await new Promise(resolve => {
-                dramEngine.handleRequest({
-                    type: 'req', id: `patch-${Date.now()}`, method: 'config.patch',
-                    params: { raw: JSON.stringify(patch), baseHash: getRes.data?.hash || 'new' }
-                }, (ok: any, data: any, error: any) => resolve({ ok, data, error }));
-            });
+            const getRes: any = await engineRequest('config.get', {}, 10000);
+            if (!getRes.ok) {
+                throw new Error(getRes.error?.message || 'Failed to read config');
+            }
+
+            const result: any = await engineRequest('config.patch', {
+                raw: JSON.stringify(patch),
+                baseHash: getRes.data?.hash || 'new'
+            }, 15000);
 
             if (!result.ok) throw new Error(result.error?.message || 'Patch failed');
             return true;

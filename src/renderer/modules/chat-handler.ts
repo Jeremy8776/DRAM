@@ -2,36 +2,32 @@
  * DRAM Chat Event Handler
  * Processes streaming chunks, tool calls, and lifecycle events.
  */
+import { addText, addThought, addTool, changePart, hasWork, readToolData, setPlan } from '../../shared/message-parts.js';
+import { announceActivity } from './chat-activity.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
-import { addMessage, updateMessageElement, hideTypingIndicator, updateTypingStatus, updateTypingWorklog, renderMessage } from './renderer.js';
+import {
+    updateMessageElement,
+    addMessageTo,
+    renderMessage,
+    updateRecord
+} from './renderer.js';
 import { calculateCost, addSystemMessage, translateGatewayError } from './utils.js';
 import { resetTtsBuffer, processTtsStreaming } from './tts-handler.js';
-import { extractCanvasPayloadFromMessage, buildCanvasPreviewMessage, maybeRenderAssistantCanvas } from './chat-canvas.js';
+import { maybeRenderAssistantCanvas } from './chat-canvas.js';
+import { rememberChat } from './chats.js';
+import { addNotice } from './notices.js';
+import { isShown } from './panes.js';
+import { usesDramModel } from './session-info.js';
+import { endFirstTurn, endTurn, heardFrom, isWaiting } from './turns.js';
+import { resolveKnownSessionId, isLocalModelIdentifier } from './agent-utils.js';
+import { followWork, settleWork, startWork } from './work-drawer.js';
 
 // Track which runId belongs to which sessionKey
 export const runToSession = new Map();
 // Track active runs to correlate events
 export const activeRuns = new Map();
 const MAX_ACTIVE_RUNS = 100;
-
-function resolveKnownSessionId(candidate) {
-    const raw = String(candidate || '').trim();
-    if (!raw) return null;
-
-    const options = new Set([raw]);
-    if (raw.includes(':')) {
-        const parts = raw.split(':').filter(Boolean);
-        if (parts.length > 0) options.add(parts[parts.length - 1]);
-        if (parts.length > 1) options.add(parts[1]);
-    }
-
-    for (const option of options) {
-        if (state.sessions.some((s) => s.id === option)) return option;
-    }
-
-    return null;
-}
 
 /**
  * Track an active chat run to correlate events.
@@ -52,93 +48,100 @@ export function trackRun(runId, sessionKey = null) {
     }
 }
 
-// Track thinking content for current run
-const thinkingBuffer = new Map();
-const worklogBuffer = new Map();
-const worklogLastEntry = new Map();
-const MAX_WORKLOG_CHARS = 16000;
+/** On the message at once, so that it is there when the chat is saved. */
+function showUsage(reply, usage) {
+    reply.usage = usage;
+    import('./renderer.js').then((m) => m.updateMessageCost(reply, usage));
+}
+
+// The message that each run writes to. The user may send another one below it while it still grows.
+const replies = new Map();
 
 function isVoiceModeActive() {
     return document.body.classList.contains('voice-active');
 }
 
+/** Null when the event names a chat that is not open, so that its text never lands in another chat. */
 function getRunSessionId(runId, payloadSessionKey = null) {
-    if (!runId) {
-        return resolveKnownSessionId(payloadSessionKey) || state.currentSessionId;
-    }
-    return resolveKnownSessionId(runToSession.get(runId))
-        || resolveKnownSessionId(payloadSessionKey)
-        || state.currentSessionId;
+    const key = runToSession.get(runId) || payloadSessionKey;
+    if (!key) return state.currentSessionId;
+    return resolveKnownSessionId(key) || resolveKnownSessionId(payloadSessionKey);
 }
 
+/** The chat that the user works in. Its work goes to the drawer, and its words to the voice. */
 function isCurrentVisibleSession(sessionId) {
     return sessionId === state.currentSessionId;
 }
 
-function trimWorklog(text) {
-    const value = String(text || '');
-    if (value.length <= MAX_WORKLOG_CHARS) return value;
-    return value.slice(value.length - MAX_WORKLOG_CHARS);
-}
-
-function setRunWorklog(runId, nextText, sessionId = null) {
-    if (!runId) return;
-    worklogBuffer.set(runId, trimWorklog(nextText));
-    if (!isVoiceModeActive() && isCurrentVisibleSession(sessionId || getRunSessionId(runId))) {
-        updateTypingWorklog(worklogBuffer.get(runId));
-    }
-}
-
-function appendRunWorklog(runId, chunk, sessionId = null) {
-    if (!runId || !chunk) return;
-    const normalizedChunk = String(chunk).trim().replace(/\s+\n/g, '\n');
-    if (!normalizedChunk) return;
-    if (worklogLastEntry.get(runId) === normalizedChunk) return;
-    const current = worklogBuffer.get(runId) || '';
-    const separator = current ? '\n' : '';
-    setRunWorklog(runId, `${current}${separator}${normalizedChunk}`, sessionId);
-    worklogLastEntry.set(runId, normalizedChunk);
-}
-
 function clearRunTransientState(runId) {
     if (!runId) return;
-    thinkingBuffer.delete(runId);
-    worklogBuffer.delete(runId);
-    worklogLastEntry.delete(runId);
+    const runSessionId = runToSession.get(runId);
+    replies.delete(runId);
     activeRuns.delete(runId);
     runToSession.delete(runId);
-}
-
-function getAssistantProgressLabel(rawType) {
-    const value = String(rawType || '').toLowerCase().trim();
-    if (!value) return null;
-    if (value === 'thinking') return 'analyzing your request';
-    if (value === 'tool_call') return 'preparing tool call';
-    if (value === 'tool_result') return 'processing tool output';
-    if (value === 'search') return 'searching references';
-    if (value === 'retrieve') return 'gathering context';
-    if (value === 'plan') return 'planning response';
-    if (value === 'draft') return 'drafting answer';
-    if (value === 'final') return null;
-    if (value === 'delta' || value === 'content' || value === 'token') return null;
-    return `agent phase: ${value}`;
-}
-
-function isLocalModelIdentifier(modelId, providerName) {
-    const provider = String(providerName || '').toLowerCase();
-    const model = String(modelId || '').toLowerCase();
-    if (provider === 'ollama' || provider === 'local' || provider === 'lmstudio' || provider === 'llamacpp' || provider === 'vllm') {
-        return true;
+    // Avoid hiding the drawer for completions from background sessions.
+    if (!runSessionId || isCurrentVisibleSession(runSessionId)) {
+        settleWork();
     }
-    if (!model) return false;
-    return model.startsWith('ollama/')
-        || model.startsWith('local/')
-        || model.includes('/local')
-        || model.includes('ollama')
-        || model.includes('lmstudio')
-        || model.includes('llama.cpp')
-        || model.includes('llamacpp')
-        || model.includes('vllm');
+}
+
+/** Shows the work of the chat on screen, after the user opened another one. */
+export function showRunActivity() {
+    for (const [runId, reply] of replies) {
+        if (isCurrentVisibleSession(runToSession.get(runId))) followWork(reply);
+    }
+}
+
+/** The message that a run writes to. Its first word or step makes the message. */
+function replyOf(runId, session) {
+    let reply = replies.get(runId);
+    if (!reply) {
+        reply = { id: crypto.randomUUID(), runId, role: 'assistant', content: '', streaming: true, parts: [], meta: {} };
+        if (runId) replies.set(runId, reply);
+        session.messages.push(reply);
+        renderMessage(reply);
+        announceActivity();
+    }
+    return reply;
+}
+
+/** `add` takes the parts of the reply, and gives back the new ones. */
+function addWork(runId, sessionId, add) {
+    const session = runId && state.sessions.find(({ id }) => id === sessionId);
+    const before = replies.get(runId)?.parts || [];
+    const parts = add(before);
+    if (!session || parts === before) return;
+    const reply = replyOf(runId, session);
+    reply.parts = parts;
+    rememberChat(sessionId, { soon: true });
+    if (isShown(sessionId)) updateRecord(reply);
+    if (isCurrentVisibleSession(sessionId)) followWork(reply);
+}
+
+/** News about something in a reply that is over. Nothing in the chat begins or ends by it. */
+function changeOldReply(runId, sessionId, change) {
+    const reply = state.sessions.find(({ id }) => id === sessionId)?.messages.findLast((msg) => msg.runId === runId);
+    if (!reply) return;
+    reply.parts = changePart(reply.parts || [], change);
+    rememberChat(sessionId, { soon: true });
+    if (isShown(sessionId)) updateRecord(reply);
+}
+
+/** Nothing more will be added to this reply, so a step that still ran is not finished. */
+function closeReply(reply, isCurrent) {
+    reply.streaming = false;
+    updateRecord(reply);
+    announceActivity();
+    if (isCurrent) followWork(reply);
+}
+
+/** The engine is gone. Whatever its chat was waiting for will not come. */
+export function closeReplies(sessionId) {
+    for (const [runId, reply] of [...replies]) {
+        if (runToSession.get(runId) !== sessionId) continue;
+        closeReply(reply, isCurrentVisibleSession(sessionId));
+        clearRunTransientState(runId);
+    }
 }
 
 /**
@@ -149,55 +152,44 @@ export function handleAgentEvent(payload) {
     const runId = payload?.runId;
     const payloadSessionKey = payload?.sessionKey || payload?.data?.sessionKey || null;
     const sessionId = getRunSessionId(runId, payloadSessionKey);
+    if (!sessionId) return;
+    if (stream === 'note') {
+        addMessageTo(sessionId, 'note', String(payload?.data?.text || ''));
+        return;
+    }
+    if (stream === 'notice') {
+        addNotice(sessionId, payload.data);
+        return;
+    }
+    // The chat works for as long as one of its subagents does.
+    if (stream === 'record' && payload.data?.put?.type === 'agent') announceActivity();
+    if (stream === 'record' && payload.isOver) {
+        changeOldReply(runId, sessionId, payload.data);
+        return;
+    }
     const isCurrentTab = isCurrentVisibleSession(sessionId);
-    const shouldRenderWorklog = isCurrentTab && !isVoiceModeActive();
 
     if (runId) {
         trackRun(runId, sessionId);
+        heardFrom(runId);
     }
 
     if (stream === 'assistant' && runId) {
         const data = payload?.data;
-        let didUpdateThinking = false;
-
-        if (data?.type === 'thinking' && typeof data?.thinking === 'string') {
-            const currentThinking = thinkingBuffer.get(runId) || '';
-            const nextThinking = currentThinking + data.thinking;
-            thinkingBuffer.set(runId, nextThinking);
-            appendRunWorklog(runId, 'analyzing your request', sessionId);
-            didUpdateThinking = true;
-        }
-
-        if (data?.content && Array.isArray(data.content)) {
-            for (const block of data.content) {
-                if (block.type === 'thinking' && typeof block.thinking === 'string') {
-                    const currentThinking = thinkingBuffer.get(runId) || '';
-                    const nextThinking = currentThinking + block.thinking;
-                    thinkingBuffer.set(runId, nextThinking);
-                    appendRunWorklog(runId, 'analyzing your request', sessionId);
-                    didUpdateThinking = true;
-                }
-            }
-        }
-
-        if (!didUpdateThinking && shouldRenderWorklog) {
-            const progressLabel = getAssistantProgressLabel(data?.type);
-            if (progressLabel) appendRunWorklog(runId, progressLabel, sessionId);
-        }
+        const thoughts = [data, ...(Array.isArray(data?.content) ? data.content : [])]
+            .filter((block) => block?.type === 'thinking' && typeof block.thinking === 'string').map(({ thinking }) => thinking);
+        if (thoughts.length) addWork(runId, sessionId, (parts) => thoughts.reduce(addThought, parts));
     }
 
     if ((stream === 'tool' || stream === 'tools') && runId) {
-        const data = payload?.data || {};
-        const toolName = data?.name || data?.tool || data?.toolName || payload?.name || 'tool';
-        const toolState = data?.status || data?.phase || data?.state || 'running';
-        const command = data?.command || data?.input?.command || data?.args?.command || '';
-        const commandPreview = typeof command === 'string' && command.length > 140
-            ? `${command.slice(0, 140)}...`
-            : command;
-        const summary = command
-            ? `[tool:${toolName}] ${toolState}\n$ ${commandPreview}`
-            : `[tool:${toolName}] ${toolState}`;
-        appendRunWorklog(runId, summary, sessionId);
+        const report = readToolData({ name: payload?.name, ...payload?.data });
+        addWork(runId, sessionId, (parts) => addTool(parts, report));
+    }
+
+    if (stream === 'record' && runId) addWork(runId, sessionId, (parts) => changePart(parts, payload.data));
+
+    if (stream === 'plan' && runId && Array.isArray(payload?.data?.entries)) {
+        addWork(runId, sessionId, (parts) => setPlan(parts, payload.data.entries));
     }
 
     if (stream === 'lifecycle' && payload?.data?.phase === 'fallback' && runId) {
@@ -205,54 +197,36 @@ export function handleAgentEvent(payload) {
         const modelLabel = typeof model === 'string'
             ? (model.includes('/') ? model.split('/').pop() : model)
             : 'fallback model';
-        updateTypingStatus(`using ${modelLabel} (fallback)`, true);
-        import('./renderer.js').then(m => m.updateInfobar({ model }));
-        addSystemMessage(elements, `RESILIENCE: Primary model failed. Switched to ${modelLabel}.`);
-        appendRunWorklog(runId, `fallback -> ${modelLabel}`, sessionId);
+        heardFrom(runId, `using ${modelLabel} (fallback)`, true);
+        if (isCurrentTab) {
+            import('./renderer.js').then(m => m.updateInfobar({ model }));
+            addSystemMessage(elements, `RESILIENCE: Primary model failed. Switched to ${modelLabel}.`);
+        }
     }
 
     if (stream === 'lifecycle' && payload?.data?.phase === 'start' && runId) {
-        updateTypingStatus('working through response...', false);
-        appendRunWorklog(runId, 'planning response', sessionId);
-    }
-
-    if (stream === 'lifecycle' && payload?.data?.phase === 'error' && runId) {
-        const errorText = payload?.data?.error || payload?.data?.message || 'run failed';
-        appendRunWorklog(runId, `error: ${errorText}`, sessionId);
-    }
-
-    if (stream === 'lifecycle' && payload?.data?.phase === 'end' && runId) {
-        thinkingBuffer.delete(runId);
-        appendRunWorklog(runId, 'finalizing answer', sessionId);
-        if (shouldRenderWorklog) {
-            updateTypingWorklog(worklogBuffer.get(runId) || '');
-        }
+        heardFrom(runId, 'working through response...');
+        if (isCurrentTab) startWork();
     }
 }
 
 /**
  * Processes chat-related events (streaming chunks, errors, completion).
  */
-export function handleChatEvent(payload, options = {}) {
-    const typedOptions = options as { onComplete?: () => void };
-    const { onComplete } = typedOptions;
+export function handleChatEvent(payload) {
     const extractTextContent = (value) => {
         if (typeof value === 'string') return value;
         if (Array.isArray(value)) {
-            return value
-                .map((item) => {
-                    if (typeof item === 'string') return item;
-                    if (item && typeof item === 'object') {
-                        if (typeof item.text === 'string') return item.text;
-                        if (typeof item.content === 'string') return item.content;
-                    }
-                    return '';
-                })
-                .join('');
+            return value.map((item) => {
+                if (typeof item === 'string') return item;
+                if (item && typeof item === 'object') {
+                    if (typeof item.text === 'string') return item.text;
+                    if (typeof item.content === 'string') return item.content;
+                }
+                return '';
+            }).join('');
         }
-        if (value && typeof value === 'object' && typeof value.text === 'string') {
-            return value.text;
-        }
+        if (value && typeof value === 'object' && typeof value.text === 'string') return value.text;
         return '';
     };
 
@@ -261,212 +235,138 @@ export function handleChatEvent(payload, options = {}) {
         || extractTextContent(payload?.delta?.content)
         || extractTextContent(payload?.message?.content)
     );
-    const done = payload?.done || payload?.delta?.done;
+    const thought = (
+        extractTextContent(payload?.thought)
+        || extractTextContent(payload?.delta?.thought)
+    );
     const runId = payload?.runId;
     const state_event = payload?.state;
+    const done = payload?.done || payload?.delta?.done || state_event === 'final' || state_event === 'aborted';
     const errorMessage = payload?.errorMessage;
     const payloadSessionKey = payload?.sessionKey || null;
 
-    if (runId) trackRun(runId, getRunSessionId(runId, payloadSessionKey));
-
     const sessionId = getRunSessionId(runId, payloadSessionKey);
-    const targetSession = state.sessions.find(s => s.id === (sessionId || state.currentSessionId));
-    const isCurrentTab = targetSession?.id === state.currentSessionId;
-    const targetMessages = targetSession?.messages || [];
-
-    if (payload?.meta) {
-        import('./renderer.js').then(m => m.updateInfobar(payload.meta));
-    }
-
-    if (state_event === 'error' || errorMessage) {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        resetTtsBuffer();
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
-
-        // Show as an assistant message with user-friendly translation
-        const friendlyError = translateGatewayError(errorMessage || 'An unknown error occurred.');
-        addMessage('assistant', friendlyError, false);
+    const targetSession = state.sessions.find(s => s.id === sessionId);
+    const isFailure = state_event === 'error' || Boolean(errorMessage);
+    if (!targetSession) {
+        if (done || isFailure) clearRunTransientState(runId);
         return;
     }
+    if (runId) {
+        trackRun(runId, sessionId);
+        heardFrom(runId);
+    }
+    const isCurrentTab = isCurrentVisibleSession(sessionId);
 
-    if (state_event === 'final' && !content) {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
-
-        const msgContent = payload?.message?.content;
-        if (msgContent) {
-            const text = Array.isArray(msgContent) ? msgContent.map(c => c.text || '').join('') : msgContent;
-            if (text) {
-                const canvasPayload = extractCanvasPayloadFromMessage(text);
-                const textForDisplay = canvasPayload ? (buildCanvasPreviewMessage(canvasPayload) || text) : text;
-                if (document.body.classList.contains('voice-active') && isCurrentTab) {
-                    const msg = {
-                        id: crypto.randomUUID(),
-                        role: 'assistant',
-                        content: textForDisplay,
-                        streaming: false
-                    };
-                    targetMessages.push(msg);
-                    renderMessage(msg);
-                    void processTtsStreaming(textForDisplay, true);
-                } else {
-                    addMessage('assistant', textForDisplay, false);
-                    if (isCurrentTab) {
-                        import('./voice-mode.js').then(m => m.queueVoiceResponse(textForDisplay));
-                    }
-                }
-                if (runId) {
-                    maybeRenderAssistantCanvas(runId, text, isCurrentTab);
-                }
-            }
+    const endRun = () => {
+        if (runId) endTurn(runId);
+        else endFirstTurn(sessionId);
+        if (isCurrentTab) {
+            import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
         }
+        clearRunTransientState(runId);
+    };
+
+    // Another engine's model must not take the place of the one in DRAM's settings.
+    if (payload?.meta && isCurrentTab && usesDramModel(sessionId)) import('./renderer.js').then(m => m.updateInfobar(payload.meta));
+
+    if (thought) addWork(runId, sessionId, (parts) => addThought(parts, thought));
+
+    let reply = replies.get(runId) || (!runId && targetSession.messages.at(-1)?.streaming ? targetSession.messages.at(-1) : null);
+
+    if (isFailure) {
+        // An engine can tell the same failure more than once: for each try, and again in its log.
+        if (!isWaiting(sessionId) && targetSession.messages.at(-1)?.meta?.failed) return clearRunTransientState(runId);
+        if (reply) closeReply(reply, isCurrentTab);
+        if (isCurrentTab) resetTtsBuffer();
+        endRun();
+        // A guess from a word in it, such as "check your key in Settings", would hide what the agent says to do.
+        const reason = payload?.isErrorWorded && errorMessage ? `**Failed:** ${errorMessage}` : translateGatewayError(errorMessage || 'An unknown error occurred.');
+        addMessageTo(sessionId, 'assistant', reason, { meta: { failed: true } });
         return;
     }
 
     if (content) {
-        if (isCurrentTab && isVoiceModeActive()) {
-            import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        }
+        // The text says more than a drawer with nothing in it yet.
+        if (isCurrentTab && !hasWork(reply?.parts)) settleWork();
+        if (isCurrentTab && isVoiceModeActive()) import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
 
-        if (runId && onComplete) onComplete();
-
-        const lastMsg = targetMessages[targetMessages.length - 1];
-        if (lastMsg && lastMsg.role === 'assistant' && lastMsg.streaming) {
-            let nextChunk = content;
-            if (typeof nextChunk === 'string' && typeof lastMsg.content === 'string' && nextChunk.startsWith(lastMsg.content)) {
-                nextChunk = nextChunk.slice(lastMsg.content.length);
+        reply ||= replyOf(runId, targetSession);
+        // Some engines send the whole text again each time.
+        const nextChunk = content.startsWith(reply.content) ? content.slice(reply.content.length) : content;
+        if (nextChunk) {
+            reply.content += nextChunk;
+            reply.parts = addText(reply.parts, nextChunk, payload?.message?.id);
+            if (isShown(sessionId)) {
+                updateMessageElement(reply);
+                updateRecord(reply);
             }
-            if (nextChunk) {
-                lastMsg.content += nextChunk;
-                if (document.body.classList.contains('voice-active') && isCurrentTab) {
-                    void processTtsStreaming(nextChunk, false);
-                    updateMessageElement(lastMsg);
-                } else if (isCurrentTab) {
-                    updateMessageElement(lastMsg);
-                }
-            }
-        } else {
-            const msg = { id: crypto.randomUUID(), role: 'assistant', content, streaming: true };
-            targetMessages.push(msg);
-            if (isCurrentTab) {
-                renderMessage(msg);
-                if (document.body.classList.contains('voice-active')) {
-                    void processTtsStreaming(content, false);
-                }
-            }
+            if (isCurrentTab && isVoiceModeActive()) void processTtsStreaming(nextChunk, false, runId);
         }
+        rememberChat(sessionId, { soon: true });
     }
 
-    if (done || state_event === 'final') {
-        hideTypingIndicator();
-        updateTypingWorklog('');
-        import('./voice-mode.js').then(m => m.hideVoiceThinking?.());
-        const lastMsg = targetMessages[targetMessages.length - 1];
-        if (lastMsg) {
-            lastMsg.streaming = false;
-            const originalAssistantContent = typeof lastMsg.content === 'string' ? lastMsg.content : '';
-            if (lastMsg.role === 'assistant' && originalAssistantContent) {
-                const canvasPayload = extractCanvasPayloadFromMessage(originalAssistantContent);
-                if (canvasPayload) {
-                    const previewText = buildCanvasPreviewMessage(canvasPayload);
-                    if (previewText) {
-                        lastMsg.content = previewText;
-                    }
-                }
-            }
-            if (isCurrentTab) {
-                void processTtsStreaming(null, true);
-                updateMessageElement(lastMsg);
-            }
+    if (done) {
+        if (state_event !== 'aborted') targetSession.isUnseen = true;
+        rememberChat(sessionId);
+        if (reply) {
+            closeReply(reply, isCurrentTab);
+            if (isCurrentTab) void processTtsStreaming(null, true, runId);
+            if (isShown(sessionId)) updateMessageElement(reply);
         }
 
-        if (lastMsg?.role === 'assistant' && runId) {
+        if (reply && runId) {
             const sourceContent = extractTextContent(payload?.content)
                 || extractTextContent(payload?.delta?.content)
                 || extractTextContent(payload?.message?.content)
                 || '';
-            const contentForCanvas = sourceContent || String(lastMsg.content || '');
-            if (contentForCanvas) {
-                maybeRenderAssistantCanvas(runId, contentForCanvas, isCurrentTab);
-            }
+            const contentForCanvas = sourceContent || String(reply.content || '');
+            if (contentForCanvas) maybeRenderAssistantCanvas(runId, contentForCanvas, isCurrentTab);
         }
 
-        if (runId) clearRunTransientState(runId);
-        if (onComplete) onComplete();
+        endRun();
+        announceActivity();
 
         const usage = payload?.meta?.usage || payload?.usage;
-        if (usage && lastMsg) {
+        if (usage === null && reply) {
+            showUsage(reply, { cost: null, inputTokens: null, outputTokens: null });
+        } else if (usage) {
             const model = payload?.meta?.model || state.currentActiveModelId || state.models.primary.id || 'unknown';
             const gatewayCost = Number(usage.cost);
             const cost = !isNaN(gatewayCost) ? gatewayCost : calculateCost(model, usage.inputTokens || 0, usage.outputTokens || 0);
 
-            // Update specific target session tracking (tab-safe)
-            if (targetSession) {
-                targetSession.sessionCost = (targetSession.sessionCost || 0) + cost;
-                targetSession.sessionInputTokens = (targetSession.sessionInputTokens || 0) + (usage.inputTokens || 0);
-                targetSession.sessionOutputTokens = (targetSession.sessionOutputTokens || 0) + (usage.outputTokens || 0);
-                targetSession.localRequestCount = (targetSession.localRequestCount || 0) + 1;
+            targetSession.sessionCost = (targetSession.sessionCost || 0) + cost;
+            targetSession.sessionInputTokens = (targetSession.sessionInputTokens || 0) + (usage.inputTokens || 0);
+            targetSession.sessionOutputTokens = (targetSession.sessionOutputTokens || 0) + (usage.outputTokens || 0);
+            targetSession.localRequestCount = (targetSession.localRequestCount || 0) + 1;
 
-                import('./usage-data.js').then(usageMod => {
-                    const provider = usageMod.getProviderForModel(model);
-                    const providerRequests = { ...targetSession.localProviderRequests };
-                    const existingProviderEntry = providerRequests[provider];
-                    const providerUsage = (existingProviderEntry && typeof existingProviderEntry === 'object')
-                        ? { ...existingProviderEntry }
-                        : {
-                            requests: Number(existingProviderEntry || 0),
-                            inputTokens: 0,
-                            outputTokens: 0
-                        };
-                    providerUsage.requests += 1;
-                    providerUsage.inputTokens += (usage.inputTokens || 0);
-                    providerUsage.outputTokens += (usage.outputTokens || 0);
-                    providerRequests[provider] = providerUsage;
-                    targetSession.localProviderRequests = providerRequests;
+            import('./usage-data.js').then(usageMod => {
+                const provider = usageMod.getProviderForModel(model);
+                const providerRequests = { ...targetSession.localProviderRequests };
+                const existingProviderEntry = providerRequests[provider];
+                const providerUsage = (existingProviderEntry && typeof existingProviderEntry === 'object')
+                    ? { ...existingProviderEntry } : { requests: Number(existingProviderEntry || 0), inputTokens: 0, outputTokens: 0 };
+                providerUsage.requests += 1;
+                providerUsage.inputTokens += (usage.inputTokens || 0);
+                providerUsage.outputTokens += (usage.outputTokens || 0);
+                providerRequests[provider] = providerUsage;
+                targetSession.localProviderRequests = providerRequests;
 
-                    if (isLocalModelIdentifier(model, provider)) {
-                        const localModelKey = (typeof model === 'string' && model.trim())
-                            ? model.trim()
-                            : `${provider || 'local'}/local`;
-                        const localModelUsage = { ...(targetSession.localModelUsage || {}) };
-                        const existingLocalEntry = localModelUsage[localModelKey];
-                        const localEntry = (existingLocalEntry && typeof existingLocalEntry === 'object')
-                            ? { ...existingLocalEntry }
-                            : {
-                                provider: provider || 'local',
-                                requests: 0,
-                                inputTokens: 0,
-                                outputTokens: 0
-                            };
-                        localEntry.provider = provider || localEntry.provider || 'local';
-                        localEntry.requests += 1;
-                        localEntry.inputTokens += (usage.inputTokens || 0);
-                        localEntry.outputTokens += (usage.outputTokens || 0);
-                        localModelUsage[localModelKey] = localEntry;
-                        targetSession.localModelUsage = localModelUsage;
-                    }
-                });
-            }
-
-            // Sync message cost display
-            if (isCurrentTab) {
-                import('./renderer.js').then(m => {
-                    m.updateMessageCost(lastMsg, { cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
-                });
-            }
+                if (isLocalModelIdentifier(model, provider)) {
+                    const localModelKey = (typeof model === 'string' && model.trim()) ? model.trim() : `${provider || 'local'}/local`;
+                    const localModelUsage = { ...(targetSession.localModelUsage || {}) };
+                    const existingLocalEntry = localModelUsage[localModelKey];
+                    const localEntry = (existingLocalEntry && typeof existingLocalEntry === 'object')
+                        ? { ...existingLocalEntry } : { provider: provider || 'local', requests: 0, inputTokens: 0, outputTokens: 0 };
+                    localEntry.provider = provider || localEntry.provider || 'local';
+                    localEntry.requests += 1;
+                    localEntry.inputTokens += (usage.inputTokens || 0);
+                    localEntry.outputTokens += (usage.outputTokens || 0);
+                    localModelUsage[localModelKey] = localEntry;
+                    targetSession.localModelUsage = localModelUsage;
+                }
+            });
+            if (reply) showUsage(reply, { cost: usage.cost === null ? null : cost, inputTokens: usage.inputTokens === undefined ? 0 : usage.inputTokens, outputTokens: usage.outputTokens === undefined ? 0 : usage.outputTokens });
         }
     }
 }
-
-
-
-
-
-
-

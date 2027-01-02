@@ -1,26 +1,31 @@
 # Architecture
 
-## Overview
+DRAM is an Electron app. It is the front end, and each chat is answered by an engine that DRAM does not own: an agent, a
+gateway or a model server.
 
-DRAM is an Electron desktop layer that integrates with [OpenClaw](https://github.com/openclaw/openclaw) as an external runtime.
+## Parts
 
-## Components
+- `src/main`: the main process. It starts engines, keeps chats, settings and keys, and answers the interface.
+  - `engine/backends`: one adapter per kind of engine, and the registry that knows them. See [Engines](BACKENDS.md).
+  - `ipc`: what the interface may ask for.
+  - `brain`: the rules, skills, memory, tool servers and keys that engines share. See [One brain](ONE-BRAIN.md).
+- `src/preload`: the one list of calls that the interface can make.
+- `src/renderer`: the interface. It has no access to files, programs or keys.
+- `src/shared`: types and small functions for both sides.
+- `packages/dram-plugin`: a plugin package for OpenClaw.
 
-- `src/main`: lifecycle, IPC registration, engine orchestration
-- `src/preload`: controlled renderer API bridge
-- `src/renderer`: UI, chat, canvas, voice, settings
-- `packages/dram-plugin`: DRAM plugin package
-- `scripts`: project checks and maintenance utilities
+## What happens to a message
 
-## Runtime Model
+1. The interface sends the message with the id of its chat.
+2. The main process finds the engine of that chat in the registry, and starts it if needed.
+3. The adapter turns the message into what the engine understands, and its answer into DRAM's chat events.
+4. The interface draws the events. It does not know which engine sent them.
 
-1. DRAM starts the desktop shell.
-2. Engine runtime discovers or connects to [OpenClaw](https://github.com/openclaw/openclaw).
-3. Renderer uses IPC through preload-safe boundaries.
-4. Chat, canvas, and management actions route through engine interfaces.
+An engine says in `getCapabilities()` what it can do. The interface shows only that.
 
-## Design Principles
+## Rules
 
-- Keep [OpenClaw](https://github.com/openclaw/openclaw) external and unmodified.
-- Keep IPC explicit and auditable.
-- Keep UI behavior modular to reduce regressions.
+- The rules that every change must meet are in [ETHOS.md](ETHOS.md).
+- An engine stays outside DRAM and is never changed by it.
+- No name of an engine outside its adapter.
+- Each call between the interface and the main process is in the preload file. `npm run check:ipc` compares both sides.

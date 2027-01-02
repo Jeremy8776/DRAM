@@ -1,8 +1,7 @@
 /**
  * DRAM Secure IPC Bridge
  */
-import { getEngineRuntime } from './engine/runtime.js';
-import { getDramEngine } from './engine/core.js';
+import { backendRegistry } from './engine/backends/backend-registry.js';
 /**
  * @typedef {import('../shared/types/socket.js').SocketRequest} SocketRequest
  * @typedef {import('../shared/types/socket.js').SocketResponse} SocketResponse
@@ -63,10 +62,32 @@ function normalizeError(err) {
   };
 }
 
+/**
+ * Backward-compat sanitizer for known payload shape mismatches.
+ * Older renderer builds may still send `chat.send` with `params.model`,
+ * which newer gateways reject. Strip it defensively in main.
+ * @param {SocketRequest} payload
+ * @param {(args: any[]) => void} debugLog
+ * @returns {SocketRequest}
+ */
+function sanitizeSocketRequest(payload, debugLog) {
+  if (!payload || typeof payload !== 'object') return payload;
+  if (payload.method !== 'chat.send') return payload;
+  if (!payload.params || typeof payload.params !== 'object' || Array.isArray(payload.params)) return payload;
+
+  if (Object.prototype.hasOwnProperty.call(payload.params, 'model')) {
+    const { model: _dropModel, ...rest } = payload.params;
+    debugLog('[IPC Bridge] Stripped legacy chat.send params.model before forwarding');
+    return {
+      ...payload,
+      params: rest
+    };
+  }
+  return payload;
+}
+
 export function registerBridgeHandlers(ipcMain, stateManager, windowManager, debugLog) {
   console.log('[IPC Bridge] Registering handlers...');
-
-  const engineRuntime = getEngineRuntime(windowManager);
 
   function safeSendToRenderer(channel, ...args) {
     try {
@@ -76,27 +97,29 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     }
   }
 
-  ipcMain.on('socket:connect', async (_event, _data) => {
+  ipcMain.removeAllListeners('socket:connect');
+  ipcMain.on('socket:connect', async (_event, request) => {
     console.log('[IPC Bridge] socket:connect received');
     debugLog('Bridge: Handshake initiated.');
 
+    let engineId: string | undefined;
     try {
-      const isReady = await engineRuntime.checkInstallation();
-      console.log('[IPC Bridge] Engine ready:', isReady);
+      // The engine of the chat on screen. Every answer names it, because the user may open another chat.
+      const activeEngine = backendRegistry.engineFor(request?.sessionKey);
+      engineId = activeEngine.id;
+      await stateManager.setTransient('engine.id', engineId);
 
-      if (!isReady) {
+      const isInstalled = await activeEngine.isAvailable();
+      console.log(`[IPC Bridge] Engine ${activeEngine.id} installed:`, isInstalled);
+      if (!isInstalled) {
         throw new Error('Engine not installed');
       }
 
-      const dramEngine = getDramEngine(windowManager, debugLog);
-      await dramEngine.initialize();
-      const wsReady = Boolean(dramEngine.ws && dramEngine.ws.readyState === 1);
-      const bridgeReady = wsReady && !dramEngine.configOnlyMode;
+      await backendRegistry.startEngine(activeEngine);
+      const bridgeReady = activeEngine.isConnected();
 
       if (!bridgeReady) {
-        const reason = dramEngine.configOnlyMode
-          ? 'Gateway initialized in config-only mode (WebSocket auth/connect failed).'
-          : 'Gateway WebSocket is not ready after initialization.';
+        const reason = activeEngine.getNotReadyReason?.() || 'Gateway engine is not ready after initialization.';
         console.warn('[IPC Bridge] Gateway not ready for live chat:', reason);
         debugLog('Bridge: Gateway not ready for live chat:', reason);
 
@@ -104,11 +127,12 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
         await stateManager.setTransient('engine.status', 'error');
         await stateManager.setTransient('engine.lastError', reason);
 
-        safeSendToRenderer('socket:status', 'error');
+        safeSendToRenderer('socket:status', 'error', engineId);
         safeSendToRenderer('socket:data', JSON.stringify({
           type: 'res',
           id: 'handshake',
           ok: false,
+          engineId,
           error: {
             code: 'GATEWAY_NOT_READY',
             message: reason
@@ -117,21 +141,14 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
         return;
       }
 
-      // Save gateway token to secure storage for renderer access
-      if (dramEngine.embeddedGatewayToken) {
-        const { SecureStorage } = await import('./secure-storage.js');
-        const secureStorage = new SecureStorage();
-        await secureStorage.set('gateway.token', dramEngine.embeddedGatewayToken);
-        debugLog('Bridge: Gateway token saved to secure storage');
-      }
-
       await stateManager.setTransient('engine.connected', true);
       await stateManager.setTransient('engine.status', 'connected');
-      safeSendToRenderer('socket:status', 'connected');
+      safeSendToRenderer('socket:status', 'connected', engineId);
       safeSendToRenderer('socket:data', JSON.stringify({
         type: 'res',
         id: 'handshake',
         ok: true,
+        engineId,
         payload: {
           type: 'hello-ok',
           version: '0.1.5-dram',
@@ -146,10 +163,11 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
       await stateManager.setTransient('engine.connected', false);
       await stateManager.setTransient('engine.status', 'error');
       await stateManager.setTransient('engine.lastError', err.message);
-      safeSendToRenderer('socket:status', 'error');
+      safeSendToRenderer('socket:status', 'error', engineId);
     }
   });
 
+  ipcMain.removeAllListeners('socket:send');
   ipcMain.on('socket:send', async (_event, payload) => {
     const validation = validateSocketRequest(payload);
     if (!validation.ok) {
@@ -161,9 +179,9 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
       }));
       return;
     }
-    const requestPayload = validation.value;
+    const requestPayload = sanitizeSocketRequest(validation.value, debugLog);
 
-    const respond = (ok, data, error, _meta) => {
+    const respond = (ok, data, error) => {
       try {
         // Pass through full payload for chat/voice/usage and listing/status methods.
         let safeData;
@@ -208,12 +226,11 @@ export function registerBridgeHandlers(ipcMain, stateManager, windowManager, deb
     };
 
       try {
-        const dramEngine = getDramEngine(windowManager, debugLog);
-        await dramEngine.handleRequest(requestPayload as any, respond, undefined);
+        await backendRegistry.executeRequest(requestPayload, respond);
       } catch (err) {
         console.error('[IPC Bridge] Request error:', err.message);
-        respond(false, undefined, { code: -32603, message: err.message }, undefined);
-    }
+        respond(false, undefined, { code: -32603, message: err.message });
+      }
   });
 
   console.log('[IPC Bridge] Handlers registered');

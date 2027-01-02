@@ -5,7 +5,6 @@ declare global {
     dram: DramBridgeApi;
     __DRAM_STATE__?: any;
     dramTabs?: any;
-    showDramWizardStep?: (...args: any[]) => any;
     SpeechRecognition?: any;
     webkitSpeechRecognition?: any;
     webkitAudioContext?: typeof AudioContext;

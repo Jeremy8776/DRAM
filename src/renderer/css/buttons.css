@@ -1,0 +1,69 @@
+/* Icon Buttons (IDE Style) */
+.icon-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    padding: 6px;
+    border-radius: calc(4px * var(--corner-scale));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.icon-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+}
+
+.icon-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Legacy tactile-btn support */
+.tactile-btn {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    min-height: 32px;
+    padding: 4px 12px;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.tactile-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--text-tertiary);
+    background: var(--bg-surface);
+}
+
+.tactile-btn.sm {
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: var(--text-xs);
+}
+
+.tactile-btn.primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+}
+
+.tactile-btn.primary:hover {
+    background: var(--accent);
+    filter: brightness(1.2);
+}
+
+.tactile-btn.danger {
+    color: var(--color-error);
+    border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+}
+
+.tactile-btn.danger:hover {
+    background: color-mix(in srgb, var(--color-error) 10%, transparent);
+    border-color: var(--color-error);
+}

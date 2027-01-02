@@ -47,7 +47,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 var(--space-4);
     height: 48px;
     min-height: 48px;
 }
@@ -58,9 +57,24 @@
     min-width: 0;
 }
 
-/* Windows controls reservation - ensures content starts below the 48px overlay */
+/* How wide the window's own buttons are. In full screen there are none. */
+.platform-win32 {
+    --window-buttons: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+
+/* The tabs share the top row with those buttons, and stay clear of them. */
 .platform-win32 .top-bar {
-    padding-top: 48px;
+    padding-top: 0;
+}
+
+.platform-win32 .top-bar-content {
+    /* The row is 48px high, like the buttons (titleBarOverlay in window-manager.ts). */
+    padding-right: var(--window-buttons);
+}
+
+/* What is free in this row moves the window. */
+.platform-win32 :is(.top-bar-content, .chat-tabs-bar) {
+    -webkit-app-region: drag;
 }
 
 /* Windows controls overlay the content - no extra padding needed */
@@ -122,8 +136,7 @@
     font-weight: var(--font-weight-medium);
 }
 
-/* Hide input zone when Chat is NOT the focus (i.e. when Memory or Usage are active) */
-.viewport:has(#memory-view.active) .input-zone,
+/* Hide input zone when Chat is NOT the focus (i.e. when Settings or Usage are active) */
 .viewport:has(#usage-view.active) .input-zone,
 .viewport:has(#settings-view.active) .input-zone {
     display: none !important;

@@ -2,11 +2,14 @@
  * DRAM Listeners - Chat
  */
 import { elements } from '../elements.js';
+import { handleCommandKey, initCommandMenu, refreshCommandMenu } from '../../components/command-menu.js';
 import { sendMessage, resetChat, refreshCanvasContextChipForDraft } from '../socket.js';
 import { renderAttachmentPreview } from '../renderer.js';
 import { isVoiceActive, stopAndSend } from '../voice-mode.js';
 import { state } from '../state.js';
 import { addSystemMessage } from '../utils.js';
+import { isMaking } from '../worktrees.js';
+import { showToast } from '../../components/dialog-toast.js';
 import {
     getActiveModelUploadPolicy,
     imageUploadBlockedMessage,
@@ -203,6 +206,17 @@ async function appendAttachments(files) {
     renderAttachmentPreview();
 }
 
+async function sendDraft() {
+    // The words stay in the message box.
+    if (isMaking(state.currentSessionId)) {
+        showToast({ message: 'DRAM still makes the separate copy. Send the message when it is ready.', type: 'info' });
+        return;
+    }
+    await sendMessage();
+    if (elements.messageInput) elements.messageInput.style.height = '36px';
+    refreshCommandMenu();
+}
+
 export function setupChatListeners(on) {
     const attachInput = ensureFileInputElement();
     if (!attachInput.dataset.chatAttachBound) {
@@ -237,8 +251,7 @@ export function setupChatListeners(on) {
         if (isVoiceActive) {
             stopAndSend();
         } else {
-            await sendMessage();
-            if (elements.messageInput) elements.messageInput.style.height = '36px';
+            await sendDraft();
         }
     });
 
@@ -248,14 +261,15 @@ export function setupChatListeners(on) {
         void refreshCanvasContextChipForDraft(this.value);
     });
 
+    initCommandMenu(sendDraft);
     on(elements.messageInput, 'keydown', async (e) => {
+        if (handleCommandKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             if (isVoiceActive) {
                 stopAndSend();
             } else {
-                await sendMessage();
-                if (elements.messageInput) elements.messageInput.style.height = '36px';
+                await sendDraft();
             }
         }
     });

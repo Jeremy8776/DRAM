@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.12.0"
   },
   "author": {
     "name": "DRAM",
@@ -38,8 +38,7 @@
   "scripts": {
     "start": "npm run build:runtime && electron .",
     "dev": "npm run build:runtime && electron . --dev",
-    "dev:fresh": "node scripts/dev-fresh.cjs",
-    "dev:wizard": "node scripts/dev-wizard.cjs",
+    "dev:fresh": "npm run build:runtime && node scripts/dev-fresh.cjs",
     "build:runtime": "node scripts/build-runtime.cjs",
     "build": "npm run build:runtime && electron-builder",
     "build:win": "npm run build:runtime && electron-builder --win",
@@ -53,13 +52,19 @@
     "collect:release-assets": "node scripts/collect-release-assets.cjs",
     "bundle-engine": "node scripts/bundle-engine.cjs",
     "check:ipc": "node scripts/audit-ipc.cjs",
-    "check:loc": "node scripts/check-file-loc.cjs --root src --root packages/dram-plugin/src --warn 500 --fail 700",
+    "check:loc": "node scripts/check-file-loc.cjs --root src --root resources/main --root resources/renderer --root packages/dram-plugin/src --warn 500 --fail 700",
     "check:loc:desktop": "node scripts/check-file-loc.cjs --root src --warn 500 --fail 700",
+    "check:agnostic": "node scripts/check-agnostic.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:strict": "tsc -p tsconfig.strict.json --noEmit",
     "check:pretag": "node scripts/pretag-check.cjs",
-    "test:desktop": "node test/desktop-security.test.js && node test/ollama-config.test.js && node test/path-guards.test.js",
-    "test:ipc": "npm run check:ipc && node test/system-ipc.test.js && node test/skills-ipc.test.js && node test/plugins-ipc.test.js",
+    "test:desktop": "node --test --test-reporter=spec --test-concurrency=4 test/desktop-security.test.js test/ollama-config.test.js test/gateway-origin.test.js test/engine-words.test.js test/engine-model.test.js test/debug-log.test.js test/whatsapp-dm-policy.test.js test/whatsapp-outbound.test.js test/path-guards.test.js test/gateway-backends.test.js test/gateway-bridge.test.js test/acp-translate.test.js test/message-parts.test.js test/work-drawer.test.js test/acp-session-info.test.js test/commands.test.js test/acp-process.test.js test/acp-registry.test.js test/acp-usage.test.js test/acp-probe.test.js test/agent-library.test.js test/agent-text.test.js test/acp-backend.test.js test/acp-before-open.test.js test/checkpoints.test.js test/turn-undo.test.js test/turn-review.test.js test/changes-page.test.js test/chat-tree.test.js test/tree-page.test.js test/team-plan.test.js test/teams.test.js test/team-view.test.js test/team-watch.test.js test/changes-view.test.js test/done-check.test.js test/check-command.test.js test/check-view.test.js test/handover-brief.test.js test/handover.test.js test/handover-view.test.js test/worktrees.test.js test/worktree-chats.test.js test/worktree-view.test.js test/compare.test.js test/compare-view.test.js test/folder-check.test.js test/picker-folder.test.js test/tool-servers.test.js test/tool-settings.test.js test/agent-keys.test.js test/saved-keys.test.js test/tool-server-test.test.js test/chat-index.test.js test/chat-search.test.js test/saved-images.test.js test/saved-chats.test.js test/session-info.test.js test/http-rest-backend.test.js test/model-servers.test.js test/ui-prompt.test.js test/chat-status.test.js test/chat-notices.test.js test/agent-chats.test.js test/chat-history.test.js test/chat-turns.test.js test/agent-output.test.js test/reply-words.test.js test/agent-notices.test.js test/acp-record.test.js test/acp-plans.test.js test/acp-subagents.test.js test/list-end.test.js test/width-handle.test.js test/css-rules.test.js test/themes.test.js test/yours.test.js test/own-commands.test.js test/rules.test.js test/shared-skills.test.js test/skill-proposals.test.js test/canvas-notes.test.js test/shared-memory.test.js test/memory-rows.test.js test/brain-page.test.js test/panels.test.js test/panel-walls.test.js test/chat-look.test.js test/start-up.test.js test/window-place.test.js test/first-start.test.js test/openclaw-manager.test.js test/engine-pages.test.js test/engine-install.test.js",
+    "test:ipc": "npm run check:ipc && node --test --test-reporter=spec --test-concurrency=4 test/system-ipc.test.js test/schedules.test.js test/voice.test.js test/speech-worker.test.js test/voice-listener.test.js test/spoken.test.js test/local-voice.test.js test/voice-playback.test.js test/talk-over.test.js test/skills-ipc.test.js test/plugins-ipc.test.js test/model-choice.test.js",
+    "smoke:integrations": "node scripts/smoke-integrations.cjs",
+    "smoke:integrations:strict": "node scripts/smoke-integrations.cjs --strict",
+    "smoke:skills": "node scripts/skills-clickpath-matrix.cjs --write-doc",
+    "smoke:skills:strict": "node scripts/skills-clickpath-matrix.cjs --strict",
+    "smoke:skills:flow": "npm run build:runtime && node scripts/verify-skill-setup-flow.cjs",
     "test": "npm run build:runtime && npm run test:desktop && npm run test:ipc",
     "setup": "python -m pip install openai-whisper",
     "lint": "eslint src/",
@@ -69,10 +74,11 @@
     "chokidar": "^4.0.3",
     "electron-updater": "^6.3.0",
     "png-to-icns": "^1.0.0",
+    "sherpa-onnx-node": "^2.0.4",
     "ws": "^8.19.0"
   },
   "devDependencies": {
-    "electron": "^35.7.5",
+    "electron": "^45.8.3",
     "electron-builder": "^25.0.0",
     "eslint": "^9.0.0"
   },
@@ -87,10 +93,14 @@
       "runtime/**/*",
       "resources/**/*",
       "!resources/engine/**",
+      "!resources/engine.broken*/**",
       "package.json",
       "LICENSE"
     ],
     "asar": true,
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**"
+    ],
     "publish": [
       {
         "provider": "github",

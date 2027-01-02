@@ -1,0 +1,106 @@
+/* An empty chat (components/chat-start.ts), and the way back to the newest message (components/end-button.ts). */
+
+.hero-start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 640px;
+    margin-top: var(--space-5);
+}
+
+.chat-start-title {
+    margin: 0;
+    font-size: calc(20px * var(--text-scale));
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.chat-starts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-2);
+}
+
+.chat-start {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px 14px;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: calc(10px * var(--corner-scale));
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-start:hover {
+    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    border-color: color-mix(in srgb, var(--line) 30%, transparent);
+}
+
+.chat-start:focus-visible,
+.to-end:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.chat-start-name {
+    font-size: calc(13px * var(--text-scale));
+    font-weight: var(--font-weight-medium);
+    color: var(--text-primary);
+}
+
+.chat-start-about {
+    font-size: calc(12px * var(--text-scale));
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+/* It takes no room in the chat. */
+.to-end-place {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 0;
+    width: 100%;
+}
+
+.to-end {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    color: var(--text-primary);
+    cursor: pointer;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow) 34%, transparent);
+    transform: translateX(-50%);
+}
+
+.to-end[hidden] {
+    display: none;
+}
+
+.to-end:hover {
+    border-color: color-mix(in srgb, var(--line) 35%, transparent);
+}
+
+/* The plan of a team in the chat of its lead (modules/code-blocks.ts) */
+.team-block-list {
+    padding: 10px 14px 10px 34px;
+    margin: 0;
+    font-size: calc(13px * var(--text-scale));
+    line-height: 1.6;
+}

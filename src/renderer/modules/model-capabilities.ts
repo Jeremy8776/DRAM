@@ -2,9 +2,11 @@
  * DRAM Model Capability Helpers
  * Determines whether the active model can accept image attachments.
  */
+import { isSameModel, normalizeModelId } from './model-state-utils.js';
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { getActiveModelInfo } from './rate-limits.js';
+import { agentLabel, infoOf } from './session-info.js';
 
 const MODEL_CACHE_TTL_MS = 60 * 1000;
 const ATTACH_HINT_REFRESH_MS = 3000;
@@ -34,25 +36,7 @@ let modelCatalogLoadedAt = 0;
 let modelCatalogPromise = null;
 let attachHintPromise = null;
 let lastAttachHintAt = 0;
-
-function normalizeModelId(rawId) {
-    const id = String(rawId || '').trim();
-    return id || null;
-}
-
-function shortModelId(rawId) {
-    const id = normalizeModelId(rawId);
-    if (!id) return null;
-    return id.includes('/') ? id.split('/').pop() : id;
-}
-
-function isSameModelId(leftRaw, rightRaw) {
-    const left = normalizeModelId(leftRaw);
-    const right = normalizeModelId(rightRaw);
-    if (!left || !right) return false;
-    if (left === right) return true;
-    return shortModelId(left) === shortModelId(right);
-}
+let lastAttachHintFor = '';
 
 function parseBoolean(value) {
     if (typeof value === 'boolean') return value;
@@ -307,11 +291,18 @@ function inferImageSupportFromModelId(rawModelId) {
     if (lower.startsWith('anthropic/') && lower.includes('claude')) return true;
 
     if (lower.startsWith('openai/')) {
-        if (lower.includes('gpt-4')) return true;
-        return false;
+        if (/gpt-[4-9]|\/o[1-9](?!-mini)|\/o4/.test(lower)) return true;
+        return lower.includes('gpt-3') ? false : null;
     }
 
     return null;
+}
+
+/** Another engine has other models. */
+export function forgetModelCatalog(): void {
+    modelCatalog = [];
+    modelCatalogLoadedAt = 0;
+    modelCatalogPromise = null;
 }
 
 async function loadModelCatalog(force = false) {
@@ -350,7 +341,7 @@ function resolveActiveModel() {
 
 function findCatalogEntryForModel(models, modelId) {
     if (!modelId || !Array.isArray(models) || models.length === 0) return null;
-    return models.find((entry) => isSameModelId(entry?.id, modelId)) || null;
+    return models.find((entry) => isSameModel(entry?.id, modelId)) || null;
 }
 
 export async function getActiveModelImageCapability() {
@@ -363,14 +354,17 @@ export async function getActiveModelImageCapability() {
     };
 }
 
-export async function getActiveModelUploadPolicy() {
-    const { modelId, modelName } = resolveActiveModel();
+/** About the chat on screen. With null it is about DRAM's own model, whichever chat is on screen. */
+export async function getActiveModelUploadPolicy(agent = agentLabel(state.currentSessionId)) {
+    const { modelId, modelName } = agent ? { modelId: null, modelName: agent.name } : resolveActiveModel();
     if (!modelId) {
+        // An agent that does not say whether it reads images gets them, and answers for itself.
+        const readsImages = agent ? infoOf(state.currentSessionId)?.images ?? null : false;
         return {
-            supportsImages: false,
+            supportsImages: readsImages ?? true,
             modelId: null,
             modelName,
-            source: 'none',
+            source: readsImages === null ? 'unknown' : agent ? 'agent' : 'none',
             maxImageBytes: Math.min(DEFAULT_IMAGE_BYTES, TRANSPORT_SAFE_IMAGE_BYTES),
             maxTotalImageBytes: Math.min(DEFAULT_TOTAL_IMAGE_BYTES, TRANSPORT_SAFE_TOTAL_IMAGE_BYTES),
             maxAttachments: DEFAULT_MAX_ATTACHMENTS,
@@ -450,12 +444,16 @@ export async function refreshAttachButtonCapabilityHint(force = false) {
     if (!btn) return;
 
     const now = Date.now();
-    if (!force && (now - lastAttachHintAt) < ATTACH_HINT_REFRESH_MS) return;
+    const shownFor = () => `${state.currentSessionId} ${agentLabel(state.currentSessionId)?.name ?? ''}`;
+    const subject = shownFor();
+    if (!force && subject === lastAttachHintFor && (now - lastAttachHintAt) < ATTACH_HINT_REFRESH_MS) return;
     if (attachHintPromise) return attachHintPromise;
 
     lastAttachHintAt = now;
+    lastAttachHintFor = subject;
     attachHintPromise = (async () => {
         const capability = await getActiveModelImageCapability();
+        badge?.classList.toggle('hidden', capability.source === 'unknown');
         if (capability.supportsImages) {
             btn.dataset.uploadCapability = 'supported';
             btn.title = 'Attach files or images';
@@ -475,13 +473,9 @@ export async function refreshAttachButtonCapabilityHint(force = false) {
         }
     })().finally(() => {
         attachHintPromise = null;
+        // The user opened another chat in the meantime, or its agent said more.
+        if (subject !== shownFor()) void refreshAttachButtonCapabilityHint(true);
     });
 
     return attachHintPromise;
 }
-
-
-
-
-
-

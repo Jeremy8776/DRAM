@@ -5,14 +5,14 @@
     right: 24px;
     width: 240px;
     aspect-ratio: 1 / 1;
-    background: #000000;
+    background: var(--bg-base);
     border: 1px solid var(--border);
-    border-radius: 18px;
+    border-radius: calc(18px * var(--corner-scale));
     padding: 14px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 36px color-mix(in srgb, var(--shadow) 45%, transparent);
     z-index: 9999;
     opacity: 0;
     transform: translateY(20px);
@@ -42,7 +42,7 @@
 .voice-toast-dot {
     width: 8px;
     height: 8px;
-    background: #10b981;
+    background: var(--color-success);
     border-radius: 50%;
 }
 
@@ -67,9 +67,9 @@
 
 .voice-toast-waveform-wrap {
     flex: 1;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
     border: none;
-    background: #000000;
+    background: var(--bg-base);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -86,19 +86,19 @@
 .voice-toast-btn {
     background: transparent;
     border: none;
-    color: var(--text-dim);
+    color: var(--text-secondary);
     cursor: pointer;
     width: 24px;
     height: 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--corner-scale));
     transition: all 0.2s ease;
 }
 
 .voice-toast-btn.danger {
-    color: #ef4444;
+    color: var(--color-error);
 }
 
 .voice-toast-btn:hover {
@@ -107,7 +107,7 @@
 }
 
 .voice-toast-btn.danger:hover {
-    color: #ef4444;
+    color: var(--color-error);
 }
 
 /* Voice Thinking State */
@@ -174,7 +174,7 @@
     right: 0;
     bottom: 120px;
     /* Above input zone */
-    background: rgba(10, 10, 10, 0.85);
+    background: color-mix(in srgb, var(--bg-elevated) 85%, transparent);
     backdrop-filter: blur(20px);
     z-index: 100;
     display: flex;
@@ -192,7 +192,7 @@
     right: 0;
     bottom: 0;
     width: calc(100% - 56px);
-    background: rgba(6, 6, 8, 0.92);
+    background: color-mix(in srgb, var(--bg-base) 92%, transparent);
     backdrop-filter: blur(26px);
     z-index: 1000;
     align-items: stretch;
@@ -253,9 +253,9 @@
 }
 
 .voice-transcript {
-    font-family: var(--font-main);
+    font-family: var(--font-sans);
     font-size: var(--text-lg);
-    color: #fff;
+    color: var(--text-primary);
     text-align: center;
     min-height: 2em;
     line-height: var(--line-height-relaxed);
@@ -268,7 +268,7 @@
     right: 0;
     background: none;
     border: none;
-    color: #fff;
+    color: var(--text-primary);
     font-size: var(--text-2xl);
     cursor: pointer;
     opacity: 0.3;
@@ -331,12 +331,12 @@
     border: 1px solid var(--accent);
     color: var(--accent);
     padding: 10px 14px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
     display: inline-flex;
     align-items: center;
     gap: 8px;
     opacity: 1;
-    box-shadow: 0 0 12px rgba(139, 92, 246, 0.2);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 20%, transparent);
     order: 3;
 }
 

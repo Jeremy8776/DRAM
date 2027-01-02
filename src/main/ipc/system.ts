@@ -1,10 +1,10 @@
 /**
  * DRAM IPC - System Handlers
- * Cron, memory, health, logs, and system status.
+ * Memory, health, logs, and system status.
  */
 import { validateString } from '../ipc-validation.js';
-import crypto from 'crypto';
 import { subscribeLogStream } from '../log-bus.js';
+import { answerUiPrompt, requestUiPrompt } from '../ui-prompt.js';
 
 /**
  * Register system-related IPC handlers
@@ -15,56 +15,20 @@ import { subscribeLogStream } from '../log-bus.js';
  * @param {Function} debugLog - Debug logging function
  */
 export function registerSystemHandlers(ipc, windowManager, internalRequest, dramEngine, debugLog) {
-    const pendingUiPrompts = new Map();
-    const UI_PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
+    const askUser = (payload: any) => requestUiPrompt(windowManager, payload);
 
-    const requestUiPrompt = (payload: any): Promise<any> => {
-        const requestId = crypto.randomUUID();
-        const mainWindow = windowManager?.getMainWindow?.();
-        if (!mainWindow || mainWindow.isDestroyed()) {
-            return Promise.reject(new Error('UI not available'));
-        }
-
-        return new Promise<any>((resolve, reject) => {
-            const timeoutId = setTimeout(() => {
-                pendingUiPrompts.delete(requestId);
-                reject(new Error('UI prompt timed out'));
-            }, UI_PROMPT_TIMEOUT_MS);
-
-            pendingUiPrompts.set(requestId, { resolve, reject, timeoutId });
-            windowManager.sendToRenderer('ui:prompt', { requestId, ...payload });
-        });
-    };
-
-    ipc.handle('ui:promptResponse', async (_event, payload: any) => {
-        const requestId = payload?.requestId;
-        if (!requestId) return { ok: false };
-
-        const entry = pendingUiPrompts.get(requestId);
-        if (!entry) return { ok: false };
-
-        clearTimeout(entry.timeoutId);
-        pendingUiPrompts.delete(requestId);
-
-        if (payload?.error) {
-            entry.reject(new Error(payload.error));
-        } else {
-            entry.resolve({ value: payload?.value, cancelled: Boolean(payload?.cancelled), confirmed: Boolean(payload?.confirmed) });
-        }
-
-        return { ok: true };
-    });
+    ipc.handle('ui:promptResponse', async (_event, payload: any) => ({ ok: answerUiPrompt(payload) }));
 
     const createUiPrompter = () => ({
         note: async (message, title) => {
-            await requestUiPrompt({
+            await askUser({
                 kind: 'note',
                 title: title || 'Notice',
                 message: String(message ?? '')
             });
         },
         confirm: async ({ message, initialValue, confirmText, cancelText, title }: any = {}) => {
-            const res = await requestUiPrompt({
+            const res = await askUser({
                 kind: 'confirm',
                 title: title || 'Confirm',
                 message: String(message ?? ''),
@@ -78,7 +42,7 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
         },
         text: async ({ message, placeholder, initialValue, validate, title, confirmText, cancelText }: any = {}) => {
             while (true) {
-                const res = await requestUiPrompt({
+                const res = await askUser({
                     kind: 'text',
                     title: title || 'Input Required',
                     message: String(message ?? ''),
@@ -94,7 +58,7 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
                 if (typeof validate === 'function') {
                     const validation = validate(value);
                     if (validation) {
-                        await requestUiPrompt({
+                        await askUser({
                             kind: 'note',
                             title: 'Invalid Input',
                             message: String(validation)
@@ -111,51 +75,6 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
                 update: (msg) => debugLog(`[OAuth] ${msg}`),
                 stop: (msg) => debugLog(`[OAuth] ${msg || 'done'}`)
             };
-        }
-    });
-
-    /**
-     * Get scheduled cron jobs
-     */
-    ipc.handle('util:getCronJobs', async () => {
-        try {
-            const result = await internalRequest('cron.list');
-            if (!result?.ok) {
-                throw new Error(result?.error?.message || 'Failed to fetch cron jobs');
-            }
-            const data = result.data;
-            // Handle various response formats
-            const jobs = data?.jobs || data?.cronJobs || data || [];
-            if (!Array.isArray(jobs)) return [];
-
-            return jobs.map(j => ({
-                id: j.id || j.jobId || 'unknown',
-                name: j.name || j.jobName || j.id || 'Unknown',
-                schedule: j.schedule || j.cron || '',
-                command: j.command || j.cmd || '',
-                enabled: j.enabled !== false,
-                lastRun: j.lastRun || j.lastRunAt || null,
-                nextRun: j.nextRun || j.nextRunAt || null
-            }));
-        } catch (err) {
-            console.error('util:getCronJobs error:', err);
-            return { error: err.message, jobs: [] };
-        }
-    });
-
-    ipc.handle('util:toggleCronJob', async (_event, jobId, enabled) => {
-        try {
-            validateString(jobId, 100);
-            if (enabled) {
-                const runResult = await internalRequest('cron.run', { id: jobId });
-                if (!runResult?.ok) {
-                    throw new Error(runResult?.error?.message || 'Failed to run cron job');
-                }
-            }
-            return true;
-        } catch (err) {
-            console.error('util:toggleCronJob error:', err);
-            throw err;
         }
     });
 
@@ -280,10 +199,6 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
         return true;
     });
 
-    ipc.handle('util:getDaemonStatus', async () => {
-        return dramEngine.initialized ? 'online' : 'offline';
-    });
-
     /**
      * Health check endpoint for system monitoring
      */
@@ -314,6 +229,72 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
      * Test Ollama connectivity and list available models.
      */
     ipc.handle('util:testOllamaConnection', async (_event, rawUrl) => {
+        const normalizeBase = (value: string) => String(value || '').trim().toLowerCase().replace(/\/+$/, '');
+        const defaultOllamaBases = new Set([
+            'http://localhost:11434',
+            'http://127.0.0.1:11434'
+        ]);
+
+        const collectCompatibleLocalModels = async () => {
+            try {
+                const modelsResult = await internalRequest('models.list', {}, 12000, { dedupe: false });
+                if (!modelsResult?.ok) return [];
+
+                const payload = modelsResult?.data?.models || modelsResult?.data || [];
+                if (!Array.isArray(payload)) return [];
+
+                const seen = new Set<string>();
+                const compatible = [];
+
+                for (const entry of payload) {
+                    if (!entry || typeof entry !== 'object') continue;
+                    const provider = String(entry.provider || '').trim().toLowerCase();
+                    const rawId = String(entry.key || entry.id || entry.model || '').trim();
+                    if (!rawId) continue;
+                    const normalizedId = rawId.includes('/') ? rawId : `${provider || 'unknown'}/${rawId}`;
+                    const isLocal = provider === 'ollama' || normalizedId.toLowerCase().startsWith('ollama/');
+                    if (!isLocal) continue;
+                    const dedupeKey = normalizedId.toLowerCase();
+                    if (seen.has(dedupeKey)) continue;
+                    seen.add(dedupeKey);
+                    compatible.push({
+                        id: normalizedId,
+                        name: String(entry.name || rawId).trim() || rawId
+                    });
+                }
+
+                return compatible;
+            } catch {
+                return [];
+            }
+        };
+
+        const finalizeSuccess = async (installedModels: Array<{ name: string; size: number }>, base: string) => {
+            const compatibleModels = await collectCompatibleLocalModels();
+            const installedCount = installedModels.length;
+            const compatibleCount = compatibleModels.length;
+            const normalizedBase = normalizeBase(base);
+            const isDefaultLocalEndpoint = defaultOllamaBases.has(normalizedBase);
+
+            const warnings = [];
+            if (installedCount > 0 && compatibleCount === 0) {
+                warnings.push('Ollama is reachable, but no tool-capable models are available to OpenClaw.');
+            }
+            if (!isDefaultLocalEndpoint) {
+                warnings.push('Custom endpoint is verified, but runtime local discovery uses 127.0.0.1:11434 unless explicit provider config is added.');
+            }
+
+            return {
+                ok: true,
+                endpoint: base,
+                installedModels,
+                compatibleModels,
+                installedCount,
+                compatibleCount,
+                warning: warnings.join(' ')
+            };
+        };
+
         const input = typeof rawUrl === 'string' ? rawUrl.trim() : '';
         const withProtocol = input
             ? (/^https?:\/\//i.test(input) ? input : `http://${input}`)
@@ -339,13 +320,13 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
 
             if (tagsRes.ok) {
                 const tagsJson = await tagsRes.json().catch(() => ({}));
-                const models = Array.isArray(tagsJson?.models)
+                const installedModels = Array.isArray(tagsJson?.models)
                     ? tagsJson.models.map((m) => ({
                         name: m?.name || m?.model || 'unknown',
                         size: m?.size || 0
                     }))
                     : [];
-                return { ok: true, models };
+                return finalizeSuccess(installedModels, base);
             }
 
             // Fallback for OpenAI-compatible endpoint.
@@ -360,13 +341,13 @@ export function registerSystemHandlers(ipc, windowManager, internalRequest, dram
             }
 
             const modelsJson = await modelsRes.json().catch(() => ({}));
-            const models = Array.isArray(modelsJson?.data)
+            const installedModels = Array.isArray(modelsJson?.data)
                 ? modelsJson.data.map((m) => ({
                     name: m?.id || m?.name || 'unknown',
                     size: 0
                 }))
                 : [];
-            return { ok: true, models };
+            return finalizeSuccess(installedModels, base);
         } catch (err: any) {
             if (err?.name === 'AbortError') {
                 return { ok: false, error: 'Connection timed out' };

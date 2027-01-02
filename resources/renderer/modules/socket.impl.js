@@ -3,14 +3,24 @@
  */
 import { state } from '../../../modules/state.js';
 import { elements } from '../../../modules/elements.js';
-import { addMessage, clearMessages, renderAttachmentPreview, updateInfobar, showTypingIndicator, hideTypingIndicator, updateTypingStatus } from '../../../modules/renderer.js';
+import { addMessage, addMessageTo, clearMessages, renderAttachmentPreview, updateInfobar } from '../../../modules/renderer.js';
+import { expectHistory, historyFailed, showHistory } from '../../../modules/chat-history.js';
 import { addSystemMessage, translateGatewayError } from '../../../modules/utils.js';
 import { humanizeError } from '../../../modules/errors.js';
+import { showToast } from '../../../components/dialog-toast.js';
 import { updateConnectionUI } from '../../../modules/connection-ui.js';
 import { getActiveModelInfo } from '../../../modules/rate-limits.js';
 import { getActiveModelUploadPolicy, imageUploadBlockedMessage } from '../../../modules/model-capabilities.js';
 
 import { handleChatEvent, handleAgentEvent, trackRun } from '../../../modules/chat-handler.js';
+import { chatsToTell, whoReadsNoImages } from '../../../modules/pairs.js';
+import { beginTurn, chatOfTurn, confirmTurn, endTurn, endTurns, heardFrom } from '../../../modules/turns.js';
+import { engineIdOf, engineOf, isOnScreen } from '../../../modules/chat-engines.js';
+import { tellNotSent } from '../../../modules/not-sent.js';
+import { resolveKnownSessionId } from '../../../modules/agent-utils.js';
+import { stopCheck } from '../../../modules/checks.js';
+import { forgetMessages } from '../../../modules/chats.js';
+import { isInfoResponse, receiveInfo, receiveInfoResponse, usesDramModel } from '../../../modules/session-info.js';
 import { logger } from '../../../modules/logger.js';
 
 const log = logger('Socket');
@@ -221,6 +231,23 @@ function buildOutboundMessage(text) {
     return `${text}\n\n${DESKTOP_CANVAS_HINT}`;
 }
 
+function mapReasoningSettingToThinkingLevel(rawValue) {
+    const value = String(rawValue || '').trim().toLowerCase();
+    if (value === '1') return 'low';
+    if (value === '2') return 'medium';
+    if (value === '3') return 'high';
+    if (value === 'low' || value === 'off' || value === 'none' || value === 'false' || value === 'minimal') return 'low';
+    if (value === 'medium' || value === 'balanced' || value === 'normal') return 'medium';
+    if (value === 'high' || value === 'deep' || value === 'xhigh') return 'high';
+    return 'medium';
+}
+
+function resolveThinkingMetaForModel(modelId, rawReasoningSetting) {
+    const normalizedModel = String(modelId || '').trim().toLowerCase();
+    if (normalizedModel.includes('gpt-5.2-chat')) return 'medium';
+    return mapReasoningSettingToThinkingLevel(rawReasoningSetting);
+}
+
 function isRecord(value) {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -378,7 +405,6 @@ export async function refreshCanvasContextChipForDraft(text) {
     setCanvasContextChip(meta);
 }
 
-let voiceCapabilityProbePromise = null;
 let canvasChipRefreshSequence = 0;
 let connectTimeoutId = null;
 
@@ -400,8 +426,9 @@ function armConnectTimeout() {
     }, CONNECT_TIMEOUT_MS);
 }
 
-function markConnectedFromLiveTraffic() {
-    if (!state.connected) {
+/** An engine that answers is connected. That says nothing about the engine of another chat. */
+function markConnectedFromLiveTraffic(chatId) {
+    if (!state.connected && isOnScreen(chatId && engineIdOf(chatId))) {
         state.connecting = false;
         state.connected = true;
         clearConnectTimeout();
@@ -409,104 +436,35 @@ function markConnectedFromLiveTraffic() {
     }
 }
 
-function containsVoiceStreamCapability(value, seen = new Set(), depth = 0) {
-    if (depth > 8 || value == null) return false;
-    if (typeof value === 'string') {
-        return value.toLowerCase().includes('voice.stream');
-    }
-    if (typeof value !== 'object') return false;
-    if (seen.has(value)) return false;
-    seen.add(value);
-
-    if (Array.isArray(value)) {
-        for (const entry of value) {
-            if (containsVoiceStreamCapability(entry, seen, depth + 1)) return true;
-        }
-        return false;
-    }
-
-    for (const [key, entry] of Object.entries(value)) {
-        if (String(key).toLowerCase().includes('voice.stream')) return true;
-        if (containsVoiceStreamCapability(entry, seen, depth + 1)) return true;
-    }
-    return false;
-}
-
-function probeVoiceStreamCapability() {
-    if (state.voiceStreamCapabilityChecked) return;
-    if (voiceCapabilityProbePromise) return;
-
-    state.voiceStreamCapabilityChecked = true;
-    state.voiceStreamSupported = false;
-
-    voiceCapabilityProbePromise = (async () => {
-        try {
-            const status = await window.dram.util.getSkillStatusRaw?.();
-            if (containsVoiceStreamCapability(status)) {
-                state.voiceStreamSupported = true;
-                log.info('Gateway capability detected: voice.stream enabled');
-                return;
-            }
-            log.debug('Gateway capability probe: voice.stream not advertised; keeping disabled');
-        } catch (err) {
-            log.debug('Voice capability probe failed; leaving voice.stream disabled:', err?.message || err);
-        }
-    })().finally(() => {
-        voiceCapabilityProbePromise = null;
-    });
-}
-
-
 /**
  * Initiate connection to the DRAM Engine gateway.
- * Handles credential retrieval and UI status updates.
+ * The main process knows the address and the keys.
  */
 export async function connect() {
     if (state.connecting || state.connected) return;
+    state.isConnectionWanted = true;
+    // Nobody to connect to. It happens as soon as the user chooses an agent.
+    if (!engineIdOf(state.currentSessionId)) return;
     state.connecting = true;
-    state.voiceStreamCapabilityChecked = false;
-    state.voiceStreamSupported = false;
     armConnectTimeout();
 
     // Immediate UI feedback across all indicators
     updateConnectionUI('connecting');
     if (elements.connectionStatus) elements.connectionStatus.className = 'indicator connecting';
 
-    // Try to get from elements first, but fallback to storage via API
-    let url = elements.gatewayUrl?.value?.trim();
-    let token = elements.gatewayToken?.value?.trim();
-
-    if (!url || !token) {
-        try {
-            const saved = await window.dram.gateway.getConnection();
-            if (!url) url = saved.url;
-            if (!token) token = saved.token;
-        } catch {
-            console.warn('Failed to fetch saved connection, using defaults');
-        }
-    }
-
-    url = url || 'ws://127.0.0.1:18789';
-    token = token || '';
-
     // Show terminal feedback in hero console
     const heroStatus = document.getElementById('hero-status');
     if (heroStatus) {
-        heroStatus.textContent = 'Initializing Handshake...';
+        heroStatus.textContent = 'Connecting...';
     }
 
     // console.log(`Connecting to ${url}...`);
 
     // Update Popover Status
     const popoverStatus = document.getElementById('popover-status');
-    if (popoverStatus) popoverStatus.textContent = 'Initializing...';
+    if (popoverStatus) popoverStatus.textContent = 'Connecting...';
 
-    // Persist credentials (fire and forget)
-    if (url) window.dram.storage.set('gateway.url', url).catch(() => { });
-    if (token) window.dram.storage.set('gateway.token', token).catch(() => { });
-
-    // console.log('Connecting via main process bridge...');
-    window.dram.socket.connect(url, token);
+    window.dram.socket.connect(state.sessionKey);
 }
 
 /**
@@ -546,16 +504,14 @@ export function handleMessage(data) {
             handleAgentEvent(msg);
             break;
         case 'chat': // Keep for backward compatibility
-            handleChatEvent(msg, { onComplete: clearRequestTimeout });
+            handleChatEvent(msg);
             break;
         case 'connected':
             clearConnectTimeout();
             state.connecting = false;
             state.connected = true;
             updateConnectionUI('connected');
-            if (elements.connectionPanel) elements.connectionPanel.classList.add('hidden');
             loadHistory();
-            probeVoiceStreamCapability();
             break;
     }
 }
@@ -571,6 +527,11 @@ function handleResponse(msg) {
         return;
     }
 
+    if (isInfoResponse(msg.id)) {
+        receiveInfoResponse(msg);
+        return;
+    }
+
     // Handle partial transcripts from streaming STT
     if (msg.payload?.partialTranscript) {
         if (elements.voiceTranscriptInline) {
@@ -580,6 +541,9 @@ function handleResponse(msg) {
             elements.voiceTranscript.textContent = msg.payload.partialTranscript;
         }
     }
+
+    // The user opened a chat with another engine while this one started.
+    if (msg.id === 'handshake' && !isOnScreen(msg.engineId)) return;
 
     const isChatRequest = msg.id && (msg.id.startsWith('send-') || msg.id.startsWith('voice-'));
 
@@ -595,7 +559,6 @@ function handleResponse(msg) {
             updateConnectionUI('connected');
             if (msg.payload?.meta) updateInfobar(msg.payload.meta);
             loadHistory();
-            probeVoiceStreamCapability();
             return;
         }
 
@@ -610,7 +573,7 @@ function handleResponse(msg) {
         }
 
         if (isChatRequest) {
-            markConnectedFromLiveTraffic();
+            markConnectedFromLiveTraffic(chatOfTurn(msg.id));
             const hasChatPayload = Boolean(
                 msg.payload
                 && (
@@ -625,14 +588,14 @@ function handleResponse(msg) {
 
             // Some gateway builds return chat frames as direct responses instead of events.
             if (hasChatPayload) {
-                handleChatEvent(msg.payload, { onComplete: () => clearRequestTimeout(msg.id) });
+                handleChatEvent({ runId: msg.id, ...msg.payload });
                 return;
             }
 
             const runId = typeof msg.payload?.runId === 'string' ? msg.payload.runId : '';
             if (runId) {
-                trackRun(runId, state.sessionKey);
-                updateTypingStatus('processing response...');
+                confirmTurn(msg.id, runId);
+                heardFrom(runId, 'processing response...');
             }
             return;
         }
@@ -641,27 +604,15 @@ function handleResponse(msg) {
             || msg.payload?.type === 'hello-ok'
             || msg.payload?.type === 'connect-ok';
         const errorMessage = String(msg.error?.message || '').toLowerCase();
-        const isVoiceStreamRequest = typeof msg.id === 'string' && msg.id.startsWith('vstream-');
-        const isUnknownMethod = errorMessage.includes('unknown method') || errorMessage.includes('method not found');
         const isTransientDisconnect =
             errorMessage.includes('engine disconnected')
             || errorMessage.includes('gateway disconnected')
             || errorMessage.includes('not connected');
 
-        if (isVoiceStreamRequest && isUnknownMethod) {
-            state.voiceStreamSupported = false;
-            state.voiceStreamCapabilityChecked = true;
-            log.warn('Gateway does not support voice.stream; disabling live voice streaming');
-            return;
-        }
-
         if (isChatRequest) {
             // Chat-related error: show translated message in the conversation
-            hideTypingIndicator();
-            clearRequestTimeout(msg.id);
-
-            const friendlyMessage = translateGatewayError(msg.error);
-            addMessage('assistant', friendlyMessage, false);
+            const turn = endTurn(msg.id);
+            if (turn) addMessageTo(turn.sessionId, 'assistant', translateGatewayError(msg.error), { meta: { failed: true } });
 
             log.warn('Chat request failed:', msg.error?.code, msg.error?.message);
         } else {
@@ -676,6 +627,10 @@ function handleResponse(msg) {
             if (isTransientDisconnect) {
                 log.debug('Ignoring transient disconnected RPC response:', msg.id || '(no id)', msg.error?.message);
                 return;
+            }
+            if (String(msg.id).startsWith('history-')) {
+                historyLoadPending = null;
+                historyFailed(String(msg.error?.message || 'The agent could not open this chat.'));
             }
             const isAuthError = errorMessage.includes('unauthorized') || errorMessage.includes('auth');
             if (isAuthError) {
@@ -696,7 +651,7 @@ function handleResponse(msg) {
  */
 function handleEvent(msg) {
     if (msg.event === 'chat' || msg.event === 'agent') {
-        markConnectedFromLiveTraffic();
+        markConnectedFromLiveTraffic(resolveKnownSessionId(msg.payload?.sessionKey));
     }
     if (msg.payload?.partialTranscript) {
         if (elements.voiceTranscriptInline) {
@@ -710,14 +665,20 @@ function handleEvent(msg) {
     switch (msg.event) {
         case 'chat':
             try {
-                handleChatEvent(msg.payload, { onComplete: clearRequestTimeout });
+                handleChatEvent(msg.payload);
             } catch (err) {
-                hideTypingIndicator();
                 log.error('Chat event handler failed:', err?.message || err);
             }
             break;
         case 'agent':
             handleAgentEvent(msg.payload);
+            break;
+        case 'session':
+            receiveInfo(msg.payload);
+            break;
+        case 'engine':
+            // Something that the user can mend. It stays until they have seen it.
+            showToast({ id: msg.payload?.id, message: String(msg.payload?.text || ''), type: 'warning', duration: 0, actionLabel: 'OK' });
             break;
         case 'voice:partial_transcript':
             if (elements.voiceTranscriptInline) {
@@ -733,88 +694,46 @@ function handleEvent(msg) {
     }
 }
 
-// Track pending requests for timeout handling
-const pendingRequests = new Map();
-const REQUEST_TIMEOUT = 300000; // 5 minutes
-
-/**
- * Set a timeout for a pending request.
- */
-function setRequestTimeout(requestId) {
-    if (!requestId) return;
-    clearRequestTimeout(requestId);
-    const timeout = setTimeout(() => {
-        hideTypingIndicator();
-        pendingRequests.delete(requestId);
-        addSystemMessage(elements, 'Request timed out. The model took too long to respond.');
-        if (currentRequestId === requestId) currentRequestId = null;
-    }, REQUEST_TIMEOUT);
-    pendingRequests.set(requestId, timeout);
-}
-
-/**
- * Clear the timeout for a specific request.
- */
-function clearRequestTimeout(requestId) {
-    if (!requestId) {
-        pendingRequests.forEach(timeout => clearTimeout(timeout));
-        pendingRequests.clear();
-        return;
-    }
-    const timeout = pendingRequests.get(requestId);
-    if (timeout) {
-        clearTimeout(timeout);
-        pendingRequests.delete(requestId);
-    }
-}
-
-let historyLoadPending = false;
-let lastHistoryLoadTime = 0;
+let historyLoadPending = null;
+let lastHistoryLoad = { chatId: null, time: 0 };
 const HISTORY_LOAD_COOLDOWN = 2000;
 
 /**
  * Process history response.
  */
 export function handleHistoryResponse(payload) {
-    historyLoadPending = false;
+    historyLoadPending = null;
     if (payload?.meta) updateInfobar(payload.meta);
     const messages = payload?.messages || payload;
-    if (Array.isArray(messages)) {
-        clearMessages();
-        messages.forEach(m => {
-            if (m.role === 'user' || m.role === 'assistant') {
-                const content = Array.isArray(m.content) ? m.content.map(c => c.text || c).join('') : m.content;
-                addMessage(m.role, content, false, false);
-            }
-        });
-        if (elements.messages) elements.messages.scrollTop = elements.messages.scrollHeight;
-    }
+    if (Array.isArray(messages)) showHistory(messages, resolveKnownSessionId(payload?.sessionKey));
 }
 
 /**
- * Fetch chat history.
+ * Ask the chat's engine what was said. DRAM's own copy is enough, unless it is missing or others can
+ * write in the chat too. Asking makes an agent open the chat's folder, so it is not done without need.
  */
 export function loadHistory() {
     if (!state.connected) return;
+    const chatId = state.sessionKey;
+    const isStarted = state.sessions.find(({ id }) => id === chatId)?.started;
+    if (!engineOf(chatId)?.sharesChats && (state.messages.length > 0 || !isStarted)) return;
 
     // Prevent rapid repeated calls
     const now = Date.now();
-    if (historyLoadPending || (now - lastHistoryLoadTime) < HISTORY_LOAD_COOLDOWN) {
+    if (historyLoadPending === chatId || (lastHistoryLoad.chatId === chatId && now - lastHistoryLoad.time < HISTORY_LOAD_COOLDOWN)) {
         log.debug('loadHistory skipped - cooldown or pending');
         return;
     }
 
-    historyLoadPending = true;
-    lastHistoryLoadTime = now;
+    historyLoadPending = chatId;
+    lastHistoryLoad = { chatId, time: now };
 
+    expectHistory();
     sendGatewayRequest('chat.history', { sessionKey: state.sessionKey, limit: 50 }, 'history');
 
     // Reset pending flag after a timeout (in case response doesn't come back)
-    setTimeout(() => { historyLoadPending = false; }, 5000);
+    setTimeout(() => { if (historyLoadPending === chatId) historyLoadPending = null; }, 5000);
 }
-
-// Track current request for cancellation
-let currentRequestId = null;
 
 /**
  * Start a new clean chat session.
@@ -824,7 +743,9 @@ export function resetChat() {
 
     console.log('[Socket] Resetting chat session:', state.sessionKey);
 
+    stopCheck(state.currentSessionId);
     sendGatewayRequest('sessions.reset', { key: state.sessionKey }, 'reset');
+    endTurns((id) => id === state.currentSessionId);
 
     // Clear local state and UI immediately
     clearMessages();
@@ -836,6 +757,7 @@ export function resetChat() {
     state.localProviderRequests = {};
     state.localModelUsage = {};
     state.sessionStartedAt = Date.now();
+    forgetMessages(state.currentSessionId);
 
     void clearCanvasUploadHistoryForSession(state.sessionKey);
 
@@ -856,8 +778,17 @@ export async function sendMessage() {
     const fileAttachments = state.attachments.filter((att) => att?.kind === 'file');
     let hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
 
-    if (!state.connected || (!text && !hasAttachments)) return;
+    if (!text && !hasAttachments) return;
+    if (!state.connected) return tellNotSent();
+    // The user may open another chat while this message is prepared.
+    const { sessionKey } = state;
+    const chatIds = chatsToTell(sessionKey);
 
+    const blind = imageAttachments.length > 0 && whoReadsNoImages(chatIds);
+    if (blind) {
+        addSystemMessage(elements, `${blind} cannot read images, and both sides must get the same message. Nothing was sent. Take the image out, or send to one side.`);
+        return;
+    }
     if (imageAttachments.length > 0) {
         const uploadPolicy = await getActiveModelUploadPolicy();
         if (!uploadPolicy.supportsImages) {
@@ -917,26 +848,23 @@ export async function sendMessage() {
 
     // Show typing indicator immediately
     const activeModelInfo = getActiveModelInfo();
-    const activeModelName = activeModelInfo.name || state.models.primary.name || 'DRAM';
-    const manualModelId = state.modelRoutingMode === 'manual'
-        ? (activeModelInfo.id || state.currentActiveModelId || state.models.primary.id)
-        : null;
-
-    currentRequestId = `send-${Date.now()}`;
-    const idempotencyKey = `dram-${Date.now()}`;
+    const newRequestId = () => `send-${crypto.randomUUID()}`;
+    const newRunId = () => `dram-${crypto.randomUUID()}`;
+    const reasoningSetting = await window.dram.storage.get('settings.thinkLevel').catch(() => 'medium');
+    const activeModelId = activeModelInfo.id || state.currentActiveModelId || state.model || '';
+    const thinkingLevel = resolveThinkingMetaForModel(activeModelId, reasoningSetting);
     const requestParamsBase = {
-        sessionKey: state.sessionKey,
-        model: manualModelId || undefined,
+        sessionKey,
         message: outboundMessage,
-        idempotencyKey
+        idempotencyKey: newRunId(),
+        thinking: thinkingLevel
     };
-    const fitResult = fitImageAttachmentsForTransport(currentRequestId, requestParamsBase, imageAttachments);
+    const fitResult = fitImageAttachmentsForTransport(newRequestId(), requestParamsBase, imageAttachments);
     if (!fitResult.fits) {
         addSystemMessage(
             elements,
             `Message is too large to send (${formatAttachmentSize(fitResult.requestBytes)} > ${formatAttachmentSize(MAX_OUTBOUND_REQUEST_BYTES)}). Reduce attachment/context size and try again.`
         );
-        currentRequestId = null;
         return;
     }
     if (fitResult.droppedImages.length > 0) {
@@ -950,41 +878,44 @@ export async function sendMessage() {
     imageAttachments = fitResult.keptImages;
     hasAttachments = imageAttachments.length > 0 || fileAttachments.length > 0;
     if (!text && !hasAttachments) {
-        currentRequestId = null;
         return;
     }
 
     const attachments = fitResult.attachmentsPayload;
 
-    // Add user message to UI
-    addMessage('user', text, false, true, { images: imageAttachments.map((a) => a.data).filter(Boolean) });
+    const sendTo = (chatId) => {
+        const requestId = newRequestId();
+        const idempotencyKey = newRunId();
+        addMessageTo(chatId, 'user', text, { meta: { images: imageAttachments.map((a) => a.data).filter(Boolean) } });
+        trackRun(idempotencyKey, chatId);
+        const agentName = engineOf(chatId)?.name || activeModelInfo.name || state.models.primary.name || 'DRAM';
+        beginTurn({ requestId, runId: idempotencyKey, sessionId: chatId, agentName });
 
-    trackRun(currentRequestId, state.sessionKey);
-    showTypingIndicator(activeModelName, currentRequestId);
-
-    // Set timeout for this request
-    setRequestTimeout(currentRequestId);
-
-    try {
-        window.dram.socket.send({
-            type: 'req',
-            id: currentRequestId,
-            method: 'chat.send',
-            params: {
-                sessionKey: state.sessionKey,
-                model: manualModelId || undefined,
-                message: outboundMessage,
-                attachments: attachments.length > 0 ? attachments : undefined,
-                idempotencyKey
-            }
-        });
-    } catch (err) {
-        hideTypingIndicator();
-        clearRequestTimeout(currentRequestId);
-        addSystemMessage(elements, `Failed to send message: ${err?.message || err}`);
-        currentRequestId = null;
-        return;
-    }
+        // Keep session-level thinking in sync with request-level thinking to avoid stale overrides.
+        if (usesDramModel(chatId)) {
+            sendGatewayRequest('sessions.patch', { key: chatId, thinkingLevel }, 'sessions-patch-thinking');
+        }
+        try {
+            window.dram.socket.send({
+                type: 'req',
+                id: requestId,
+                method: 'chat.send',
+                params: {
+                    sessionKey: chatId,
+                    message: outboundMessage,
+                    attachments: attachments.length > 0 ? attachments : undefined,
+                    idempotencyKey,
+                    thinking: thinkingLevel
+                }
+            });
+            return true;
+        } catch (err) {
+            endTurn(requestId);
+            addSystemMessage(elements, `Failed to send message: ${err?.message || err}`);
+            return false;
+        }
+    };
+    if (!chatIds.map(sendTo).includes(true)) return;
 
     void recordCanvasUploadHistory(
         [...imageAttachments, ...fileAttachments].map((att) => ({
@@ -1006,15 +937,20 @@ export async function sendMessage() {
 }
 
 /**
- * Cancel the currently active chat request.
+ * Stop the agent in the chat on screen.
  */
 export function cancelActiveRequest() {
-    if (!currentRequestId || !state.connected) return;
+    if (stopChat(state.currentSessionId)) addSystemMessage(elements, 'GENERATION STOPPED');
+}
 
-    // Send abort request to engine
-    sendGatewayRequest('chat.abort', { sessionKey: state.sessionKey, runId: currentRequestId }, 'abort');
-
-    clearRequestTimeout(currentRequestId);
-    addSystemMessage(elements, 'GENERATION STOPPED');
-    currentRequestId = null;
+/**
+ * Stop everything that runs or waits in one chat. Returns false when nothing did.
+ * No run is named, because an engine that does not know the name stops nothing.
+ */
+export function stopChat(sessionKey) {
+    if (endTurns((id) => id === sessionKey).length === 0) return false;
+    // Also while `state.connected` is false. That is about the chat on screen, and is false for a moment after each
+    // change to a chat of another engine, while this chat's agent works on.
+    sendGatewayRequest('chat.abort', { sessionKey }, 'abort');
+    return true;
 }

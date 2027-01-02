@@ -1,40 +1,23 @@
 :root {
-    /* Sophisticated Dark Mode Palette */
-    --bg-deep: #030304;
-    --bg-base: #060607;
-    --bg-surface: #0a0a0c;
-    --bg-elevated: #111114;
-    --bg-hover: #18181c;
+    /* The colours themselves come from the theme (`theme.css`, made by src/main/themes/theme-css.ts). Every other shade
+       is made from them here, and no other sheet has a colour of its own, so that a theme changes all of DRAM. */
+    --bg-deep: var(--bg-base);
+    --bg-surface: var(--bg-base);
 
-    /* Deep Royal Purple - Premium & Deep */
-    --accent: #7c3aed;
-    --accent-subtle: rgba(124, 58, 237, 0.1);
-    --accent-glow: rgba(124, 58, 237, 0.2);
+    --accent-subtle: color-mix(in srgb, var(--accent) 10%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 20%, transparent);
+    --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+    /* The accent for small marks and words, nearer to the colour of the text */
+    --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 
-    /* ═══════════════════════════════════════════
-       SEMANTIC COLORS - Status & Feedback
-       Use these instead of hardcoded hex values
-       ═══════════════════════════════════════════ */
-
-    /* Success - Green */
-    --color-success: #22c55e;
-    --color-success-subtle: rgba(34, 197, 94, 0.1);
-    --color-success-glow: rgba(34, 197, 94, 0.3);
-
-    /* Warning - Amber/Yellow */
-    --color-warning: #f59e0b;
-    --color-warning-subtle: rgba(245, 158, 11, 0.1);
-    --color-warning-glow: rgba(245, 158, 11, 0.3);
-
-    /* Error/Danger - Red */
-    --color-error: #ef4444;
-    --color-error-subtle: rgba(239, 68, 68, 0.1);
-    --color-error-glow: rgba(239, 68, 68, 0.3);
-
-    /* Info - Blue */
-    --color-info: #3b82f6;
-    --color-info-subtle: rgba(59, 130, 246, 0.1);
-    --color-info-glow: rgba(59, 130, 246, 0.3);
+    --color-success-subtle: color-mix(in srgb, var(--color-success) 10%, transparent);
+    --color-success-glow: color-mix(in srgb, var(--color-success) 30%, transparent);
+    --color-warning-subtle: color-mix(in srgb, var(--color-warning) 10%, transparent);
+    --color-warning-glow: color-mix(in srgb, var(--color-warning) 30%, transparent);
+    --color-error-subtle: color-mix(in srgb, var(--color-error) 10%, transparent);
+    --color-error-glow: color-mix(in srgb, var(--color-error) 30%, transparent);
+    --color-info-subtle: color-mix(in srgb, var(--color-info) 10%, transparent);
+    --color-info-glow: color-mix(in srgb, var(--color-info) 30%, transparent);
 
     /* Legacy aliases for compatibility */
     --success: var(--color-success);
@@ -42,15 +25,10 @@
     --error: var(--color-error);
     --danger: var(--color-error);
 
-    /* Neutral Hardware Grays */
-    --text-primary: #e2e2e7;
-    --text-secondary: #8e8e93;
-    --text-tertiary: #48484a;
-
     /* Structure & Precision */
-    --border: #1c1c1e;
-    --border-subtle: #141416;
-    --shadow-tactile: 0 4px 12px rgba(0, 0, 0, 0.6);
+    --border: color-mix(in srgb, var(--line) 15%, transparent);
+    --border-subtle: color-mix(in srgb, var(--line) 8%, transparent);
+    --shadow-tactile: 0 4px 12px color-mix(in srgb, var(--shadow) 60%, transparent);
 
     /* ═══════════════════════════════════════════
        FOCUS STATES - Accessibility
@@ -61,14 +39,18 @@
     --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
 
     /* System Typography */
-    --radius: 2px;
-    --font-sans: 'Inter Variable',
+    --radius: calc(12px * var(--corner-scale));
+    /* Buttons and fields */
+    --radius-control: calc(6px * var(--corner-scale));
+    --radius-row: calc(14px * var(--corner-scale));
+    --radius-panel: calc(18px * var(--corner-scale));
+    --font-sans: var(--theme-font, 'Inter Variable'),
         -apple-system,
         BlinkMacSystemFont,
         'Segoe UI',
         Roboto,
         sans-serif;
-    --font-mono: 'JetBrains Mono',
+    --font-mono: var(--theme-code-font, 'JetBrains Mono'),
         'SFMono-Regular',
         Consolas,
         monospace;
@@ -80,21 +62,21 @@
        ═══════════════════════════════════════════ */
 
     /* Size Scale (raw values) */
-    --text-2xl: 32px;
+    --text-2xl: calc(32px * var(--text-scale));
     /* Hero text, large displays */
-    --text-xl: 24px;
+    --text-xl: calc(24px * var(--text-scale));
     /* Page titles */
-    --text-lg: 18px;
+    --text-lg: calc(18px * var(--text-scale));
     /* Section headings */
-    --text-md: 16px;
+    --text-md: calc(16px * var(--text-scale));
     /* Subheadings */
-    --text-base: 14px;
+    --text-base: calc(14px * var(--text-scale));
     /* Body text, default */
-    --text-sm: 12px;
+    --text-sm: calc(12px * var(--text-scale));
     /* Secondary text, captions */
-    --text-xs: 11px;
+    --text-xs: calc(11px * var(--text-scale));
     /* Labels, hints (minimum readable) */
-    --text-2xs: 10px;
+    --text-2xs: calc(10px * var(--text-scale));
     /* Micro labels */
 
     /* Semantic Aliases (use these in components) */
@@ -137,6 +119,11 @@
     --space-7: 48px;
     --space-8: 64px;
 
+    /* Everything in a chat starts and ends here: the tabs, the rows, the messages and the message box. */
+    --chat-gutter: var(--space-5);
+    --chat-width: 850px;
+    --scrollbar-width: 8px;
+
     /* Layout Rhythm */
     --layout-page-header-y: var(--space-6);
     --layout-page-header-x: var(--space-8);
@@ -144,4 +131,14 @@
     --layout-pane-nav-y: var(--space-5);
     --layout-pane-nav-x: var(--space-6);
     --layout-pane-width: 224px;
+}
+
+/* The pages (Settings, Usage) in a narrow window */
+@media (max-width: 860px) {
+    :root {
+        --layout-page-header-y: var(--space-5);
+        --layout-page-header-x: var(--space-5);
+        --layout-page-content-x: var(--space-5);
+        --layout-pane-nav-y: var(--space-4);
+    }
 }

@@ -4,6 +4,7 @@
 import { state } from './state.js';
 import { elements } from './elements.js';
 import { escapeHtml } from './utils.js';
+import { agentLabel } from './session-info.js';
 import { formatCooldown, getModelShortName } from './model-display-utils.js';
 import {
     clampPercent,
@@ -16,6 +17,8 @@ import {
     parseResetAtMs,
     toCooldownSeconds
 } from './model-state-utils.js';
+
+const MANUAL_ROUTING_ENABLED = false;
 
 function canonicalizeModelId(rawModelId, gatewayModels = null) {
     const modelId = normalizeModelId(rawModelId);
@@ -155,6 +158,7 @@ export function getActiveModelInfo() {
 }
 
 export function setManualModelSelection(rawModelId) {
+    if (!MANUAL_ROUTING_ENABLED) return false;
     const modelId = canonicalizeModelId(rawModelId);
     const selectable = findMatchingModelId(getSelectableModelIds(), modelId);
     if (!selectable) return false;
@@ -170,6 +174,7 @@ export function setManualModelSelection(rawModelId) {
 }
 
 export function clearManualModelSelection() {
+    if (!MANUAL_ROUTING_ENABLED) return;
     state.modelRoutingMode = 'auto';
     state.manualModelId = null;
     refreshMainDisplay();
@@ -182,6 +187,7 @@ export function initRateLimitUI() {
     if (!elements.ratePanelTrigger) return;
 
     elements.ratePanelTrigger.addEventListener('mouseenter', () => {
+        if (agentLabel(state.currentSessionId)) return;
         renderRatePanel();
         elements.ratePanel.classList.remove('hidden');
     });
@@ -209,12 +215,14 @@ export function initRateLimitUI() {
         elements.ratePanelContent.addEventListener('click', (event) => {
             const autoButton = event.target.closest('#model-route-auto');
             if (autoButton) {
+                if (!MANUAL_ROUTING_ENABLED) return;
                 clearManualModelSelection();
                 return;
             }
 
             const routeButton = event.target.closest('.model-route-btn');
             if (!routeButton) return;
+            if (!MANUAL_ROUTING_ENABLED) return;
             const modelId = routeButton.dataset.modelId;
             if (!modelId) return;
             setManualModelSelection(modelId);
@@ -256,13 +264,16 @@ export function updateModelStats(metadata: any = {}) {
     const primaryIsAvailable = isModelAvailable(primaryStatus);
     const manualModelId = resolveManualModelId(gatewayModels);
 
-    if (state.modelRoutingMode === 'manual' && !manualModelId) {
+    if (!MANUAL_ROUTING_ENABLED) {
+        state.modelRoutingMode = 'auto';
+        state.manualModelId = null;
+    } else if (state.modelRoutingMode === 'manual' && !manualModelId) {
         state.modelRoutingMode = 'auto';
         state.manualModelId = null;
     }
 
     let nextActiveModelId = currentActiveModelId;
-    if (state.modelRoutingMode === 'manual' && manualModelId) {
+    if (MANUAL_ROUTING_ENABLED && state.modelRoutingMode === 'manual' && manualModelId) {
         nextActiveModelId = manualModelId;
         state.manualModelId = manualModelId;
         ensureModelEntry(nextActiveModelId);
@@ -344,14 +355,25 @@ export function updateModelStats(metadata: any = {}) {
 export function refreshMainDisplay() {
     if (!elements.displayModelName) return;
 
+    const agent = agentLabel(state.currentSessionId);
+    document.getElementById('chat-thinking-control')?.classList.toggle('hidden', Boolean(agent));
+    elements.displayModelName.title = agent?.details || '';
+    if (agent) {
+        elements.displayModelName.textContent = agent.name;
+        elements.displayModelName.style.color = '';
+        elements.ratePanel?.classList.add('hidden');
+        void import('./model-capabilities.js').then((m) => m.refreshAttachButtonCapabilityHint(true)).catch(() => { });
+        return;
+    }
+
     const details = getActiveModelDetailsUnsafe();
     const isFallbackActive = !details.isPrimary && details.id !== 'none';
-    const isManualRouting = state.modelRoutingMode === 'manual';
+    const isManualRouting = MANUAL_ROUTING_ENABLED && state.modelRoutingMode === 'manual';
     const fallbackBadge = isFallbackActive
-        ? '<span style="color: var(--warning); font-size: 9px; margin-left: 4px;">[FB]</span>'
+        ? '<span style="color: var(--warning); font-size: calc(9px * var(--text-scale)); margin-left: 4px;">[FB]</span>'
         : '';
     const manualBadge = isManualRouting
-        ? '<span style="color: var(--accent); font-size: 9px; margin-left: 4px;">[MANUAL]</span>'
+        ? '<span style="color: var(--accent); font-size: calc(9px * var(--text-scale)); margin-left: 4px;">[MANUAL]</span>'
         : '';
 
     const safeModelName = escapeHtml(details.name);
@@ -369,16 +391,14 @@ export function refreshMainDisplay() {
         elements.displayModelName.style.color = '';
     }
 
-    const typingLabel = document.querySelector('#typing-indicator .system-label');
-    if (typingLabel) {
-        typingLabel.textContent = `${details.name} // `;
-    }
-
     elements.displayRateLimit = document.getElementById('display-rate-limit');
 
     // Keep attachment affordance aligned with active model capability.
     void import('./model-capabilities.js')
         .then((m) => m.refreshAttachButtonCapabilityHint?.())
+        .catch(() => { });
+    void import('../components/settings/tabs/model.js')
+        .then((m) => m.updateThinkingPreview?.(details.id))
         .catch(() => { });
 }
 
@@ -414,18 +434,21 @@ export function renderRatePanel() {
         model.active = isSameModel(model.id, state.currentActiveModelId);
     });
 
-    const isManualRouting = state.modelRoutingMode === 'manual';
+    const isManualRouting = MANUAL_ROUTING_ENABLED && state.modelRoutingMode === 'manual';
     const manualTargetId = resolveManualModelId() || state.manualModelId;
+    const routeToggleMarkup = MANUAL_ROUTING_ENABLED
+        ? `<button id="model-route-auto" class="model-route-mode-btn" style="font-size: calc(10px * var(--text-scale)); padding: 4px 8px; border: 1px solid var(--border); border-radius: calc(4px * var(--corner-scale)); background: ${isManualRouting ? 'var(--bg-base)' : 'var(--accent)20'}; color: ${isManualRouting ? 'var(--text-secondary)' : 'var(--accent)'};" ${isManualRouting ? '' : 'disabled'}>
+                    ${isManualRouting ? 'Switch to Auto' : 'Auto Routing'}
+                </button>`
+        : '';
 
     let html = `
         <div class="rate-panel-header" style="margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-tertiary);">
+                <div style="font-size: calc(10px * var(--text-scale)); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-tertiary);">
                     Model Status // ${rows.length > 1 ? `PRIMARY + ${rows.length - 1} FALLBACK${rows.length > 2 ? 'S' : ''}` : 'SINGLE'}
                 </div>
-                <button id="model-route-auto" class="model-route-mode-btn" style="font-size: 10px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: ${isManualRouting ? 'var(--bg-base)' : 'var(--accent)20'}; color: ${isManualRouting ? 'var(--text-secondary)' : 'var(--accent)'};" ${isManualRouting ? '' : 'disabled'}>
-                    ${isManualRouting ? 'Switch to Auto' : 'Auto Routing'}
-                </button>
+                ${routeToggleMarkup}
             </div>
         </div>
     `;
@@ -444,24 +467,27 @@ export function renderRatePanel() {
         const isManualTarget = isManualRouting && manualTargetId && isSameModel(model.id, manualTargetId);
         const routeButtonText = isManualTarget ? 'Pinned' : 'Use';
         const routeButtonDisabled = isManualTarget ? 'disabled' : '';
+        const routeButtonMarkup = MANUAL_ROUTING_ENABLED
+            ? `<button class="model-route-btn" data-model-id="${escapeHtml(model.id)}" style="font-size: calc(10px * var(--text-scale)); padding: 4px 8px; border: 1px solid var(--border); border-radius: calc(4px * var(--corner-scale)); background: ${isManualTarget ? 'var(--accent)20' : 'transparent'}; color: ${isManualTarget ? 'var(--accent)' : 'var(--text-secondary)'};" ${routeButtonDisabled}>${routeButtonText}</button>`
+            : '';
 
         return `
-            <div class="model-row" style="margin-bottom: 16px; padding: 12px; background: var(--bg-base); border-radius: 4px; ${model.active ? 'border: 1px solid var(--accent);' : ''}">
+            <div class="model-row" style="margin-bottom: 16px; padding: 12px; background: var(--bg-base); border-radius: calc(4px * var(--corner-scale)); ${model.active ? 'border: 1px solid var(--accent);' : ''}">
                 <div class="model-row-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                     <div>
                         <span class="model-row-name ${model.active ? 'active' : ''}" style="font-weight: 600;">${escapeHtml(model.name || getModelShortName(model.id))}</span>
-                        <span style="font-size: 9px; color: ${roleColor}; margin-left: 8px; padding: 2px 6px; background: ${roleColor}20; border-radius: 3px;">${roleLabel}</span>
+                        <span style="font-size: calc(9px * var(--text-scale)); color: ${roleColor}; margin-left: 8px; padding: 2px 6px; background: ${roleColor}20; border-radius: calc(3px * var(--corner-scale));">${roleLabel}</span>
                         ${model.active ? '<span style="color: var(--success); margin-left: 8px;">[ACTIVE]</span>' : ''}
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <span class="model-row-limit ${statusClass}" style="font-size: 14px; font-weight: 600;">${escapeHtml(String(limit))}%</span>
-                        <button class="model-route-btn" data-model-id="${escapeHtml(model.id)}" style="font-size: 10px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: ${isManualTarget ? 'var(--accent)20' : 'transparent'}; color: ${isManualTarget ? 'var(--accent)' : 'var(--text-secondary)'};" ${routeButtonDisabled}>${routeButtonText}</button>
+                        <span class="model-row-limit ${statusClass}" style="font-size: calc(14px * var(--text-scale)); font-weight: 600;">${escapeHtml(String(limit))}%</span>
+                        ${routeButtonMarkup}
                     </div>
                 </div>
-                <div class="limit-bar-bg" style="background: var(--bg-surface); height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 6px;">
+                <div class="limit-bar-bg" style="background: var(--bg-surface); height: 6px; border-radius: calc(3px * var(--corner-scale)); overflow: hidden; margin-bottom: 6px;">
                     <div class="limit-bar-fill ${statusClass}" style="width: ${limit}%; height: 100%; transition: width 0.3s ease;"></div>
                 </div>
-                <div class="cooldown-info" style="font-size: 10px; color: var(--text-tertiary); font-family: var(--font-mono);">
+                <div class="cooldown-info" style="font-size: calc(10px * var(--text-scale)); color: var(--text-tertiary); font-family: var(--font-mono);">
                     ${cooldown > 0 ? `COOLDOWN: ${escapeHtml(cooldownText)}` : (resetSummary ? `RESET: ${escapeHtml(resetSummary.relative)}` : 'READY FOR REQUESTS')}
                 </div>
             </div>
@@ -472,7 +498,7 @@ export function renderRatePanel() {
         const target = rows.find((model) => isSameModel(model.id, manualTargetId));
         const label = target?.name || getModelShortName(manualTargetId);
         html += `
-            <div style="margin-top: 2px; margin-bottom: 12px; font-size: 10px; color: var(--accent);">
+            <div style="margin-top: 2px; margin-bottom: 12px; font-size: calc(10px * var(--text-scale)); color: var(--accent);">
                 Manual routing pinned to ${escapeHtml(label)}
             </div>
         `;
@@ -480,12 +506,12 @@ export function renderRatePanel() {
 
     if (rows.length > 1) {
         html += `
-            <div class="rate-panel-footer" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-secondary);">
+            <div class="rate-panel-footer" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: calc(11px * var(--text-scale)); color: var(--text-secondary);">
                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
                     <span style="color: var(--accent);">[i]</span>
                     <span>Fallback chain: ${rows.length - 1} backup model${rows.length > 2 ? 's' : ''} configured</span>
                 </div>
-                <div style="font-size: 10px; color: var(--text-tertiary); margin-left: 16px;">
+                <div style="font-size: calc(10px * var(--text-scale)); color: var(--text-tertiary); margin-left: 16px;">
                     Engine will try each fallback sequentially on failure
                 </div>
             </div>

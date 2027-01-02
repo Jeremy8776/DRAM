@@ -7,15 +7,26 @@
     box-sizing: border-box;
 }
 
-/* Global Scrollbar Styling */
-* {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+/* The browser does not give its own font to these. The size is what it would take, in the scale of the theme. */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+    font-size: calc(13.3333px * var(--text-scale));
 }
 
+/* The logo is one white file, so a light theme turns it around. */
+h1.logo img {
+    filter: var(--logo-filter);
+}
+
+/* Scrollbars. `scrollbar-width` or `scrollbar-color` on an element would turn these rules off there, and bring back
+   the system's scrollbar with its arrows. */
+
 *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
 }
 
 *::-webkit-scrollbar-track {
@@ -24,7 +35,7 @@
 
 *::-webkit-scrollbar-thumb {
     background: var(--border);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--corner-scale));
     transition: background 0.2s ease;
 }
 
@@ -85,7 +96,7 @@ body.rams-dark {
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    border-radius: 1px;
+    border-radius: calc(1px * var(--corner-scale));
 }
 
 .switch .slider:before {
@@ -97,7 +108,7 @@ body.rams-dark {
     bottom: 1px;
     background-color: var(--text-tertiary);
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-scale));
 }
 
 .switch input:checked+.slider {

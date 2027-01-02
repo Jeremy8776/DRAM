@@ -2,17 +2,34 @@
  * DRAM Listeners - Settings
  * Main settings module - imports specialized handlers from sub-modules
  */
-import { state } from '../state.js';
+import { announceActivity } from '../chat-activity.js';
+import { plainError } from '../agent-text.js';
 import { elements } from '../elements.js';
-import { loadMemoryFiles, loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
+import { loadFallbacksIntoUI, syncSettingsPageUI, refreshModelsUI } from '../settings.js';
 import { addSystemMessage } from '../utils.js';
-import { refreshMainDisplay } from '../rate-limits.js';
 import { showConfirmDialog, showToast } from '../../components/dialog.js';
+import { setupChatImages } from '../../components/settings/chat-images.js';
+import { setupCopies } from '../../components/settings/copies.js';
+import { setupModelServers } from '../../components/settings/model-servers.js';
+import { setupKeys } from '../../components/settings/keys.js';
+import { setupLayout } from '../../components/settings/layout.js';
+import { setupOwnCommands } from '../../components/settings/own-commands.js';
+import { setupPanels } from '../../components/settings/panels.js';
+import { setupShortcuts } from '../../components/settings/shortcuts.js';
+import { setupMemory } from '../../components/settings/brain-memory.js';
+import { setupThemes } from '../../components/settings/themes.js';
+import { setupRules } from '../../components/settings/rules.js';
+import { setupSkills } from '../../components/settings/skills.js';
+import { setupToolServers } from '../../components/settings/tool-servers.js';
+import { setupWorktrees } from '../../components/settings/worktrees.js';
+import { setupEnginePages } from '../engine-pages.js';
 
 // Import specialized listener modules
 import { setupVoiceSettingsListeners, populateAudioDevices } from './voice-settings-listeners.js';
-import { setupApiKeyListeners, setupTokenRotationListener, setupGatewayUrlListener, setupClearCredsListener, setupOllamaTestListener } from './api-key-listeners.js';
+import { setupApiKeyListeners, setupTokenRotationListener, setupClearCredsListener, setupOllamaTestListener } from './api-key-listeners.js';
 import { setupSkillListeners } from './skill-listeners.js';
+import { refreshConnectionsTab, setupConnectionSettingsListeners } from './connection-settings-listeners.js';
+import { setupModelSettingsListeners } from './model-settings-listeners.js';
 
 const normalizeHealthChecks = (health) => {
     if (!health) return [];
@@ -38,7 +55,7 @@ const normalizeHealthChecks = (health) => {
     }
     if (components.memory) {
         const memoryDetail = health.memory
-            ? `RSS ${health.memory.rss || 'n/a'} • Heap ${health.memory.heapUsed || 'n/a'}`
+            ? `RSS ${health.memory.rss || 'n/a'} - Heap ${health.memory.heapUsed || 'n/a'}`
             : 'Memory usage';
         checks.push({
             name: 'Memory',
@@ -50,11 +67,13 @@ const normalizeHealthChecks = (health) => {
     return checks;
 };
 
-export function setupSettingsListeners(on) {
-    // ═══════════════════════════════════════════
-    // NAVIGATION LISTENERS
-    // ═══════════════════════════════════════════
+/** Its id is from a page that is gone. The user's layout and shortcuts know it by that name. */
+const BRAIN_BUTTON = 'btn-show-memory';
 
+const settingsTab = (tab: string) => document.querySelector<HTMLElement>(`.dashboard-nav-item[data-tab="${tab}"]`);
+const isBrainOpen = () => settingsTab('tab-brain')?.classList.contains('active') === true;
+
+export function setupSettingsListeners(on) {
     const navItems: HTMLElement[] = Array.from((elements.toolNavItems || []) as HTMLElement[]);
     if (elements.btnSettings && !navItems.includes(elements.btnSettings)) {
         navItems.push(elements.btnSettings);
@@ -68,7 +87,6 @@ export function setupSettingsListeners(on) {
 
     const hideAllViews = () => {
         if (elements.viewChatContainer) elements.viewChatContainer.classList.remove('active');
-        if (elements.viewMemory) elements.viewMemory.classList.remove('active');
         if (elements.viewSettings) elements.viewSettings.classList.remove('active');
         const usageView = document.getElementById('usage-view');
         if (usageView) usageView.classList.remove('active');
@@ -85,18 +103,11 @@ export function setupSettingsListeners(on) {
                 if (elements.viewChatContainer) elements.viewChatContainer.classList.add('active');
                 if (elements.inputZone) elements.inputZone.classList.remove('hidden');
                 if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.remove('hidden');
+                // The user looks at the chat again.
+                announceActivity();
 
                 import('../voice-mode.js').then(m => {
                     if (m.isVoiceActive) m.restoreVoiceMode?.();
-                });
-            } else if (id === 'btn-show-memory') {
-                if (elements.viewMemory) elements.viewMemory.classList.add('active');
-                if (elements.inputZone) elements.inputZone.classList.add('hidden');
-                if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.add('hidden');
-
-                await loadMemoryFiles();
-                import('../voice-mode.js').then(m => {
-                    if (m.isVoiceActive) m.minimizeVoiceMode?.();
                 });
             } else if (id === 'btn-show-usage') {
                 const usageView = document.getElementById('usage-view');
@@ -108,7 +119,10 @@ export function setupSettingsListeners(on) {
                     if (m.isVoiceActive) m.minimizeVoiceMode?.();
                 });
                 import('../usage-data.js').then(m => m.startUsageRefresh());
-            } else if (id === 'btn-show-settings') {
+            } else if (id === 'btn-show-settings' || id === BRAIN_BUTTON) {
+                // The two buttons lead to one window, each to a page of its own.
+                if (id === BRAIN_BUTTON) settingsTab('tab-brain')?.click();
+                else if (isBrainOpen()) settingsTab('tab-workspace')?.click();
                 if (elements.viewSettings) elements.viewSettings.classList.add('active');
                 if (elements.inputZone) elements.inputZone.classList.add('hidden');
                 if (elements.chatCanvasContainer) elements.chatCanvasContainer.classList.add('hidden');
@@ -128,10 +142,6 @@ export function setupSettingsListeners(on) {
         if (chatBtn) chatBtn.click();
     });
 
-    // ═══════════════════════════════════════════
-    // TAB NAVIGATION
-    // ═══════════════════════════════════════════
-
     elements.navItems?.forEach(item => {
         on(item, 'click', async () => {
             const tabId = item.getAttribute('data-tab');
@@ -141,6 +151,7 @@ export function setupSettingsListeners(on) {
             const target = document.getElementById(tabId);
             if (target) target.classList.remove('hidden');
             if (elements.dashboardTitle) elements.dashboardTitle.textContent = item.textContent;
+            if (elements.viewSettings?.classList.contains('active')) setActiveNav(isBrainOpen() ? BRAIN_BUTTON : 'btn-show-settings');
 
             if (tabId === 'tab-fallbacks') {
                 await refreshModelsUI({ force: true });
@@ -151,8 +162,12 @@ export function setupSettingsListeners(on) {
                 await refreshModelsUI({ force: true });
             }
 
-            if (tabId === 'tab-hardware') {
+            if (tabId === 'tab-hardware' || tabId === 'tab-voice') {
                 await populateAudioDevices();
+            }
+
+            if (tabId === 'tab-connections') {
+                await refreshConnectionsTab();
             }
 
             if (tabId === 'tab-logs') {
@@ -187,11 +202,6 @@ export function setupSettingsListeners(on) {
         });
     });
 
-    // ═══════════════════════════════════════════
-    // GENERAL SETTINGS
-    // ═══════════════════════════════════════════
-
-    // Audio Input Handler (delegated)
     document.addEventListener('change', async (e) => {
         if (e.target.id === 'setting-audio-input') {
             await window.dram.storage.set('settings.audioInputDeviceId', e.target.value);
@@ -202,7 +212,6 @@ export function setupSettingsListeners(on) {
     on(elements.settingWorkspacePath, 'change', async (e) => {
         const nextPath = e.target.value.trim();
         await window.dram.storage.set('settings.workspacePath', nextPath);
-        document.dispatchEvent(new CustomEvent('workspace:path-changed', { detail: { path: nextPath } }));
     });
 
     on(elements.btnBrowseWorkspace, 'click', async () => {
@@ -210,8 +219,11 @@ export function setupSettingsListeners(on) {
         if (!result.canceled && result.filePaths.length > 0) {
             if (elements.settingWorkspacePath) elements.settingWorkspacePath.value = result.filePaths[0];
             await window.dram.storage.set('settings.workspacePath', result.filePaths[0]);
-            document.dispatchEvent(new CustomEvent('workspace:path-changed', { detail: { path: result.filePaths[0] } }));
         }
+    });
+
+    on(document.getElementById('btn-open-workspace'), 'click', () => {
+        window.dram.fs.openWorkspace().catch((err) => showToast({ message: plainError(err), type: 'error' }));
     });
 
     on(elements.settingSessionKey, 'change', async (e) => {
@@ -221,118 +233,10 @@ export function setupSettingsListeners(on) {
     // API Vault persistence
     document.addEventListener('change', async (e) => {
         if (e.target.id === 'setting-ollama-host') {
-            await window.dram.storage.set('settings.ollamaHost', e.target.value.trim());
-            showToast({ message: 'Ollama host updated', type: 'info' });
+            const host = e.target.value.trim();
+            await window.dram.storage.set('settings.ollamaHost', host);
         }
     });
-
-    // Daemon persistence
-    document.addEventListener('change', async (e) => {
-        if (e.target.id === 'setting-daemon-active') {
-            await window.dram.storage.set('settings.daemonActive', e.target.checked);
-            showToast({ message: `Daemon background service: ${e.target.checked ? 'Enabled' : 'Disabled'}`, type: 'info' });
-        }
-    });
-
-    // ═══════════════════════════════════════════
-    // MODEL SETTINGS
-    // ═══════════════════════════════════════════
-
-    on(elements.settingModel, 'change', async (e) => {
-        const modelId = e.target.value;
-        const modelName = e.target.options[e.target.selectedIndex].text;
-        await window.dram.storage.set('settings.model', modelId);
-
-        const isLocalPrimary = document.getElementById('setting-primary-mode-local')?.checked || false;
-        if (!isLocalPrimary) {
-            state.modelRoutingMode = 'auto';
-            state.manualModelId = null;
-            state.models.primary.id = modelId;
-            state.models.primary.name = modelName;
-            state.currentActiveModelId = modelId;
-            state.model = modelId;
-            if (elements.currentModel) elements.currentModel.textContent = modelName;
-            refreshMainDisplay();
-        }
-        showToast({ message: `Cloud model updated to ${modelName}`, type: 'success' });
-
-        const { showModelStatus } = await import('../../components/settings/tabs/model.js');
-        showModelStatus(`Cloud model updated to ${modelName}`, 'success');
-    });
-
-    // Primary Mode & Local Model listeners
-    document.addEventListener('change', async (e) => {
-        if (e.target.id === 'setting-primary-mode-local') {
-            const enabled = e.target.checked;
-            await window.dram.storage.set('settings.primaryModeLocal', enabled);
-
-            const { updatePrimaryModeUI } = await import('../../components/settings/tabs/model.js');
-            updatePrimaryModeUI();
-
-            // Refresh footer model display
-            const targetSelect = enabled ? document.getElementById('setting-model-local') : document.getElementById('setting-model');
-            if (targetSelect && targetSelect.options[targetSelect.selectedIndex]) {
-                const modelId = targetSelect.value;
-                const modelName = targetSelect.options[targetSelect.selectedIndex].text;
-                state.modelRoutingMode = 'auto';
-                state.manualModelId = null;
-                state.models.primary.id = modelId;
-                state.models.primary.name = modelName;
-                state.currentActiveModelId = modelId;
-                state.model = modelId;
-                if (elements.currentModel) elements.currentModel.textContent = modelName;
-                refreshMainDisplay();
-            }
-
-            showToast({ message: `Primary mode: ${enabled ? 'Local' : 'Cloud'}`, type: 'info' });
-        }
-
-        if (e.target.id === 'setting-model-local') {
-            const modelId = e.target.value;
-            const modelName = e.target.options[e.target.selectedIndex].text;
-            await window.dram.storage.set('settings.modelLocal', modelId);
-
-            const isLocalPrimary = document.getElementById('setting-primary-mode-local')?.checked || false;
-            if (isLocalPrimary) {
-                state.modelRoutingMode = 'auto';
-                state.manualModelId = null;
-                state.models.primary.id = modelId;
-                state.models.primary.name = modelName;
-                state.currentActiveModelId = modelId;
-                state.model = modelId;
-                if (elements.currentModel) elements.currentModel.textContent = modelName;
-                refreshMainDisplay();
-            }
-            showToast({ message: `Local model updated to ${modelName}`, type: 'success' });
-        }
-    });
-
-    on(elements.settingTemp, 'input', async (e) => {
-        const value = e.target.value;
-        const display = document.getElementById('setting-temp-value');
-        if (display) display.textContent = value;
-    });
-
-    on(elements.settingTemp, 'change', async (e) => {
-        const value = e.target.value;
-        await window.dram.storage.set('settings.temperature', value);
-        showToast({ message: `Temperature set to ${value}`, type: 'info' });
-    });
-
-    on(elements.settingThink, 'change', async (e) => {
-        const value = e.target.value;
-        await window.dram.storage.set('settings.thinkLevel', value);
-
-        const { updateThinkingPreview } = await import('../../components/settings/tabs/model.js');
-        updateThinkingPreview();
-
-        const levelNames = { '1': 'Direct', '2': 'Balanced', '3': 'Deep Analysis' };
-        showToast({ message: `Reasoning depth: ${levelNames[value] || value}`, type: 'info' });
-    });
-
-    // ═══════════════════════════════════════════
-    // GENERAL APP SETTINGS
-    // ═══════════════════════════════════════════
 
     on(elements.settingAutoConnect, 'change', async (e) => {
         await window.dram.storage.set('settings.autoConnect', e.target.checked);
@@ -342,16 +246,32 @@ export function setupSettingsListeners(on) {
         await window.dram.storage.set('settings.minimizeToTray', e.target.checked);
     });
 
+    on(document.getElementById('setting-chat-sound'), 'change', async (e) => {
+        await window.dram.storage.set('interface.chatSound', e.target.value);
+    });
+
+    setupEnginePages(on);
+    setupCopies(on);
+    setupModelServers(on);
+    setupThemes(on);
+    setupLayout(on);
+    setupShortcuts(on);
+    setupOwnCommands(on);
+    setupPanels(on);
+    setupRules(on);
+    setupSkills(on);
+    setupMemory(on);
+    setupToolServers(on);
+    setupKeys(on);
+    setupWorktrees(on);
+    setupChatImages(on);
+
     on(elements.settingAdvancedMode, 'change', async (e) => {
         const enabled = e.target.checked;
         await window.dram.storage.set('settings.advancedMode', enabled);
         const { updateAdvancedModeUI } = await import('../settings.js');
         updateAdvancedModeUI(enabled);
     });
-
-    // ═══════════════════════════════════════════
-    // FACTORY RESET
-    // ═══════════════════════════════════════════
 
     on(elements.btnClearAll, 'click', async () => {
         const confirmed = await showConfirmDialog({
@@ -373,13 +293,12 @@ export function setupSettingsListeners(on) {
         }
     });
 
-    // ═══════════════════════════════════════════
-    // SPECIALIZED LISTENERS (from sub-modules)
-    // ═══════════════════════════════════════════
+    // Connections, messaging safety and models
+    setupConnectionSettingsListeners();
+    setupModelSettingsListeners(on);
 
     // API Keys & Gateway
     setupApiKeyListeners();
-    setupGatewayUrlListener(on);
     setupTokenRotationListener(on);
     setupClearCredsListener(on);
     setupOllamaTestListener();
@@ -390,9 +309,3 @@ export function setupSettingsListeners(on) {
     // Skill/Plugin Management
     setupSkillListeners();
 }
-
-
-
-
-
-

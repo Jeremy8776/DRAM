@@ -8,15 +8,24 @@ export function createDialogOverlay() {
     overlay.style.cssText = `
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.85);
-        backdrop-filter: blur(8px);
+        background: var(--backdrop);
+        backdrop-filter: blur(3px);
         z-index: 10000;
         display: flex;
         align-items: center;
         justify-content: center;
-        animation: dialogFadeIn 0.2s ease;
+        animation: dialogFadeIn 0.18s ease;
     `;
     return overlay;
+}
+
+/** Adds an element with this text. Text only, because many of these words come from an agent or a file. */
+export function add(parent: HTMLElement, tag: string, className: string, text = ''): HTMLElement {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text) element.textContent = text;
+    parent.appendChild(element);
+    return element;
 }
 
 export function ensureDialogAnimations() {
@@ -31,15 +40,15 @@ export function ensureDialogAnimations() {
             to { opacity: 1; }
         }
         @keyframes dialogSlideUp {
-            from { opacity: 0; transform: translateY(20px) scale(0.96); }
+            from { opacity: 0; transform: translateY(12px) scale(0.985); }
             to { opacity: 1; transform: translateY(0) scale(1); }
         }
         .dialog-btn:hover {
             transform: translateY(-1px);
         }
         .dialog-btn-cancel:hover {
-            border-color: var(--text-primary, #e0e0e0);
-            color: var(--text-primary, #e0e0e0);
+            border-color: var(--text-primary);
+            color: var(--text-primary);
         }
         .dialog-btn-confirm:hover {
             filter: brightness(1.1);
@@ -51,14 +60,4 @@ export function ensureDialogAnimations() {
     document.head.appendChild(style);
 }
 
-export function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-
-
-
-
+export { escapeHtml } from '../modules/utils.js';

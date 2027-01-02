@@ -1,15 +1,16 @@
 Project: DRAM Desktop
 Repository: https://github.com/Jeremy8776/DRAM
-Primary Engine: OpenClaw (external)
-OpenClaw Repo: https://github.com/openclaw/openclaw
+Engines: OpenClaw, agents that speak ACP (Hermes, the public registry, own commands), and model servers with an OpenAI-compatible API. See docs/BACKENDS.md
 
 Summary:
-DRAM is an Electron desktop add-on for OpenClaw. It provides chat, canvas, voice, file workflows, and secure local controls without replacing OpenClaw core.
+DRAM is an Electron desktop interface for local AI agents. It provides chat, canvas, voice, file workflows, and secure local controls. Each chat belongs to one engine, and a registry of adapters connects them.
+
+Ethos (docs/ETHOS.md, read before changing anything): modular, agnostic, shared, polished, yours.
 
 Key Properties:
 - Local-first desktop architecture
 - Security-focused process and IPC boundaries
-- Multi-model routing through OpenClaw
+- Chats with different agents and models side by side
 - CI/CD and multi-platform release workflows
 - Canvas and developer workflow support
 
@@ -27,6 +28,14 @@ Build Commands:
 - npm run build:mac
 
 Security Notes:
-- Credentials use secure local storage patterns
+- Keys are encrypted on disk, and the interface never gets one
 - Renderer and IPC surfaces are hardened
 - Intended loopback gateway usage by default
+
+OpenClaw Docs Memory Snapshot:
+- Snapshot date: 2026-02-19
+- Source: https://docs.openclaw.ai/
+- Full corpus: memory/openclaw-docs/llms-full.txt
+- Index corpus: memory/openclaw-docs/llms.txt
+- Site map: memory/openclaw-docs/sitemap.xml
+- Integrity manifest: memory/openclaw-docs/manifest.json

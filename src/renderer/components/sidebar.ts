@@ -3,7 +3,7 @@
  */
 export function renderSidebar() {
     return `
-    <div class="brand" id="connection-trigger">
+    <div class="brand" id="connection-trigger" tabindex="0" role="group" aria-label="Connection">
         <span class="indicator" id="status-indicator"></span>
         <div class="connection-popover">
             <div class="popover-header">
@@ -12,15 +12,11 @@ export function renderSidebar() {
             <div class="popover-error" id="popover-error"></div>
             <div class="popover-content">
                 <div class="status-metric">
-                    <span>Protocol</span>
-                    <span class="mono">DRAM/2026</span>
-                </div>
-                <div class="status-metric">
-                    <span>Gateway</span>
+                    <span id="gateway-name">Agent</span>
                     <span class="mono" id="gateway-status">Offline</span>
                 </div>
             </div>
-            <button id="btn-launch-gateway" class="popover-btn">Launch Gateway</button>
+            <button id="btn-launch-gateway" class="popover-btn">Start the agent</button>
         </div>
     </div>
 
@@ -29,13 +25,14 @@ export function renderSidebar() {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"></path>
             </svg>
+            <span class="chat-count hidden" id="chat-count"></span>
         </button>
         <button class="nav-item" id="btn-show-usage" title="Usage & Costs">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 20V10M18 20V4M6 20v-4"></path>
             </svg>
         </button>
-        <button class="nav-item" id="btn-show-memory" title="Memory (Soul/Agents)">
+        <button class="nav-item" id="btn-show-memory" title="One brain: your rules, skills, memory and tools">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
             </svg>
