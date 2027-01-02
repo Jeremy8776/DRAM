@@ -190,3 +190,72 @@ test('a turn that is stopped while the folder is copied never reaches the agent'
     assert.equal((await ended('r1')).payload.state, 'final');
     assert.equal(await place.read('a.txt'), '1');
 });
+
+test('a turn that DRAM did not live to end is recorded at the next start, and can be undone', async (t) => {
+    const { root, recorder, makeRecorder, write, read, news } = await makeFolder(t, { 'a.txt': '1', 'gone.txt': 'g' });
+    await recorder.before('a', 't1');
+    await write({ 'a.txt': '2', 'new.txt': 'n', 'gone.txt': null });
+
+    const next = makeRecorder();
+    next.recover();
+    await next.before('a', 't2');
+    await write({ 'a.txt': '3' });
+    await next.after('t2');
+    assert.deepEqual(await next.takeCut(), [{ chatId: 'a', id: 't1', files: 3 }]);
+    assert.deepEqual(await next.takeCut(), [], 'told once');
+    assert.deepEqual((await next.list('a')).turns.map(({ id, files }) => [id, files]), [['t2', 1], ['t1', 3]], 'the next turn has only its own change');
+    const { isCut, isMixed, isLate } = await next.show('a', 't1');
+    assert.deepEqual([isCut, isMixed, isLate, (await next.show('a', 't2')).isCut], [true, false, false, false]);
+    assert.deepEqual(news.map(({ id }) => id), ['t2']);
+
+    await next.undo('a', 't2', null, {});
+    await next.undo('a', 't1', null, {});
+    assert.deepEqual(await Promise.all(['a.txt', 'new.txt', 'gone.txt'].map(read)), ['1', 'ENOENT', 'g']);
+    const [store] = await fs.readdir(path.join(root, 'data', 'copies'));
+    assert.ok(!(await fs.readdir(path.join(root, 'data', 'copies', store))).includes('open-turns.json'));
+});
+
+test('a turn that ended is not recorded again, and its copies survive a clean-up', async (t) => {
+    const { root, recorder, makeRecorder, turn, write } = await makeFolder(t, { 'a.txt': '1' });
+    await recorder.before('a', 'nothing');
+    await turn('t1', { 'a.txt': '2' }, { chatId: 'b' });
+    const [store] = await fs.readdir(path.join(root, 'data', 'copies'));
+    const open = path.join(root, 'data', 'copies', store, 'open-turns.json');
+    assert.deepEqual(JSON.parse(await fs.readFile(open, 'utf8')).turns.map(({ id }) => id), ['nothing']);
+    // As if DRAM closed after it wrote the turn, and before it removed this note.
+    const note = JSON.parse(await fs.readFile(open, 'utf8'));
+    await fs.writeFile(open, JSON.stringify({ ...note, turns: [...note.turns, { ...note.turns[0], id: 't1', chatId: 'b' }, { id: 'bad' }] }));
+
+    const next = makeRecorder();
+    next.recover();
+    await next.cleanUp();
+    assert.deepEqual(await next.takeCut(), [{ chatId: 'a', id: 'nothing', files: 1 }]);
+    assert.equal((await next.show('a', 'nothing')).isMixed, true, 'another chat worked there too');
+    assert.deepEqual((await next.list('b')).turns.length, 1);
+    await write({ 'a.txt': '3' });
+    const last = makeRecorder();
+    last.recover();
+    assert.deepEqual(await last.takeCut(), []);
+});
+
+test('a cut off turn is dropped when its folder is gone, or when copies are turned off', async (t) => {
+    const { folder, recorder, makeRecorder, write, options } = await makeFolder(t, { 'a.txt': '1' });
+    await recorder.before('a', 't1');
+    await write({ 'a.txt': '2' });
+    await fs.rename(folder, `${folder}-moved`);
+    const next = makeRecorder();
+    next.recover();
+    assert.deepEqual(await next.takeCut(), []);
+    await fs.rename(`${folder}-moved`, folder);
+
+    await next.before('a', 't2');
+    await write({ 'a.txt': '3' });
+    options.isOn = false;
+    const off = makeRecorder();
+    off.recover();
+    assert.deepEqual(await off.takeCut(), []);
+    options.isOn = true;
+    const last = makeRecorder();
+    last.recover();
+    assert.deepEqual([await last.takeCut(), (await last.list('a')).turns], [[], []]);
+});

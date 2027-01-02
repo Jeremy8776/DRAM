@@ -127,6 +127,7 @@ const dramApi = {
         lines: (chatId, turnId, path) => safeInvoke('changes:lines', chatId, turnId, path),
         undo: (chatId, turnId, paths, overwrite) => safeInvoke('changes:undo', chatId, turnId, paths, overwrite),
         redo: (chatId, turnId) => safeInvoke('changes:redo', chatId, turnId),
+        takeCut: () => safeInvoke('changes:takeCut'),
         size: () => safeInvoke('changes:size'),
         deleteAll: () => safeInvoke('changes:deleteAll'),
         onTurn: (callback) => {

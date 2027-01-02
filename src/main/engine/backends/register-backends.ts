@@ -145,6 +145,7 @@ export function registerBackends(stateManager, windowManager, debugLog): { chats
     tellCopying: (news) => windowManager.sendToRenderer('changes:copying', news),
     debugLog
   });
+  turnRecorder.recover();
   const doneChecks = new DoneChecks({
     saved: { get: () => readSavedChecks(stateManager.get(CHECKS_KEY)), set: (all) => stateManager.set(CHECKS_KEY, all) },
     results: createCheckResults(path.join(app.getPath('userData'), 'check-results.json'), debugLog),

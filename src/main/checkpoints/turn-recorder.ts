@@ -7,6 +7,7 @@
  * - What happened in the folder during a turn counts as the turn's, whoever did it. When DRAM knows of another chat
  *   there, it says so.
  * - Nothing is undone while an agent works in the folder.
+ * - A turn that was cut off because DRAM closed is recorded at the next start, before anything else looks at its folder.
  */
 import { createHash } from 'crypto';
 import fs from 'fs/promises';
@@ -17,8 +18,8 @@ import { CopyStore, folderSize, inBatches } from './copy-store.js';
 import type { Copy } from './copy-store.js';
 import { createGit, findGit } from './git-run.js';
 import { folderKey, MAX_AGE_MS, MAX_STORE_BYTES, NoCopies, overlaps, refusal, TAKE_TIMEOUT_MS } from './limits.js';
-import { readTurns, treesOf, writeTurns } from './turn-records.js';
-import type { TurnRecord } from './turn-records.js';
+import { readOpenTurns, readTurns, treesOf, writeOpenTurns, writeTurns } from './turn-records.js';
+import type { OpenTurn, TurnRecord } from './turn-records.js';
 import { describeFiles, putBack } from './undo.js';
 
 const OFF = 'Copies are turned off in Settings, under Workspace.';
@@ -70,6 +71,8 @@ interface Running {
   problem?: string;
 }
 
+const openTurn = (id: string, { chatId, before, isMixed, isLate }: Running): OpenTurn => ({ id, chatId, before: before!, isMixed, isLate });
+
 export class TurnRecorder {
   private deps: RecorderDeps;
   private now: () => number;
@@ -79,6 +82,9 @@ export class TurnRecorder {
   private ends = new Map<string, Promise<{ store: CopyStore; copy: Copy } | null>>();
   /** Folders that took too long. They would make every message wait. */
   private tooSlow = new Map<string, string>();
+  /** Ends when the turns that DRAM's last end cut off are recorded. Never rejects. */
+  private recovered: Promise<void> = Promise.resolve();
+  private cut: TurnNews[] = [];
   /** Ends when all copies are deleted. */
   private life = new AbortController();
 
@@ -106,12 +112,14 @@ export class TurnRecorder {
     try {
       const folder = await fs.realpath(await this.deps.getFolder(chatId));
       turn.key = folderKey(folder);
-      // Work that went on after the last turn has to be noted before this one starts.
+      // Work that went on after the last turn, or was cut off, has to be noted before this one starts.
+      await this.recovered;
       await this.ends.get(chatId);
       this.begin(turnId, turn);
       const store = await this.storeFor(folder);
       turn.before = await this.take(store, stop.signal);
       turn.store = store;
+      await this.noteOpen(store, (open) => [...open, openTurn(turnId, turn)]);
     } catch (err) {
       turn.problem = this.explain(err, 'before', turn.key);
     } finally {
@@ -127,12 +135,17 @@ export class TurnRecorder {
     if (!end || !this.deps.isOn()) return;
     const turn: Running = { chatId, key: '', isMixed: false, isLate: true };
     this.running.set(turnId, turn);
-    void end.then((last) => {
+    void end.then(async (last) => {
       const key = last && folderKey(last.store.folder);
       // Without the store, its copies are gone too.
-      if (!last || !key || this.stores.get(key) !== last.store || !this.running.has(turnId)) return this.running.delete(turnId);
+      if (!last || !key || this.stores.get(key) !== last.store || !this.running.has(turnId)) {
+        this.running.delete(turnId);
+        return;
+      }
       Object.assign(turn, { key, store: last.store, before: last.copy });
-      return this.begin(turnId, turn);
+      this.begin(turnId, turn);
+      // In the queue at once, so that the end of this work cannot come first.
+      await this.noteOpen(last.store, (open) => [...open, openTurn(turnId, turn)]);
     });
   }
 
@@ -146,6 +159,7 @@ export class TurnRecorder {
     const end = this.finish(turnId, turn);
     this.ends.set(turn.chatId, end);
     const last = await end;
+    if (turn.store) await this.noteOpen(turn.store, (open) => open.filter(({ id }) => id !== turnId));
     this.running.delete(turnId);
     return last && last.files;
   }
@@ -169,6 +183,59 @@ export class TurnRecorder {
       if (this.running.has(id)) this.deps.send({ chatId, id, files: 0, problem });
       return null;
     }
+  }
+
+  /** A turn goes on without this note. Then only an end of DRAM during it is lost. */
+  private async noteOpen(store: CopyStore, change: (open: OpenTurn[]) => OpenTurn[]): Promise<void> {
+    await store.inTurn(async () => writeOpenTurns(store.place, store.folder, change((await readOpenTurns(store.place))?.turns ?? [])))
+      .catch((err) => this.deps.debugLog('[Copies] Could not note an open turn:', err.message));
+  }
+
+  // ---- After an end of DRAM ------------------------------------------------
+
+  /** Records the turns that were running when DRAM closed. Call it once, at launch, before any turn. */
+  recover(): void {
+    this.recovered = this.recoverAll().catch((err) => this.deps.debugLog('[Copies] Could not look for turns that were cut off:', err.message));
+  }
+
+  /** What `recover` found. Each one is told once. */
+  async takeCut(): Promise<TurnNews[]> {
+    await this.recovered;
+    return this.cut.splice(0);
+  }
+
+  private async recoverAll(): Promise<void> {
+    for (const name of await fs.readdir(this.deps.place).catch(() => [])) {
+      const place = path.join(this.deps.place, name);
+      const open = await readOpenTurns(place);
+      if (!open) continue;
+      try {
+        if (this.deps.isOn()) await this.recoverFolder(await fs.realpath(open.folder), place, open.turns);
+      } catch (err) {
+        this.deps.debugLog(`[Copies] Could not record a turn that was cut off in ${open.folder}:`, err.message);
+      }
+      // One try. Later, still more of the user's own work would count as the turn's.
+      await writeOpenTurns(place, open.folder, []);
+    }
+  }
+
+  private async recoverFolder(folder: string, place: string, open: OpenTurn[]): Promise<void> {
+    const store = await this.storeFor(folder);
+    if (store.place !== place) return;
+    const copy = await this.take(store);
+    await store.inTurn(async () => {
+      const turns = await readTurns(place);
+      const found: TurnRecord[] = [];
+      for (const turn of open) {
+        // DRAM can close after the turn was recorded, and before this note was gone.
+        if (turns.some(({ id }) => id === turn.id)) continue;
+        const files = (await store.changes(turn.before, copy)).length;
+        if (files > 0) found.push({ ...turn, at: this.now(), after: copy, files, isMixed: turn.isMixed || open.length > 1, isCut: true, undos: [] });
+      }
+      if (found.length === 0) return;
+      await writeTurns(place, folder, [...turns, ...found]);
+      this.cut.push(...found.map(({ chatId, id, files }) => ({ chatId, id, files })));
+    });
   }
 
   private begin(turnId: string, turn: Running): void {
@@ -230,9 +297,9 @@ export class TurnRecorder {
   async show(chatId: string, turnId: string): Promise<TurnChanges> {
     const store = await this.storeOf(chatId);
     return store.inTurn(async () => {
-      const { id, at, before, after, isMixed, isLate, undos } = await this.find(store, chatId, turnId);
+      const { id, at, before, after, isMixed, isLate, isCut, undos } = await this.find(store, chatId, turnId);
       return {
-        id, at, isMixed, isLate,
+        id, at, isMixed, isLate, isCut: Boolean(isCut),
         files: await describeFiles(store, await store.changes(before, after)),
         notCopied: [...new Set([...before.notCopied, ...after.notCopied])],
         canPutBack: undos.at(-1)?.files.length ?? 0
@@ -306,6 +373,7 @@ export class TurnRecorder {
   }
 
   private async storeOf(chatId: string): Promise<CopyStore> {
+    await this.recovered;
     return this.storeFor(await fs.realpath(await this.deps.getFolder(chatId)));
   }
 
@@ -354,7 +422,8 @@ export class TurnRecorder {
     }
   }
 
-  private trim(store: CopyStore, keep: (turn: TurnRecord) => boolean): Promise<void> {
+  private async trim(store: CopyStore, keep: (turn: TurnRecord) => boolean): Promise<void> {
+    await this.recovered;
     return store.inTurn(async () => {
       const all = await readTurns(store.place);
       let turns = all.filter(keep);

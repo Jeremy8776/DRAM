@@ -21,8 +21,34 @@ export interface TurnRecord {
   files: number;
   isMixed: boolean;
   isLate: boolean;
+  /** DRAM closed during it, so it ends where DRAM started again. */
+  isCut?: boolean;
   /** The newest last. */
   undos: UndoRecord[];
+}
+
+/** A turn that has begun. On disk, so that it can still be recorded when DRAM closes before it ends. */
+export type OpenTurn = Pick<TurnRecord, 'id' | 'chatId' | 'before' | 'isMixed' | 'isLate'>;
+
+const openFileOf = (place: string) => path.join(place, 'open-turns.json');
+
+/** An unreadable file is the same as none. */
+export async function readOpenTurns(place: string): Promise<{ folder: string; turns: OpenTurn[] } | null> {
+  try {
+    const { folder, turns } = JSON.parse(await fs.readFile(openFileOf(place), 'utf8'));
+    const good = turns.filter((turn: any) => typeof turn?.id === 'string' && typeof turn.chatId === 'string' && typeof turn.before?.tree === 'string' && Array.isArray(turn.before.notCopied));
+    return typeof folder === 'string' && good.length > 0 ? { folder, turns: good } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** None at all removes the file. */
+export async function writeOpenTurns(place: string, folder: string, turns: OpenTurn[]): Promise<void> {
+  if (turns.length === 0) return fs.rm(openFileOf(place), { force: true });
+  const draft = `${openFileOf(place)}.tmp`;
+  await fs.writeFile(draft, JSON.stringify({ folder, turns }), 'utf8');
+  await fs.rename(draft, openFileOf(place));
 }
 
 const fileOf = (place: string) => path.join(place, 'turns.json');

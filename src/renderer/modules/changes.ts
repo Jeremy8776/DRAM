@@ -37,6 +37,13 @@ function showChanges(session: any, { chatId, id, files, problem }: TurnNews): vo
     window.dispatchEvent(new CustomEvent(CHANGES_EVENT, { detail: { chatId } }));
 }
 
+/** DRAM closed during this turn, and recorded at this start what changed since the turn began. */
+export function noteCut({ chatId, id, files }: TurnNews): void {
+    if (!state.sessions.some((each) => each.id === chatId)) return;
+    addMessageTo(chatId, 'note', `DRAM closed during the last turn. ${filesText(files)} changed between its start and now. That can include your own changes.`, { changes: { id, files } });
+    window.dispatchEvent(new CustomEvent(CHANGES_EVENT, { detail: { chatId } }));
+}
+
 /** The agent gets the message only after the copy, so the chat says what it waits for. */
 export const noteCopying = ({ id, isCopying }: CopyNews) => heardFrom(id, isCopying ? 'Copying the folder first, so that you can undo this turn' : WORKING);
 
@@ -45,4 +52,5 @@ export function initChanges(): void {
     const inOrder = <News>(take: (news: News) => void) => (news: News) => { void import('./socket.js').then(() => take(news)); };
     window.dram.changes.onTurn(inOrder(noteChanges));
     window.dram.changes.onCopying(inOrder(noteCopying));
+    window.dram.changes.takeCut().then((all) => all.forEach(noteCut)).catch((err) => console.error('[Changes] Could not ask for turns that were cut off:', err?.message || err));
 }

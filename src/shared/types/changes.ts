@@ -55,6 +55,8 @@ export interface TurnChanges extends Omit<TurnSummary, 'files'> {
   isMixed: boolean;
   /** The work went on after the turn, so that the user's own edits since then are in it too. */
   isLate: boolean;
+  /** DRAM closed during the turn. All that changed until it started again is in it. */
+  isCut: boolean;
   /** How many files the last undo changed. */
   canPutBack: number;
 }

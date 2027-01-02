@@ -14,7 +14,7 @@ globalThis.CustomEvent ??= class { };
 
 const { state } = await import('../runtime/renderer/modules/state.js');
 const { beginTurn, endTurns } = await import('../runtime/renderer/modules/turns.js');
-const { initChanges, noteChanges, noteCopying } = await import('../runtime/renderer/modules/changes.js');
+const { initChanges, noteChanges, noteCopying, noteCut } = await import('../runtime/renderer/modules/changes.js');
 const { handleAgentEvent, handleChatEvent } = await import('../runtime/renderer/modules/chat-handler.js');
 const { expectHistory, showHistory } = await import('../runtime/renderer/modules/chat-history.js');
 const { inReadingOrder, reportedFiles } = await import('../runtime/shared/changed-files.js');
@@ -61,10 +61,20 @@ test('a turn without a word gets a note, and a problem counts only what the agen
     assert.deepEqual(last().changes, { id: 'r3', files: 1, problem: 'No git.' });
 });
 
+test('a turn that was cut off gets a note with its changes, and the earlier replies stay as they are', () => {
+    begin();
+    reply('r1', 'one');
+    noteCut({ chatId: 'gone', id: 'r2', files: 1 });
+    assert.equal(state.sessions[0].messages.length, 1);
+    noteCut({ chatId: 'a', id: 'r2', files: 3 });
+    assert.deepEqual([last().role, last().changes, state.sessions[0].messages[0].changes], ['note', { id: 'r2', files: 3 }, undefined]);
+    assert.match(last().content, /^DRAM closed during the last turn\. 3 files changed .* your own changes\.$/);
+});
+
 test('the news never overtakes the reply that it is about', async () => {
     begin();
     let tell;
-    window.dram.changes = { onTurn: (callback) => { tell = callback; }, onCopying() { } };
+    window.dram.changes = { onTurn: (callback) => { tell = callback; }, onCopying() { }, takeCut: async () => [] };
     initChanges();
     // As listeners.ts does with each frame.
     const arrived = import('../runtime/renderer/modules/socket.js').then(() => reply('r1', 'one'));

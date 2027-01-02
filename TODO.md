@@ -87,7 +87,7 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Settings, Workspace: copies can be turned off or deleted. They are kept for 30 days, up to 1 GB for each folder. Without copies, the panel shows what the agent reported, and says why it cannot be undone.
    - [ ] DRAM makes no copies without git, of a whole drive or home folder, or of more than 20,000 files or 300 MB. Ignored files, installed packages, other git projects inside the folder, links and files over 20 MB are left out.
    - [x] The first copy of a large folder holds the first message back, for 30 seconds at most. After one second the chat says that DRAM copies the folder first.
-   - [ ] A turn that is cut off because DRAM closes has no record, so it cannot be undone.
+   - [x] A turn that is cut off because DRAM closes can be undone too (`open-turns.json` beside the copies). DRAM records it at the next start, tells the chat, and says that the user's own changes until then are in it.
    - [ ] Engines that do not tell DRAM their folder have no Changes button.
    - [ ] Try undo with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used it.
    - [x] "Done when" check, run by DRAM and not by the agent (`src/main/checks/`, `check-row.ts`, `check-dialog.ts`). The user types a command, and DRAM runs it in the chat's folder after each turn that changes a file. A failure goes back to the agent as a normal message, 2 times at most unless the user picks another number up to 5. It sends nothing more after a stop, a question to the user, a turn that changed no file, or a change to a file that the user said must not change. It stays on for the chat until it is turned off.
@@ -135,7 +135,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] Settings, under Models, adds, changes and removes a model server (`model-server-library.ts`, `settings/model-servers.ts`, `model-server-dialog.ts`). DRAM asks the server for its models first, and sends no prompt. The key is kept encrypted or not at all, never goes back to the interface, and is sent only to the address it was typed for.
    - [ ] Try a model server from Settings in the real window, one with a key too. A server must have the OpenAI paths under `/v1`, and a list of models.
    - [x] Show the registry's agents in the window, with the full command and path before anything runs. One found only by its program's name says so.
-   - [ ] Agents installed with pnpm, bun, yarn or volta show as not installed (`acp-installed.ts`), and so do downloads whose program name includes the platform, such as `tool-windows-x64.exe`.
+   - [x] Agents installed with pnpm 10 are found, and so are downloads that the user gave a shorter name than `tool-windows-x64.exe` (`acp-installed.ts`). The short name counts only when it is part of the agent's id.
+   - [ ] Agents installed with bun, yarn, volta or pnpm 11 show as not installed. Their folders must be checked on a real install first.
    - [ ] OpenClaw-only screens (channels, devices, daemon) appear only for a backend that has them.
    - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 174 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.

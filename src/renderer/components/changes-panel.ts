@@ -138,7 +138,7 @@ function drawWithoutCopies(body: HTMLElement, chatId: string, turnId: string | n
 }
 
 function drawTurn(body: HTMLElement, chatId: string, turn: TurnChanges): void {
-    const { id, isMixed, isLate, notCopied, canPutBack } = turn;
+    const { id, isMixed, isLate, isCut, notCopied, canPutBack } = turn;
     const files = inReadingOrder(turn.files);
     const actions = add(body, 'div', 'changes-actions');
     const undoAll = addButton(actions, 'Undo this turn', () => void askToUndo(chatId, id, null), 'yes');
@@ -147,7 +147,8 @@ function drawTurn(body: HTMLElement, chatId: string, turn: TurnChanges): void {
         addButton(actions, `Put back (${filesText(canPutBack)})`, () => void act(chatId, id, () => api().redo(chatId, id), 'put back'))
             .title = 'Takes the last undo back';
     }
-    if (isLate) add(body, 'p', 'agents-warning', 'The agent went on after its turn. Your own changes since that turn are in here too.');
+    if (isCut) add(body, 'p', 'agents-warning', 'DRAM closed during this turn, so it ends where DRAM started again. Your own changes until then are in here too.');
+    else if (isLate) add(body, 'p', 'agents-warning', 'The agent went on after its turn. Your own changes since that turn are in here too.');
     if (isMixed) add(body, 'p', 'agents-warning', 'Another chat worked in this folder at the same time. Its changes are in here too.');
     if (notCopied.length > 0) {
         const more = add(body, 'details', 'changes-hint');

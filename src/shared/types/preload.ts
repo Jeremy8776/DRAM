@@ -97,6 +97,8 @@ export interface ChangesApi {
   undo(chatId: string, turnId: string, paths: string[] | null, overwrite: Record<string, string>): Promise<UndoResult>;
   /** Takes the last undo back. */
   redo(chatId: string, turnId: string): Promise<UndoResult>;
+  /** The turns that were running when DRAM closed. Each one comes once. */
+  takeCut(): Promise<TurnNews[]>;
   /** How much room all copies take, in bytes. */
   size(): Promise<number>;
   deleteAll(): Promise<void>;
