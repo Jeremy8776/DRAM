@@ -19,7 +19,10 @@ import { hasText, holdsKey } from '../shared/saved-keys.js';
  */
 async function canKeepKeys(): Promise<boolean> {
   if (!await safeStorage.isAsyncEncryptionAvailable()) return false;
-  return process.platform !== 'linux' || !(await safeStorage.encryptStringAsync('a try')).subarray(0, 3).equals(Buffer.from('v10'));
+  if (process.platform !== 'linux') return true;
+  // When this fails, what is saved already can still be opened, and the next save tells the user.
+  const made = await safeStorage.encryptStringAsync('a try').catch(() => null);
+  return !made?.subarray(0, 3).equals(Buffer.from('v10'));
 }
 
 async function replaceFile(file: string, data: string | Buffer): Promise<void> {

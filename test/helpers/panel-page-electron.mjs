@@ -121,11 +121,16 @@ async function start() {
   result.news = await inside('news');
 
   // The keyboard: a shortcut of DRAM from inside the panel, and the way out of it.
-  window.webContents.focus();
-  await page("document.querySelector('webview').focus(); 0");
+  // The focus goes there by way of the main process. A key that is faster than that would lead out before it is in.
+  const goInside = async () => {
+    window.webContents.focus();
+    await page("document.querySelector('webview').focus(); 0");
+    await until(() => inside('document.hasFocus()'), 'the panel had the keyboard');
+  };
+  await goInside();
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] });
   await step('shortcut', '', ({ focus }) => focus === 'other');
-  await page("document.querySelector('webview').focus(); 0");
+  await goInside();
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'F6' });
   await step('left', '', ({ focus }) => focus.startsWith('BUTTON'));
 
