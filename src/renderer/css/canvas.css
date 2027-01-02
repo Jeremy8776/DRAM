@@ -50,6 +50,34 @@
     --canvas-accent-border: color-mix(in srgb, var(--accent) 34%, transparent);
 }
 
+/* Over the edge of the canvas. Without an open one, or where it lies over the chat, there is nothing to drag. */
+.canvas-resize {
+    z-index: 21;
+}
+
+.canvas-resize:has(+ .canvas-panel.collapsed) {
+    display: none;
+}
+
+/* The pointer stays with the handle, also over the page in the canvas. */
+.canvas-resize.dragging + .canvas-panel iframe {
+    pointer-events: none;
+}
+
+@media (min-width: 901px) {
+    /* The width that the user chose, for as far as the chat keeps some room. */
+    .own-canvas-width .canvas-panel:not(.changes-panel, .collapsed) {
+        width: var(--canvas-width);
+        max-width: calc(100% - 320px);
+    }
+}
+
+@media (max-width: 900px) {
+    .canvas-resize {
+        display: none;
+    }
+}
+
 .canvas-panel.collapsed {
     width: 0;
     min-width: 0;
@@ -451,35 +479,6 @@
     font-family: var(--font-mono);
 }
 
-.canvas-panel-resize-handle {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 10px;
-    cursor: col-resize;
-    background: transparent;
-    transition: background 0.2s ease;
-}
-
-.canvas-panel-resize-handle:hover,
-.canvas-panel-resize-handle.dragging {
-    background: color-mix(in srgb, var(--accent) 42%, transparent);
-}
-
-.canvas-panel-resize-handle::after {
-    content: "";
-    position: absolute;
-    /* On the border that it moves. */
-    left: 0;
-    top: 50%;
-    width: 2px;
-    height: 44px;
-    transform: translateY(-50%);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
 .canvas-sidebar::-webkit-scrollbar,
 .canvas-nav-list::-webkit-scrollbar {
     width: 8px;
@@ -533,10 +532,6 @@
     }
 
     /* The panel is as wide as the chat here. */
-    .canvas-panel-resize-handle {
-        display: none;
-    }
-
     .canvas-panel.collapsed {
         transform: translateX(100%);
         width: 100%;

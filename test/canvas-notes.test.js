@@ -1,4 +1,4 @@
-/** A note on a place in the canvas: what comes out of the page, what the message says, and the whole way in a real window. */
+/** A note on a place in the canvas: what comes out of the page, what the message says, and the whole way in a real window. Its width too. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -49,4 +49,7 @@ test('the user points at a page or a line of code, and the note is in the messag
     assert.equal(seen.stopped.focus, 'BUTTON');
     assert.equal(seen.line.note, 'Line 2: <b>two</b>');
     assert.equal(seen.lineSent.message, 'In the code that you made, line 2:\n> <b>two</b>\nUse one.');
+
+    const [saved, before] = seen.width;
+    assert.deepEqual(saved, { canvasWidth: before + 60 }, 'the width of the canvas is kept');
 });

@@ -159,7 +159,8 @@ Each stage is usable on its own. Finish one before starting the next.
      - Each panel is a `<webview>` with its own process and session, because a frame in DRAM's page lets WebRTC and name look-ups out. `test/panel-walls.test.js` tries the ways out in real Electron, and was seen to fail with each of four walls taken out in turn (WebRTC policy, proxy, name look-ups, navigation). It is skipped where there is no screen, such as on the Linux CI.
      - DRAM's own Changes and Canvas use the same list of panels (`side-panels.ts`). Not moved yet: the list of chats, Usage and Settings, which are not beside the chat, and the pages of Settings.
      - [x] The width of a panel can be changed, and a panel that was open is open again after a restart. `test/panel-walls.test.js` drags the edge and starts the page again in real Electron.
-     - [ ] Canvas has an edge of its own, and forgets its width when DRAM closes. Changes and Canvas are closed after a restart.
+     - [x] Canvas has the same kind of edge, and DRAM keeps its width (`canvasWidth` in `layout.json`).
+     - [ ] Changes and Canvas are closed after a restart. What is in Canvas is not saved.
    - [ ] Jeremy has not tried shortcuts, layout, the palette, safe mode and panels in the real window yet.
 4. [ ] **One brain.** Set up skills, memory, rules, tools (MCP) and keys once, for every backend that supports them (`docs/ONE-BRAIN.md`). DRAM keeps one copy in `.dram` and gives it to the agent itself. It writes nothing in the folder of an agent without Jeremy's yes.
    - [x] Tools: one list of tool servers for every ACP agent (stage 2).

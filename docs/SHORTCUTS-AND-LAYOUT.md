@@ -38,6 +38,7 @@ one, the other one has none.
   "chatWidth": 1100,
   "chatListWidth": 280,
   "panelWidth": 520,
+  "canvasWidth": 800,
   "hide": ["voice", "canvas"]
 }
 ```
@@ -47,10 +48,11 @@ one, the other one has none.
 - `chatList` is `false` when the list of chats is folded away. `Ctrl+B` changes it. A narrow window always starts without it.
 - `chatListWidth` is the width of that list, from 180 to 480 pixels.
 - `panelWidth` is the width of Changes and of [your panels](PANELS.md), from 320 to 1600 pixels. Without it, each has its own.
+- `canvasWidth` is the width of Canvas, from 420 to 2400 pixels. Without it, Canvas takes about half of the room.
 - `hide` takes buttons away: `usage`, `memory`, `chat-list`, `saved-chats`, `attach`, `voice`, `canvas`. Each is still in the
   list of commands.
 
-You can also drag the edge of the list or the panel, or use the arrow keys on it. A double click gives DRAM's own width again.
+You can also drag the edge of the list, Canvas or the panel, or use the arrow keys on it. A double click gives DRAM's own width again.
 In a small window you see less of these widths.
 
 ## When something is wrong

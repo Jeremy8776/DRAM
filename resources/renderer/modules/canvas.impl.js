@@ -151,7 +151,6 @@ export const canvasState = {
     maxReconnectAttempts: 5,
     loadAttempts: 0,
     maxLoadAttempts: 8,
-    width: 50, // percentage
     workspacePath: null,
     files: [],
     versionsByFile: {},
@@ -1323,7 +1322,6 @@ export function initCanvas() {
 
     setupCanvasListeners();
     bindCanvasSessionSync();
-    setupResizeHandle();
     renderWorkspacePath();
     renderFileList();
     renderVersionList();
@@ -1459,73 +1457,6 @@ function setupCanvasListeners() {
     window.addEventListener('message', handleCanvasMessage);
 }
 
-function setupResizeHandle() {
-    const handle = document.getElementById('canvas-resize-handle');
-    const panel = document.getElementById('canvas-panel');
-
-    if (!handle || !panel) return;
-
-    let pointerId = null;
-    let startX = 0;
-    let startWidth = 0;
-    const minWidthPx = 320;
-    const defaultWidthPercent = 48;
-
-    const finishResize = () => {
-        if (pointerId === null) return;
-        pointerId = null;
-        handle.classList.remove('dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-    };
-
-    handle.style.touchAction = 'none';
-
-    handle.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
-        if (panel.classList.contains('collapsed')) return;
-
-        pointerId = event.pointerId;
-        startX = event.clientX;
-        startWidth = panel.getBoundingClientRect().width;
-        handle.classList.add('dragging');
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-        handle.setPointerCapture?.(event.pointerId);
-        event.preventDefault();
-    });
-
-    document.addEventListener('pointermove', (event) => {
-        if (pointerId === null || event.pointerId !== pointerId) return;
-
-        const containerWidth = panel.parentElement?.offsetWidth || 0;
-        if (!containerWidth) return;
-
-        const deltaX = startX - event.clientX;
-        const maxWidthPx = Math.max(minWidthPx + 40, Math.floor(containerWidth * 0.82));
-        const nextWidthPx = Math.max(minWidthPx, Math.min(maxWidthPx, startWidth + deltaX));
-        const nextPercent = (nextWidthPx / containerWidth) * 100;
-
-        canvasState.width = Math.max(28, Math.min(78, nextPercent));
-        panel.style.width = `${canvasState.width}%`;
-    });
-
-    document.addEventListener('pointerup', (event) => {
-        if (pointerId === null || event.pointerId !== pointerId) return;
-        finishResize();
-    });
-
-    document.addEventListener('pointercancel', finishResize);
-    window.addEventListener('blur', finishResize);
-
-    handle.addEventListener('dblclick', (event) => {
-        if (panel.classList.contains('collapsed')) return;
-        canvasState.width = defaultWidthPercent;
-        panel.style.width = `${defaultWidthPercent}%`;
-        event.preventDefault();
-    });
-}
-
 async function checkCanvasAvailability() {
     try {
         const health = await window.dram.util.getHealth();
@@ -1560,10 +1491,6 @@ export function openCanvas() {
     if (panel) {
         panel.classList.remove('collapsed');
 
-        if (canvasState.width && canvasState.width !== 50) {
-            panel.style.width = `${canvasState.width}%`;
-        }
-
         canvasState.isOpen = true;
         renderUploadHistory();
         renderCanvasControlState();
@@ -1583,7 +1510,6 @@ export function closeCanvas() {
 
     if (panel) {
         panel.classList.add('collapsed');
-        panel.style.width = '';
         canvasState.isOpen = false;
         renderCanvasControlState();
 

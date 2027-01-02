@@ -23,14 +23,16 @@ const saving = new Set<keyof Layout>();
 export const layoutNow = (): Layout => ({ ...NORMAL_LAYOUT, ...now?.layout.value, ...ahead });
 
 function applyLayout(): void {
-    const { chatWidth, chatListWidth, panelWidth, hide } = layoutNow();
+    const { chatWidth, chatListWidth, panelWidth, canvasWidth, hide } = layoutNow();
     const { style, classList } = document.documentElement;
     // The zoom is main's work, because the window's own buttons follow it.
     style.setProperty('--chat-width', `${chatWidth}px`);
     style.setProperty('--chat-list-width', `${chatListWidth}px`);
     style.setProperty('--panel-width', `${panelWidth ?? 0}px`);
+    style.setProperty('--canvas-width', `${canvasWidth ?? 0}px`);
     // Without a width of the user, each panel has the one that suits it.
     classList.toggle('own-panel-width', panelWidth !== null);
+    classList.toggle('own-canvas-width', canvasWidth !== null);
     for (const { id, selector } of LAYOUT_PARTS) document.querySelector(selector)?.classList.toggle('hidden-by-user', hide.includes(id));
 }
 

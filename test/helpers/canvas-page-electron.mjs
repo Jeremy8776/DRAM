@@ -2,10 +2,15 @@
  * Runs in Electron (test/canvas-notes.test.js): the real canvas with a page and with code in it, and a user who points
  * at a place with the mouse and with the keyboard. It writes what was on screen after each step.
  */
-import { app, BrowserWindow, protocol } from 'electron';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, ipcMain, protocol } from 'electron';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { serveApp } from '../../runtime/main/app-protocol.js';
+import { createIpcOrchestrator } from '../../runtime/main/ipc-sender.js';
+import { registerYoursHandlers } from '../../runtime/main/ipc/yours.js';
+import { UserFile } from '../../runtime/main/yours/user-file.js';
+import { readLayout } from '../../runtime/shared/layout.js';
+import { readShortcuts } from '../../runtime/shared/shortcuts.js';
 
 const root = process.argv.at(-1);
 const runtime = path.resolve(import.meta.dirname, '../../runtime');
@@ -22,14 +27,17 @@ const until = async (isTrue, what) => {
 };
 
 const PAGE = `<!doctype html><title>DRAM</title><link rel="stylesheet" href="/styles.css"><body><textarea id="message-input"></textarea>
-<div class="chat-canvas-container" id="place" style="position: fixed; inset: 60px 0 0"></div><script type="module">
+<div class="chat-canvas-container" id="place" style="position: fixed; inset: 60px 0 0"><div class="chat-main"></div></div><script type="module">
 const whole = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html');
-document.getElementById('place').append(document.adoptNode(whole.getElementById('canvas-panel')));
+document.getElementById('place').append(...['canvas-resize', 'canvas-panel'].map((id) => document.adoptNode(whole.getElementById(id))));
 const { elements } = await import('/modules/elements.js');
 elements.messageInput = document.getElementById('message-input');
 const canvas = await import('/modules/canvas.js');
 const { allActions, isReady } = await import('/modules/actions.js');
+await (await import('/modules/yours.js')).initYours();
+(await import('/components/width-handle.js')).initWidthHandles();
 canvas.initCanvas();
+window.edge = () => { const at = document.getElementById('canvas-resize').getBoundingClientRect(); return { x: Math.round(at.x + at.width / 2), panel: Math.round(document.getElementById('canvas-panel').getBoundingClientRect().width) }; };
 window.show = (content, options) => canvas.pushToCanvas(content, options);
 window.comment = () => allActions().find(({ id }) => id === 'canvas-comment').run();
 window.seen = () => ({
@@ -48,6 +56,9 @@ async function start() {
   mkdirSync(path.join(root, 'start'));
   writeFileSync(path.join(root, 'start', 'index.html'), PAGE);
   serveApp(protocol, { rendererDir: path.join(runtime, 'renderer'), otherDirs: { start: path.join(root, 'start'), shared: path.join(runtime, 'shared'), resources: path.join(runtime, '../resources') }, themeCss: async () => '' });
+  const ipc = createIpcOrchestrator(ipcMain, console.log);
+  const own = (name, read) => new UserFile({ file: path.join(root, `${name}.json`), readsFile: true, read, key: name, settings: { get: () => undefined, set: async () => true }, onChange: () => { } });
+  registerYoursHandlers(ipc, { files: { shortcuts: own('shortcuts', readShortcuts), layout: own('layout', readLayout) }, open: async () => '', onFile() { }, restart() { } });
   const window = new BrowserWindow({ show: false, width: 1300, height: 800, webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(runtime, 'preload/index.cjs') } });
   const problems = [];
   window.webContents.on('console-message', ({ level, message }) => { if (level === 'error') problems.push(message); });
@@ -120,6 +131,22 @@ async function start() {
   await press('[data-dram-line="2"] .lc');
   await step('line', '', isForm);
   await step('lineSent', "send('Use one.')", ({ hasForm }) => !hasForm);
+
+  // The edge of the canvas. Over the page in it, the pointer stays with the edge.
+  const file = path.join(root, 'layout.json');
+  const mouse = (type, x, more = {}) => window.webContents.sendInputEvent({ type, x, y: 400, button: 'left', clickCount: 1, ...more });
+  await page("document.getElementById('canvas-panel').style.cssText = ''; 0");
+  const { x, panel } = await page('edge()');
+  mouse('mouseDown', x);
+  await until(() => page("document.querySelector('.canvas-resize.dragging') !== null"), 'the edge was held');
+  for (const to of [x - 200, x + 100, x - 60]) mouse('mouseMove', to, { modifiers: ['leftButtonDown'] });
+  await until(async () => (await page('edge()')).panel === panel + 60, 'the canvas followed the pointer');
+  mouse('mouseUp', x - 60);
+  await until(() => existsSync(file), 'the width was saved');
+  result.width = [JSON.parse(readFileSync(file, 'utf8')), panel];
+  await page('location.reload(); 0');
+  await until(() => page("window.ready === true && (show('let a;', { type: 'code', language: 'javascript' }), true)").catch(() => false), 'the page started again');
+  await until(async () => (await page('edge()')).panel === panel + 60, 'the canvas has the same width again');
   end(result);
 }
 app.whenReady().then(start).catch((err) => end({ error: err.stack }));

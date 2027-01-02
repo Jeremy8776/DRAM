@@ -1,5 +1,5 @@
 /**
- * The handles that make the list of chats, or the panel beside the chat, wider: drag one, use the arrow keys, or
+ * The handles that make the list of chats, or the canvas or panel beside the chat, wider: drag one, use the arrow keys, or
  * double-click to reset. The width is kept in the user's layout.
  *
  * Invariants:
@@ -7,7 +7,7 @@
  *   larger one shows all of it again.
  * - A narrow window has no handle, because the list or the panel lies over the chat there.
  */
-import { CHAT_LIST_WIDTH, NORMAL_LAYOUT, PANEL_WIDTH } from '../../shared/layout.js';
+import { CANVAS_WIDTH, CHAT_LIST_WIDTH, NORMAL_LAYOUT, PANEL_WIDTH } from '../../shared/layout.js';
 import { keepLayout, layoutNow, showLayout, YOURS_EVENT } from '../modules/yours.js';
 
 const KEY_STEP = 16;
@@ -93,7 +93,7 @@ export function setUpHandle({ handle, box, side, limits, width, show, keep }: Wi
 }
 
 export function initWidthHandles(): void {
-    const setUp = (id: string, name: 'chatListWidth' | 'panelWidth', rest: Pick<WidthHandle, 'box' | 'side' | 'limits'>) => {
+    const setUp = (id: string, name: 'chatListWidth' | 'panelWidth' | 'canvasWidth', rest: Pick<WidthHandle, 'box' | 'side' | 'limits'>) => {
         const handle = document.getElementById(id);
         if (!handle) return;
         setUpHandle({
@@ -106,4 +106,5 @@ export function initWidthHandles(): void {
     };
     setUp('chat-list-resize', 'chatListWidth', { box: () => document.getElementById('chat-list'), side: 1, limits: CHAT_LIST_WIDTH });
     setUp('panel-resize', 'panelWidth', { box: () => document.querySelector<HTMLElement>('.changes-panel:not(.collapsed)'), side: -1, limits: PANEL_WIDTH });
+    setUp('canvas-resize', 'canvasWidth', { box: () => document.querySelector<HTMLElement>('#canvas-panel:not(.collapsed)'), side: -1, limits: CANVAS_WIDTH });
 }

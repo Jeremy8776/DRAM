@@ -132,7 +132,6 @@ export function refreshElements() {
     elements.btnCanvasToggle = document.getElementById('btn-canvas-toggle');
     elements.btnCanvasClose = document.getElementById('btn-canvas-close');
     elements.btnCanvasPopout = document.getElementById('btn-canvas-popout');
-    elements.canvasResizeHandle = document.getElementById('canvas-resize-handle');
     elements.inputZone = document.querySelector('.input-zone');
 
     // Usage View
