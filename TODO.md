@@ -93,7 +93,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [x] The first copy of a large folder holds the first message back, for 30 seconds at most. After one second the chat says that DRAM copies the folder first.
    - [x] A turn that is cut off because DRAM closes can be undone too (`open-turns.json` beside the copies). DRAM records it at the next start, tells the chat, and says that the user's own changes until then are in it.
    - [ ] Engines that do not tell DRAM their folder have no Changes button.
-   - [ ] Try undo with a live agent, and on macOS and Linux. So far only a fake agent on Windows has used it.
+   - [x] Tried with a live Hermes on Windows (02/01/2027): it changed two lines after two questions, and "Undo this part" put one of them back.
+   - [ ] Try undo on macOS and Linux.
    - [x] "Done when" check, run by DRAM and not by the agent (`src/main/checks/`, `check-row.ts`, `check-dialog.ts`). The user types a command, and DRAM runs it in the chat's folder after each turn that changes a file. A failure goes back to the agent as a normal message, 2 times at most unless the user picks another number up to 5. It sends nothing more after a stop, a question to the user, a turn that changed no file, or a change to a file that the user said must not change. It stays on for the chat until it is turned off.
    - [x] The user sets how long the command of a check may run, from 5 to 240 minutes (10 unless they pick another). The end of its output can be read while it runs.
    - [ ] An agent that asks before each edit gets one message from the check, and the user sends the next one with a button. Count an answer of "yes" as permission to go on, if that turns out to be a nuisance.
@@ -148,7 +149,8 @@ Each stage is usable on its own. Finish one before starting the next.
    - [ ] Try a model server from Settings in the real window, one with a key too. A server must have the OpenAI paths under `/v1`, and a list of models.
    - [x] Show the registry's agents in the window, with the full command and path before anything runs. One found only by its program's name says so.
    - [x] Agents installed with pnpm 10 are found, and so are downloads that the user gave a shorter name than `tool-windows-x64.exe` (`acp-installed.ts`). The short name counts only when it is part of the agent's id.
-   - [ ] Agents installed with bun, yarn, volta or pnpm 11 show as not installed. Their folders must be checked on a real install first.
+   - [x] Agents installed with pnpm 11 and bun are found too (02/01/2027), in the folders that their public docs name.
+   - [ ] Check that on a real install of pnpm 11 and of bun. Agents installed with yarn or volta show as not installed, because their docs do not say where the packages are.
    - [x] Settings pages that are about the engine itself, such as channels, devices, skills and the gateway, show only when the engine for new chats has them (`pages` in its capabilities, `engine-pages.ts`). A line in the menu says why some are hidden. The Daemon page is gone, because nothing used its switch. The box beside the status light names the agent.
    - [ ] Lower the limit in `scripts/check-agnostic.cjs` with every change. It is 56 now. Target: 0.
 3. [ ] **Make it yours.** One registry for panels, commands, settings pages and themes, used by DRAM itself and by files in the user's folder.
@@ -239,7 +241,8 @@ Each stage is usable on its own. Finish one before starting the next.
   - [x] A test that no key reaches the saved config of an engine (`desktop-security.test.js`).
   - [ ] The engine that keeps its own config still gets the older model keys in its own file, as before.
 - [x] Network exposure: DRAM opens no port for other computers. Settings, under Engine, says when the config of the engine lets them in.
-  - [ ] DRAM writes `allowedOrigins: ['*']` in the config of that engine when it has none. Only DRAM's own address would be safer, but it needs a try with the running engine first, because a wrong one locks DRAM out.
+  - [x] DRAM writes only its own address in `allowedOrigins` of that engine's config, also in place of the `*` that it wrote before (`gateway-origin.js`, 02/01/2027, with Jeremy's yes). A list of the user's own stays, and so does `*` on a gateway that other computers can reach. Tried with the running engine 2026.2.19 in a made-up home: DRAM connects, and a page from another site is refused.
+  - [ ] Try it with a newer version of that engine.
 
 ## Phase 2: Multi-Backend Architecture (The Agnostic Engine)
 **Goal:** Remove hardcoded OpenClaw dependencies and implement a `BackendRegistry` that can route traffic to multiple local/remote AI runtimes, supporting both universal launchers and standalone daemons.
@@ -278,12 +281,15 @@ The Agents window (stage 2) is the engine picker. There are no hand-made forms p
 
 - [x] The window opens at 1480 by 811 the first time, and after that where the user left it, maximised or not (`window-place.ts`, 02/01/2027). A window on a screen that is gone comes back to the first screen.
 - [x] Attachments: a large image is made smaller in steps until it fits, and DRAM says the old and the new size, or why it left a file out.
-- [ ] Reconnect behavior of the engine with its own gateway: try it with the running engine. A chat keeps its messages and its state, and a message that is too large is refused before it is sent, so it is not tried again.
+- [x] Reconnect behavior of the engine with its own gateway: when the running engine restarted itself, DRAM was connected again a few seconds later (02/01/2027). A chat keeps its messages and its state, and a message that is too large is refused before it is sent, so it is not tried again.
 - [ ] Update channel hardening:
   - [x] ~~Add GitHub release/version listener to detect new app versions.~~
   - [x] ~~Enable auto-update check on app launch (with safe defaults + user control).~~
   - [ ] Go back to an older version from Settings. It waits for a second public release, because there is nothing to go back to yet. Until then, run the older setup program: an older DRAM opens the saved keys of this one.
 - [x] ~~A/B testing harness and telemetry for plugins and skills.~~ Dropped: DRAM collects nothing about its user, and two agents can already answer the same message side by side.
+- [x] A reply with a code block keeps all its words (02/01/2027). Until then DRAM showed and saved only the longest block, so the rest of the answer was gone, and a skill that an agent proposed could not be read. Chats that were cut get their words back when DRAM has the record of the work (`chat-files.ts`).
+- [ ] An agent can repeat its whole answer at the end of a turn, with its thoughts in a code block, when the user's own settings of that agent show its reasoning. DRAM then shows the answer twice, because ACP does not say that the second one replaces the first.
+- [ ] A code block that starts with four marks, in a message of the user, shows one mark too many at its end.
 - [x] The list of models is kept for each engine, and a short built-in list is never kept (`models.ts`).
 
 ## P1 - Quality Gates
