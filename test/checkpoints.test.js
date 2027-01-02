@@ -101,7 +101,8 @@ test('ignored files, packages, other projects and links are left out', async (t)
     const { files, notCopied } = await recorder.show('a', 't1');
     assert.deepEqual(files.map((file) => file.path), ['a.txt']);
     assert.ok(notCopied.includes('inner/'), String(notCopied));
-    assert.ok(notCopied.some((each) => each.startsWith('door')), String(notCopied));
+    // Git walks through a Windows junction, so DRAM leaves it out. Elsewhere the link itself is copied, and not what is behind it.
+    assert.deepEqual(notCopied.filter((each) => each.startsWith('door')), process.platform === 'win32' ? ['door/'] : []);
 });
 
 test('a file that is too large is named, and not shown as a change', async (t) => {

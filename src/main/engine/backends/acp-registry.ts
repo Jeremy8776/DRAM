@@ -73,7 +73,7 @@ async function save(file: string, text: string): Promise<void> {
     await fs.writeFile(draft, text);
     await fs.rename(draft, file);
   } finally {
-    await fs.rm(draft, { force: true });
+    await fs.rm(draft, { force: true }).catch(() => undefined);
   }
 }
 

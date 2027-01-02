@@ -22,6 +22,7 @@ export async function writeWhole(file: string, text: string): Promise<void> {
   } catch (err) {
     throw new Error(`DRAM could not write ${file} (${err.code ?? err.message}). Nothing changed.`);
   } finally {
-    await fs.rm(draft, { force: true });
+    // Not every system calls a draft that was never made "gone". What went wrong first is what the user must read.
+    await fs.rm(draft, { force: true }).catch(() => undefined);
   }
 }
