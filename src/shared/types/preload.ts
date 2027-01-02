@@ -9,7 +9,7 @@ import type { SocketStatus } from './socket.js';
 import type { OwnCommandOverview } from './own-commands.js';
 import type { OpenedPanel, PanelAsk, PanelKey, PanelOverview } from './panels.js';
 import type { ThemeOverview } from './themes.js';
-import type { MemoryOverview, RulesOverview, SkillOverview } from './brain.js';
+import type { MemoryOverview, ProposalState, RulesOverview, SkillOverview } from './brain.js';
 import type { ToolOverview, ToolServerForm } from './tools.js';
 import type { WorktreeSummary, WorktreeWork } from './worktrees.js';
 import type { Yours, YoursName } from './yours.js';
@@ -161,6 +161,12 @@ export interface BrainApi {
   openSkills(): Promise<void>;
   openSkill(id: string): Promise<void>;
   turnSkill(id: string, isOn: boolean): Promise<void>;
+  /** What the user has already of these skills that an agent proposes. Each is a whole `SKILL.md`. */
+  compareSkills(texts: string[]): Promise<ProposalState[]>;
+  /** Saves one. Only ever called for a text that the user had on screen in full, and chose to save. */
+  addSkill(text: string): Promise<void>;
+  /** Whether new chats tell agents how to propose a skill. */
+  letSuggestSkills(isOn: boolean): Promise<void>;
   memory(): Promise<MemoryOverview>;
   /** Opens the memory in the user's own editor. Makes the file first when there is none. */
   openMemory(): Promise<void>;

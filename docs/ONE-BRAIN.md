@@ -44,6 +44,19 @@ DRAM looks in two folders in your home folder, and in the folders inside them:
 - `.dram/skills`, your own folder for DRAM.
 - `.agents/skills`, which many tools share.
 
+**An agent can propose a skill.** After a piece of work in several steps, it can end its reply with a skill for it. DRAM
+shows the name below the reply. Press **Read it**, read all of it, and press **Save this skill** if you agree. To ask for one
+yourself, use the command **Ask for a skill from this chat** (`Ctrl+K`). It puts the request in the message box, and you send it.
+
+- A proposal is a code block with the word `skill` that holds a whole `SKILL.md`. That is plain text, so it needs no tool.
+- Read it with care. An agent can have it from a page or a file that somebody else wrote, and every agent can follow it from
+  then on.
+- DRAM saves it in `.dram/skills`, and never over a skill that you have. To change one, open its file.
+- A skill with more than 16,000 characters, without a right name or description, or with hidden characters is not offered. It
+  stays in the reply as text.
+- You can turn proposals off in Settings. New chats then do not tell the agent about them, which saves about 200 tokens.
+- A model server cannot read files, so it is not told. The command works there too.
+
 **Do you have skills somewhere else?** Put a link to that folder in `.dram/skills`, and keep one copy. On Windows:
 
 ```powershell

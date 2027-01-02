@@ -38,12 +38,13 @@ const { setupSettingsListeners } = await import('/modules/listeners/settings-lis
 state.sessions = [{ id: 'a', title: 'Plan', messages: [] }];
 state.currentSessionId = 'a';
 setupSettingsListeners((target, event, run) => target?.addEventListener(event, run));
-addMessageTo('a', 'assistant', 'It is done.\\n\\n[memory] You write dates as dd/mm/yyyy.');
+addMessageTo('a', 'assistant', 'It is done.\\n\\n[memory] You write dates as dd/mm/yyyy.\\n\\n\`\`\`\`skill\\n---\\nname: write-notes\\ndescription: Writes release notes.\\n---\\n1. Look at <b>the log</b>.\\n\`\`\`\`');
 const shown = (selector) => [...document.querySelectorAll(selector)].filter((each) => each.offsetParent);
 window.seen = () => ({
   page: shown('.settings-tab-content').map(({ id }) => id), title: document.getElementById('dashboard-title').textContent,
   marked: [...document.querySelectorAll('.nav-item.active')].map(({ id }) => id), heads: shown('.settings-tab-content h2').map((each) => each.textContent),
-  memory: document.getElementById('memory-state').textContent, reply: document.querySelector('.message-content').textContent.trim(), rows: [...document.querySelectorAll('.memory-row')].map((each) => each.innerText.split('\\n').map((text) => text.trim()).filter(Boolean)),
+  memory: document.getElementById('memory-state').textContent, reply: document.querySelector('.message-content').textContent.trim(), rows: [...document.querySelectorAll('.memory-rows .memory-row')].map((each) => each.innerText.split('\\n').map((text) => text.trim()).filter(Boolean)),
+  skill: document.querySelector('.skill-row')?.innerText.split('\\n').map((text) => text.trim()).filter(Boolean),
   dialog: document.querySelector('[role=dialog]')?.getAttribute('aria-label') ?? null, twice: [...document.querySelectorAll('[id]')].map(({ id }) => id).filter((id, i, all) => all.indexOf(id) !== i)
 });
 window.ready = true;
@@ -81,6 +82,14 @@ async function start() {
   await press('.memory-row button');
   await step('added', ({ rows }) => rows[0].includes('In your memory'));
   result.file = readFileSync(memory.file, 'utf8');
+
+  await press('.skill-row button');
+  await step('reading', ({ skill }) => skill.includes('Save this skill'));
+  const skillFile = path.join(folder, 'skills', 'write-notes', 'SKILL.md');
+  result.noSkillYet = !existsSync(skillFile);
+  await press('.skill-row-end button');
+  await step('saved', ({ skill }) => skill.includes('In your skills'));
+  result.skillFile = readFileSync(skillFile, 'utf8');
 
   await press('#btn-show-memory');
   await step('brain', ({ page: open, memory: text }) => open[0] === 'tab-brain' && text.includes('characters'));

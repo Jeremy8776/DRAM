@@ -11,6 +11,12 @@ test('one page has all that every agent gets, and a line gets into the memory on
     assert.deepEqual(seen.added.rows, [['For your memory', 'You write dates as dd/mm/yyyy.', 'In your memory']]);
     assert.match(seen.file, /-->\n- You write dates as dd\/mm\/yyyy\.\n$/);
 
+    const about = ['A skill for your agents', 'write-notes', 'Writes release notes.'];
+    assert.deepEqual(seen.proposed.skill, [...about, 'Read it']);
+    assert.deepEqual(seen.reading.skill.slice(0, 9), [...about, 'Close', '---', 'name: write-notes', 'description: Writes release notes.', '---', '1. Look at <b>the log</b>.']);
+    assert.equal(seen.noSkillYet, true, 'opening it saves nothing');
+    assert.match(seen.skillFile, /^---\nname: write-notes\n[\s\S]*1\. Look at <b>the log<\/b>\.\n$/);
+
     assert.deepEqual(seen.brain.heads, ['Your rules', 'Your skills', 'Your memory', 'Tool servers']);
     assert.deepEqual([seen.brain.title, seen.brain.page, seen.brain.marked], ['One brain', ['tab-brain'], ['btn-show-memory']]);
     assert.deepEqual(seen.brain.twice, [], 'no two elements have one id');

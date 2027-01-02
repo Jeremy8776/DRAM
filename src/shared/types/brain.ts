@@ -24,10 +24,15 @@ export interface SkillEntry {
   why: string | null;
 }
 
+/** Of a skill that an agent proposes: it can be saved, the user has exactly this one, or the name belongs to another one. */
+export type ProposalState = 'new' | 'saved' | 'taken';
+
 export interface SkillOverview {
   /** Where DRAM looks. The first one is the user's own folder for DRAM. */
   folders: string[];
   skills: SkillEntry[];
+  /** Agents are told in new chats how to propose a skill. */
+  canSuggest: boolean;
   /** How many are on, but do not fit in the list that an agent gets. */
   leftOut: number;
   /** The engines that do not take them from DRAM. */

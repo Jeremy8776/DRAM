@@ -2,8 +2,9 @@
  * DRAM Message Rendering Logic
  */
 import { hasLasting } from '../../shared/message-parts.js';
-import { splitMemory } from '../../shared/memory-line.js';
+import { splitProposals } from '../../shared/reply-proposals.js';
 import { drawMemoryRows } from '../components/memory-rows.js';
+import { drawSkillRows } from '../components/skill-rows.js';
 import { drawRows } from '../components/work-rows.js';
 import { escapeHtml, formatCost } from './utils.js';
 import { state } from './state.js';
@@ -36,10 +37,10 @@ function speakerLabel(msg) {
     return labelOf((!msg.meta?.failed && engineOf(chatOf(msg))?.name) || 'DRAM');
 }
 
-/** What an agent proposes for the memory has rows of its own. `displayedContent` is for a voice that is behind. */
+/** What an agent proposes, for the memory or as a skill, has rows of its own. `displayedContent` is for a voice that is behind. */
 function shownText({ role, displayedContent, content }) {
     const text = (typeof displayedContent === 'string' ? displayedContent : content) || '';
-    return role === 'assistant' ? splitMemory(text).text : text;
+    return role === 'assistant' ? splitProposals(text).text : text;
 }
 
 /** Changes a message on screen. The end of the chat stays in view. */
@@ -151,7 +152,10 @@ export function updateRecord(msg) {
     const div = hasLasting(msg.parts) && findOnScreen(msg);
     if (div && drawRows(div, msg) && msg.streaming) goToEnd(div.parentElement);
     addMetaButton(msg, 'steps-button', workLabel(msg.parts), 'Show what the agent did', () => openWork(msg));
-    change(msg, (message) => void drawMemoryRows(message, msg));
+    change(msg, (message) => {
+        void drawMemoryRows(message, msg);
+        drawSkillRows(message, msg);
+    });
 }
 
 function addMetaButton(msg, name, label, title, onPress) {

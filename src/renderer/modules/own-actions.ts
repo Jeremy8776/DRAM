@@ -1,7 +1,9 @@
 /** DRAM's own commands. They are registered in the same way as any other part's. */
 import { layoutChange, ZOOM } from '../../shared/layout.js';
+import { SKILL_SHAPE } from '../../shared/reply-proposals.js';
 import { showAgents } from '../components/agents-window.js';
 import { askMemoryLine } from '../components/memory-dialog.js';
+import { putInMessage } from '../components/message-box.js';
 import { showPalette } from '../components/palette.js';
 import { showSavedChats } from '../components/saved-chats.js';
 import { askToRestart } from '../components/settings/layout.js';
@@ -50,6 +52,11 @@ const chats = (): Action[] => {
             run: async () => (await import('./socket.js')).stopChat(state.currentSessionId)
         },
         { id: 'remember', title: 'Add a line to your memory', group: 'Chat', words: 'remember every agent note', run: () => askMemoryLine() },
+        {
+            id: 'make-skill', title: 'Ask for a skill from this chat', group: 'Chat', words: 'learn remember steps every agent',
+            isReady: () => state.messages.some(({ role }) => role === 'assistant'),
+            run: () => { showChat(); putInMessage(`Write a skill from the work in this chat, so that any agent can do it again. ${SKILL_SHAPE}`, 'The request is in the message box. Change it if you like, and send it.'); }
+        },
         { id: 'attach-file', title: 'Attach a file', group: 'Chat', ...pressing('#btn-attach', showChat) },
         { id: 'set-check', title: 'Set when the work is done', group: 'Chat', words: 'done when check test command', ...pressing('.chat-bar-check', showChat) },
         { id: 'compare', title: 'Compare two agents', group: 'Chat', ...pressing('.chat-bar-compare', showChat) },

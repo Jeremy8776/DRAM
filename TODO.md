@@ -176,6 +176,9 @@ Each stage is usable on its own. Finish one before starting the next.
      - [ ] An engine's own index of memories is still a page of its own ("Memory DB"), and shows only for an engine that has one.
    - [ ] Keys: Jeremy decides first how they may be handled. Nothing is built before that.
 5. [ ] **The highlights.** Hand over a conversation between agents (works, stage 2), compare two agents (works, stage 2), session tree, one review view (a turn's changes have one, stage 2), comment on canvas (on changed lines it works, stage 2), skills suggested from finished work.
+   - [x] Skills suggested from finished work (`src/shared/reply-proposals.ts`, `skill-rows.ts`). An agent ends its reply with a code block that holds a whole `SKILL.md`. The user reads all of it below the reply, and a button saves it in `.dram/skills`, never over another skill. A command asks for one. Settings turns the proposals off.
+     - [ ] Try it with a live agent, and in the real window. So far only a test wrote a proposal, and nobody knows yet how often a real agent proposes one.
+     - [ ] An agent cannot propose a change to a skill that is there. The user opens the file.
 
 ## P0 - Critical Bug Fixes (Blockers)
 

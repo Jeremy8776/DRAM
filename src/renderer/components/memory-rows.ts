@@ -5,7 +5,7 @@
  * - The whole line is on screen, as plain text, beside the button. Nothing is added without a press on it.
  * - A proposal asks for nothing: the user can leave it, and it is still there in a saved chat.
  */
-import { splitMemory } from '../../shared/memory-line.js';
+import { splitProposals } from '../../shared/reply-proposals.js';
 import { plainError } from '../modules/agent-text.js';
 import { showToast } from './dialog-toast.js';
 import { add } from './dialog-utils.js';
@@ -46,7 +46,7 @@ function addButton(row: HTMLElement, line: string): void {
 /** Only for a reply that is over, because a line that still grows could be added by half. */
 export async function drawMemoryRows(message: HTMLElement, { role, content, streaming, meta }: { role: string; content?: string; streaming?: boolean; meta?: { failed?: boolean } }): Promise<void> {
     if (role !== 'assistant' || streaming || meta?.failed || message.querySelector('.memory-rows')) return;
-    const { lines } = splitMemory(content || '');
+    const { lines } = splitProposals(content || '');
     if (!lines.length) return;
     const place = document.createElement('div');
     place.className = 'message-rows memory-rows';

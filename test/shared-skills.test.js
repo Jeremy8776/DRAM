@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { createBrief } from '../runtime/main/brain/chat-brief.js';
-import { EXAMPLE, readSkill } from '../runtime/main/brain/skill-format.js';
+import { EXAMPLE, readSkill } from '../runtime/shared/skill-format.js';
 import { Skills } from '../runtime/main/brain/skills.js';
 import { skillLines, skillsText } from '../runtime/renderer/components/settings/skills.js';
 import { setup, textOf } from './helpers/acp-chat.mjs';
@@ -70,6 +70,7 @@ test('skills are found in both folders, in folders of folders, and not inside an
     assert.deepEqual(await states(), {
         'dram/broken': 'unusable', 'dram/door': 'on', 'dram/house/window': 'on', 'agents/door': 'unusable', 'agents/roof': 'on'
     });
+    await skills.letSuggest(false);
     const { text, remark } = await skills.tell();
     assert.equal(remark, null);
     assert.deepEqual(text.match(/^- [a-z]+/gm), ['- door', '- window', '- roof']);
@@ -101,7 +102,8 @@ test('only a skill in the list can be opened or turned off', async (t) => {
 
 test('an example is made under a new name each time, and can be used at once', async (t) => {
     const { skills, states } = await place(t);
-    assert.deepEqual((await skills.tell()).text, '');
+    await skills.letSuggest(false);
+    assert.equal((await skills.tell()).text, '');
     await skills.make();
     const second = await skills.make();
     assert.match(await fs.readFile(second, 'utf8'), /^name: my-skill-2$/m);

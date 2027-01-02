@@ -194,3 +194,29 @@ button.work-row-head:hover {
 .memory-row-state {
     flex: none;
 }
+
+.skill-row .memory-row-label {
+    overflow-wrap: anywhere;
+}
+
+.skill-row-text {
+    max-height: 320px;
+    margin: 0;
+    overflow-y: auto;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.skill-row-text:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.skill-row-end {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+}

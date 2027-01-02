@@ -37,6 +37,13 @@ export function registerBrainHandlers(ipc, { rules, skills, memory, without, ope
   ipc.handle('brain:openSkill', async (_event, id) => show(await skills.fileOf(validateString(id, MAX_ID))));
   ipc.handle('brain:turnSkill', async (_event, id, isOn) => skills.turn(validateString(id, MAX_ID), isOn === true));
 
+  ipc.handle('brain:compareSkills', async (_event, texts) => {
+    if (!Array.isArray(texts) || texts.length > MAX_LINES) throw new Error('These are not skills.');
+    return skills.compare(texts);
+  });
+  ipc.handle('brain:addSkill', async (_event, text) => skills.addProposal(text));
+  ipc.handle('brain:letSuggestSkills', async (_event, isOn) => skills.letSuggest(isOn === true));
+
   ipc.handle('brain:memory', async (): Promise<MemoryOverview> => {
     const { text, mistake } = await memory.read();
     return { file: memory.file, size: text.length, mistake, canSuggest: memory.canSuggest, others: without('memory') };

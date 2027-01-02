@@ -4,19 +4,23 @@
  * somewhere else, so nobody has to keep two copies.
  *
  * Invariants:
- * - DRAM only reads skills, and runs nothing in them. It writes one only when the user asks for an example, under a new name.
+ * - DRAM only reads skills, and runs nothing in them. It writes one only when the user asks for an example, or presses a
+ *   button below the whole text of one that an agent proposed. Both get a new name, so nothing is written over.
  * - An agent gets the list, not the skills. It reads a skill from its file, with the rights that the user gave the agent.
  * - Skills in a project are not listed. An agent reads those by itself, after DRAM's check of the folder.
  * - The folders are read each time that the list is needed, so a change counts for the next chat.
  */
 import fs from 'fs/promises';
 import path from 'path';
-import type { SkillEntry, SkillOverview } from '../../shared/types/brain.js';
+import { proposalOf, SKILL_SHAPE } from '../../shared/reply-proposals.js';
+import type { SkillProposal } from '../../shared/reply-proposals.js';
+import type { ProposalState, SkillEntry, SkillOverview } from '../../shared/types/brain.js';
 import { KeyedQueue } from '../keyed-queue.js';
-import { EXAMPLE, readSkill } from './skill-format.js';
+import { EXAMPLE, readSkill } from '../../shared/skill-format.js';
 
 const FILE = 'SKILL.md';
 const OFF_KEY = 'interface.skillsOff';
+const SUGGEST_KEY = 'interface.skillSuggestions';
 /** People sort skills in folders, and a link to a folder can lead back to itself. */
 const MAX_DEPTH = 4;
 const MAX_FOLDERS = 2000;
@@ -26,6 +30,8 @@ const HEAD_BYTES = 16 * 1024;
 const MAX_LIST = 24 * 1024;
 /** Short descriptions of all skills are better than long ones of some. */
 const SHORTER = [Infinity, 200, 100];
+
+const HOW_TO_SUGGEST = `When you have finished work in several steps that the user is likely to want again, and no skill in the list says how to do it, you can propose one. ${SKILL_SHAPE} The user reads it and decides if it is kept. Most replies have none.`;
 
 export interface SkillPlace {
   /** Part of the id of each skill in it, so do not change it. */
@@ -104,14 +110,23 @@ export class Skills {
 
   async overview(): Promise<Omit<SkillOverview, 'others'>> {
     const skills = await this.find();
-    return { folders: this.deps.places.map(({ folder }) => folder), skills: skills.map(({ id, name, description, state, why }) => ({ id, name, description, state, why })), leftOut: this.list(skills).leftOut };
+    return { folders: this.deps.places.map(({ folder }) => folder), skills: skills.map(({ id, name, description, state, why }) => ({ id, name, description, state, why })), leftOut: this.list(skills).leftOut, canSuggest: this.canSuggest };
   }
 
-  /** What an agent is told, or an empty text when there are no skills. */
+  /** On until the user turns it off. */
+  get canSuggest(): boolean {
+    return this.deps.settings.get(SUGGEST_KEY) !== false;
+  }
+
+  async letSuggest(isOn: boolean): Promise<void> {
+    await this.deps.settings.set(SUGGEST_KEY, isOn);
+  }
+
+  /** What an agent is told, or an empty text when there is nothing to tell. */
   async tell(): Promise<{ text: string; remark: string | null }> {
     const { lines, leftOut } = this.list(await this.find());
     return {
-      text: lines.length ? `The user has these skills for every agent. A skill says how to do one kind of work. When a task fits a description, read the file of that skill before you begin, and follow it. A file that a skill names is in the folder of that skill.\n\n${lines.join('\n')}` : '',
+      text: [lines.length && `The user has these skills for every agent. A skill says how to do one kind of work. When a task fits a description, read the file of that skill before you begin, and follow it. A file that a skill names is in the folder of that skill.\n\n${lines.join('\n')}`, this.canSuggest && HOW_TO_SUGGEST].filter(Boolean).join('\n\n'),
       remark: leftOut ? `Your list of skills is too long, so ${leftOut} of them ${leftOut === 1 ? 'is' : 'are'} left out. Turn off some that you do not need, in Settings under One brain.` : null
     };
   }
@@ -153,6 +168,50 @@ export class Skills {
       return file;
     }
     throw new Error('There are too many skills with the name "my-skill".');
+  }
+
+  /** What the user has already of these proposals. */
+  async compare(texts: unknown[]): Promise<ProposalState[]> {
+    const skills = await this.find();
+    return Promise.all(texts.map(async (text) => {
+      const proposal = proposalOf(text);
+      return proposal ? this.stateOf(proposal, skills) : 'taken';
+    }));
+  }
+
+  /** Saves a proposal as a skill of the user's own, which is on. Never over one that is there. */
+  addProposal(text: unknown): Promise<void> {
+    return this.writes.run('add', async () => {
+      const proposal = proposalOf(text);
+      if (!proposal) throw new Error('This is not a skill that DRAM can save.');
+      const state = await this.stateOf(proposal, await this.find());
+      if (state === 'saved') return;
+      const taken = new Error(`You have a skill with the name "${proposal.name}" already. DRAM does not write over it.`);
+      if (state === 'taken') throw taken;
+      const folder = path.join(await this.makeFolder(), proposal.name);
+      try {
+        await fs.mkdir(folder);
+      } catch (err) {
+        throw err.code === 'EEXIST' ? taken : new Error(`DRAM could not make the folder ${folder} (${err.code}).`);
+      }
+      try {
+        await fs.writeFile(path.join(folder, FILE), proposal.text, { flag: 'wx' });
+      } catch (err) {
+        await fs.rm(folder, { recursive: true, force: true }).catch(() => { });
+        throw new Error(`DRAM could not write the skill (${err.code}).`);
+      }
+      // An earlier skill with this name can have been turned off, and then deleted.
+      await this.turn(`${this.deps.places[0].id}/${proposal.name}`, true);
+    });
+  }
+
+  private async stateOf({ name, text }: SkillProposal, skills: Found[]): Promise<ProposalState> {
+    const same = skills.filter((each) => each.name === name || path.posix.basename(path.posix.dirname(each.inRoot)) === name);
+    for (const { file } of same) {
+      const saved = await fs.readFile(file, 'utf8').catch(() => '');
+      if (proposalOf(saved)?.text === text) return 'saved';
+    }
+    return same.length ? 'taken' : 'new';
   }
 
   private off(): string[] {
